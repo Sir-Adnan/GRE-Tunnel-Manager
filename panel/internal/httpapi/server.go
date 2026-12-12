@@ -200,6 +200,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.forward(w, r, control.Request{Action: "snapshots"})
 	case r.URL.Path == "/api/history" && r.Method == "GET":
 		s.forward(w, r, control.Request{Action: "history"})
+	case r.URL.Path == "/api/gre/history" && r.Method == "GET":
+		s.forward(w, r, control.Request{Action: "gre-history"})
 	case r.URL.Path == "/api/history/review" && r.Method == "GET":
 		s.forward(w, r, control.Request{Action: "history-review", History: control.HistoryInput{Point: r.URL.Query().Get("point")}})
 	case r.URL.Path == "/api/health/quality" && r.Method == "GET":
@@ -274,6 +276,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.forward(w, r, control.Request{Action: "metrics"})
 	case r.URL.Path == "/api/metrics/live" && r.Method == "GET":
 		s.forward(w, r, control.Request{Action: "metrics-live"})
+	case r.URL.Path == "/api/metrics/usage" && r.Method == "GET":
+		zone, _ := strconv.Atoi(r.URL.Query().Get("zone"))
+		s.forward(w, r, control.Request{Action: "metrics-usage", Usage: control.UsageInput{Range: r.URL.Query().Get("range"), Zone: zone}})
+	case r.URL.Path == "/api/connection/test" && r.Method == "POST":
+		var input control.ConnectionTest
+		if !decode(w, r, &input) {
+			return
+		}
+		s.forward(w, r, control.Request{Action: "connection-test", Test: input})
 	case r.URL.Path == "/api/metrics/history" && r.Method == "GET":
 		s.forward(w, r, control.Request{Action: "metrics-history", Traffic: control.TrafficChange{ID: r.URL.Query().Get("id")}})
 	case strings.HasPrefix(r.URL.Path, "/api/jobs/") && r.Method == "GET":

@@ -18,7 +18,7 @@ var optimizeGroups = []string{"conntrack", "queues", "relay", "routing", "nic"}
 // Profile levels and goals (see gtm_optimize_catalog).
 var (
 	optimizeLevels = []string{"conservative", "balanced", "aggressive"}
-	optimizeGoals  = []string{"general", "users", "latency"}
+	optimizeGoals  = []string{"general", "users", "latency", "relay"}
 )
 
 // Custom values: a catalog-style sysctl key and a value Bash validates fully.

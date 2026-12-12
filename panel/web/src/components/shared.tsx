@@ -5,6 +5,7 @@ import {
   Check,
   CircleAlert,
   Copy,
+  HeartPulse,
   Network,
   Plus,
   Route,
@@ -69,12 +70,22 @@ export function EngineGlyph({
 export function Status({
   value = "unknown",
   tone,
+  plain,
 }: {
   value?: string;
   tone?: string;
+  /** Dot and word without the pill, for cards. */
+  plain?: boolean;
 }) {
   const t = useT();
   const active = value === "active";
+  if (plain)
+    return (
+      <span className="status-badge is-plain" data-tone={tone}>
+        <span className={active ? "status-dot is-active" : "status-dot"} />
+        {t(value)}
+      </span>
+    );
   return (
     <Badge
       variant={active ? "secondary" : "outline"}
@@ -84,6 +95,27 @@ export function Status({
       <span className={active ? "status-dot is-active" : "status-dot"} />
       {t(value)}
     </Badge>
+  );
+}
+/** Health-monitoring state beside a runtime badge: a pulse icon colored by the last checks, faint when the
+ * connection is not monitored. An icon rather than a dot, so it never reads as a second status dot. */
+export function HealthMark({ status }: { status?: string }) {
+  const t = useT();
+  const value = status || "off";
+  const label =
+    value === "off"
+      ? t("routeNotMonitored")
+      : t(`health${value[0].toUpperCase()}${value.slice(1)}`);
+  return (
+    <span
+      className="health-mark"
+      data-status={value}
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      <HeartPulse aria-hidden />
+    </span>
   );
 }
 /** The label row every field shares: one height with or without help, so
@@ -309,7 +341,9 @@ export function Address({
   const t = useT();
   const { status, copy } = useCopyText(children);
   return (
-    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1">
+    // Pulled back by the button's own padding, so the address lines up with
+    // the text around it.
+    <span className="-ms-2.5 inline-flex min-w-0 max-w-full flex-wrap items-center gap-1">
       <Button
         type="button"
         size="sm"
@@ -385,9 +419,11 @@ export function PageTitle({
   action?: ReactNode;
 }) {
   const t = useT();
+  // Page headings show their description as a lead line; phones, where height is scarce, keep it behind help.
+  const lede = Heading === "h1" && !!description;
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex flex-col gap-2">
+    <div className="page-head">
+      <div className="page-head-text">
         <div className="flex items-center gap-2">
           <Heading
             className={
@@ -399,9 +435,12 @@ export function PageTitle({
             {title}
           </Heading>
           {description && (
-            <HelpTip label={`${title} · ${t("help")}`}>{description}</HelpTip>
+            <span className={lede ? "sm:hidden" : undefined}>
+              <HelpTip label={`${title} · ${t("help")}`}>{description}</HelpTip>
+            </span>
           )}
         </div>
+        {lede && <p className="page-lede">{description}</p>}
       </div>
       {action}
     </div>

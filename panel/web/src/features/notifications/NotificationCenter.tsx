@@ -78,7 +78,10 @@ function EventItem({
             );
           })()}
           <span className="ntf-meta">
-            <time dateTime={event.time} title={new Date(event.time).toLocaleString()}>
+            <time
+              dateTime={event.time}
+              title={new Date(event.time).toLocaleString()}
+            >
               {relative(event.time, now, locale)}
             </time>
             {event.delivery && event.delivery !== "pending" && (

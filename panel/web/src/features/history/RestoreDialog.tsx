@@ -43,14 +43,16 @@ export function RestoreDialog({
     )
       .then(setReview)
       .catch((e) => {
-        if (!controller.signal.aborted)
-          setError(errorMessage(e));
+        if (!controller.signal.aborted) setError(errorMessage(e));
       });
     return () => controller.abort();
   }, [point]);
   const nothing = review && review.changes.length === 0;
   return (
-    <Dialog open={Boolean(entry)} onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog
+      open={Boolean(entry)}
+      onOpenChange={(open) => !open && !busy && onClose()}
+    >
       <DialogContent closeLabel={t("close")} className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("histRestoreTitle")}</DialogTitle>

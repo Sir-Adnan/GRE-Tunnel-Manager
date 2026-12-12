@@ -91,7 +91,7 @@ gtm_api() {
             IFS= read -r display_name || return 2
             gtm_prepare && gtm_lock || return 2
             gtm_metadata_rename "$1" "$2" "$display_name"; local result=$?; gtm_unlock; return "$result";;
-        pair-check-gre|pair-apply-gre|pair-check-frp|pair-apply-frp|pair-verify|pair-delete) gtm_pair_api "$operation" "$@";;
+        pair-check-gre|pair-apply-gre|pair-check-frp|pair-apply-frp|pair-check-reverse|pair-apply-reverse|pair-check-mtu|pair-apply-mtu|pair-verify|pair-delete) gtm_pair_api "$operation" "$@";;
         state) (($#==0)) && gtm_load_records && { ((${#GTM_RECORDS[@]}==0)) || printf '%s\n' "${GTM_RECORDS[@]}"; };;
         create) (($#==0)) && gtm_api_rows;;
         create-reviewed) (($#==0)) || return 2
@@ -120,6 +120,9 @@ gtm_api() {
         portfw-rules) (($#==0)) && gtm_portfw_rules;;
         # Maintenance: reapply owned kernel rules from saved state; clear one forward's flows.
         kernel-refresh) (($#==0)) && gtm_prepare && gtm_lock || return 2
+            # After an update the boot reconciler still holds the previous
+            # engine's functions; rewrite it so a reboot renders the same rules.
+            gtm_runner_current || gtm_install_runner || { gtm_unlock; return 1; }
             gtm_kernel_apply; local result=$?; gtm_unlock
             ((result)) || printf 'Owned kernel rules reapplied; established flows kept.\n'
             return "$result";;
@@ -162,15 +165,25 @@ gtm_api() {
         config-render) (($#==0)) && gtm_config_render;;
         doctor) (($#==0)) && gtm_doctor;;
         install)
-            (($#>0 && $#<=7)) && gtm_prepare || return 2
+            (($#>0 && $#<=8)) && gtm_prepare || return 2
             for component in "$@"; do
-                case $component in iptables|nftables|haproxy|realm|frp|rathole) ;; *) return 2;; esac
+                case $component in iptables|nftables|haproxy|realm|frp|rathole|backhaul|gost) ;; *) return 2;; esac
             done
             # Explicit --api install authorizes these specific packages. No service
             # is enabled by this boundary; engine units are created only on apply.
             gtm_install_components "$@";;
-        gre-create) (($#==5)) && gtm_prepare && gtm_lock || return 2
+        gre-create) (($#==5 || $#==6)) && gtm_prepare && gtm_lock || return 2
             gtm_link_create "$@"; local result=$?; gtm_unlock; return "$result";;
+        # GRE edits, bulk create and before-change snapshots; see src/link_edit.sh.
+        gre-update) (($#==4)) && gtm_prepare && gtm_lock || return 2
+            gtm_link_update "$@"; local result=$?; gtm_unlock; return "$result";;
+        gre-options) (($#==3)) && gtm_prepare && gtm_lock || return 2
+            gtm_link_options "$@"; local result=$?; gtm_unlock; return "$result";;
+        gre-create-many) (($#==0)) && gtm_prepare && gtm_lock || return 2
+            gtm_link_create_many; local result=$?; gtm_unlock; return "$result";;
+        gre-history) (($#==0)) || return 2; gtm_gre_history;;
+        gre-restore) (($#==1)) && gtm_prepare && gtm_lock || return 2
+            gtm_gre_restore "$1"; local result=$?; gtm_unlock; return "$result";;
         gre-delete) (($#==1)) && gtm_prepare && gtm_lock || return 2
             gtm_link_delete "$1"; local result=$?; gtm_unlock; return "$result";;
         reverse-create) (($#==0)) && gtm_api_reverse;;

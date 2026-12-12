@@ -1,24 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Globe2,
   Loader2,
-  Network,
   Server,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { FieldGroup } from "@/components/ui/field";
 import { Logo, TextField } from "@/components/shared";
 import { ApiError, api } from "@/lib/api";
@@ -26,6 +16,11 @@ import { errorText } from "@/lib/server-messages";
 import type { Session } from "@/lib/api";
 import { panelVersion } from "@/lib/version";
 import type { Preferences } from "@/lib/preferences";
+import { shake } from "@/lib/motion";
+import { rememberedServer } from "@/lib/server-name";
+import { LoginBackdrop } from "./login/Backdrop";
+import { PasswordField } from "./login/PasswordField";
+
 export function Login({
   t,
   setSession,
@@ -46,6 +41,9 @@ export function Login({
   // Two-factor sign-in: the password was accepted and a code is needed.
   const [needsCode, setNeedsCode] = useState(false);
   const [code, setCode] = useState("");
+  const [server] = useState(rememberedServer);
+  const card = useRef<HTMLDivElement>(null);
+  const secure = location.protocol === "https:";
   // Move focus to the code field for the second step (and after a wrong
   // code), so typing continues without a click.
   useEffect(() => {
@@ -71,6 +69,7 @@ export function Login({
       } else {
         setError(errorText(error, t));
         if (needsCode) setCode("");
+        shake(card.current);
       }
     } finally {
       setBusy(false);
@@ -78,6 +77,7 @@ export function Login({
   }
   return (
     <div className="login-shell">
+      <LoginBackdrop busy={busy} />
       <div className="login-top">
         <Logo />
         <Button
@@ -93,135 +93,111 @@ export function Login({
           {preferences.locale === "fa" ? "English" : "فارسی"}
         </Button>
       </div>
-      <div className="login-center">
-        <div className="login-intro">
-          <Badge variant="outline">GRE · FORWARDING · REVERSE</Badge>
-          <h1>{t("headline")}</h1>
-          <p>{t("quietDesc")}</p>
-          <div className="connection-art" aria-hidden>
-            <span>
-              <Server />
-            </span>
-            <i />
-            <span className="connection-art-center">
-              <Network />
-            </span>
-            <i />
-            <span>
-              <Server />
-            </span>
-          </div>
+      <main className="login-center">
+        <div className="login-server">
+          <span className="login-server-icon" aria-hidden>
+            <Server />
+          </span>
+          <h1>
+            <bdi>{server || location.hostname}</bdi>
+          </h1>
+          <p>{server ? <bdi>{location.host}</bdi> : t("loginTitle")}</p>
         </div>
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>{t("loginTitle")}</CardTitle>
-            <CardDescription>{t("loginDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form id="login" onSubmit={submit}>
-              <FieldGroup>
-                {error && (
-                  <Alert>
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                )}
-                {!demo && location.protocol !== "https:" && (
-                  <Alert>
-                    <ShieldAlert />
-                    <AlertDescription>{t("httpHelp")}</AlertDescription>
-                  </Alert>
-                )}
-                {needsCode ? (
-                  <>
-                    <TextField
-                      id="code"
-                      label={t("loginCode")}
-                      autoComplete="one-time-code"
-                      inputMode="numeric"
-                      dir="ltr"
-                      className="font-mono tracking-widest"
-                      value={code}
-                      onChange={(event) => setCode(event.target.value)}
-                      required
-                      maxLength={32}
-                      description={t("loginCodeHelp")}
-                    />
-                    <Button
-                      type="button"
-                      variant="link"
-                      className="h-auto self-start p-0"
-                      onClick={() => {
-                        setNeedsCode(false);
-                        setPassword("");
-                        setError("");
-                      }}
-                    >
-                      {t("loginCodeBack")}
-                    </Button>
-                  </>
+        <div className="login-card surface" ref={card}>
+          <form onSubmit={submit}>
+            <FieldGroup>
+              {error && (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+              {needsCode ? (
+                <div className="login-step" key="code">
+                  <TextField
+                    id="code"
+                    label={t("loginCode")}
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    dir="ltr"
+                    className="text-center font-mono tracking-widest"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    required
+                    maxLength={32}
+                    description={t("loginCodeHelp")}
+                  />
+                </div>
+              ) : (
+                <div className="login-step" key="password">
+                  <TextField
+                    id="username"
+                    label={t("username")}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    dir="ltr"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                    required
+                    maxLength={40}
+                  />
+                  <PasswordField
+                    id="password"
+                    label={t("password")}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    maxLength={72}
+                  />
+                </div>
+              )}
+              <Button
+                className="w-full"
+                size="lg"
+                type="submit"
+                disabled={busy}
+              >
+                {t("signIn")}
+                {busy ? (
+                  <Loader2 data-icon="inline-end" className="animate-spin" />
                 ) : (
-                  <>
-                    <TextField
-                      id="username"
-                      label={t("username")}
-                      autoComplete="username"
-                      dir="ltr"
-                      value={username}
-                      onChange={(event) => setUsername(event.target.value)}
-                      required
-                      maxLength={40}
-                    />
-                    <TextField
-                      id="password"
-                      label={t("password")}
-                      type="password"
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      required
-                      maxLength={72}
-                    />
-                  </>
+                  <ArrowRight
+                    data-icon="inline-end"
+                    className="rtl:rotate-180"
+                  />
                 )}
-                {demo && (
-                  <p className="text-xs text-muted-foreground">
-                    {t("demoLogin")}
-                  </p>
-                )}
-              </FieldGroup>
-            </form>
-          </CardContent>
-          <CardFooter className="flex flex-col gap-5">
-            <Button
-              className="w-full"
-              size="lg"
-              type="submit"
-              form="login"
-              disabled={busy}
-            >
-              {busy ? (
-                <Loader2 data-icon="inline-start" className="animate-spin" />
-              ) : (
-                <ArrowRight
-                  data-icon="inline-start"
-                  className="rtl:rotate-180"
-                />
+              </Button>
+              {needsCode && (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0"
+                  onClick={() => {
+                    setNeedsCode(false);
+                    setPassword("");
+                    setError("");
+                  }}
+                >
+                  {t("loginCodeBack")}
+                </Button>
               )}
-              {t("signIn")}
-            </Button>
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              {location.protocol === "https:" ? (
-                <ShieldCheck className="size-3.5" />
-              ) : (
-                <ShieldAlert className="size-3.5" />
+              {demo && (
+                <p className="text-center text-xs text-muted-foreground">
+                  {t("demoLogin")}
+                </p>
               )}
-              {demo
-                ? "LOCAL DEMO"
-                : t(location.protocol === "https:" ? "secure" : "httpAccess")}
-            </span>
-          </CardFooter>
-        </Card>
-      </div>
+            </FieldGroup>
+          </form>
+        </div>
+        <p
+          className="login-transport"
+          data-tone={demo || secure ? undefined : "warn"}
+        >
+          {secure ? <ShieldCheck aria-hidden /> : <ShieldAlert aria-hidden />}
+          <span>{demo ? "LOCAL DEMO" : t(secure ? "secure" : "httpHelp")}</span>
+        </p>
+      </main>
       <footer className="login-bottom">
         TUNNEL MANAGER <span>v{panelVersion}</span>
       </footer>

@@ -1,6 +1,7 @@
 # Domain destinations. Records keep the DNS name; rules and relay configs use the
 # last addresses that resolved, so the packet path never waits for DNS and a
-# failed lookup keeps the previous addresses. A minute timer refreshes due names.
+# failed lookup keeps the previous addresses. A minute timer refreshes due names:
+# by default when the answer's TTL ends (1-15 minutes), or on a fixed interval.
 GTM_DNS_MAX=16
 GTM_DNS_UNIT=gre-manager-dns
 
@@ -8,6 +9,7 @@ gtm_dns_paths() {
     GTM_DNS_CACHE="$GTM_CONFIG_DIR/dns-cache.tsv"
     GTM_DNS_POLICY="$GTM_CONFIG_DIR/dns-policy.tsv"
     GTM_DNS_PENDING="$GTM_CONFIG_DIR/dns-pending"
+    GTM_DNS_TTLS="$GTM_CONFIG_DIR/dns-ttl.tsv"
 }
 
 # Prints the usable addresses of NAME in FAMILY (4 or 6), sorted and unique.
@@ -34,22 +36,63 @@ gtm_dns_lookup() {
     done <<< "$output" | sort -V
 }
 
-# Loads the cache once per process into GTM_DNS_ADDR[name/family] and
-# GTM_DNS_CHECKED[name/family]; policies into GTM_DNS_EVERY and GTM_DNS_MODE.
+# Prints the lowest TTL (seconds) of NAME's answer in FAMILY, read with dig or
+# kdig through the host resolver; fails when neither is installed. The address
+# lookup itself stays with getent. GTM_DNS_TTL_LOOKUP overrides it in tests.
+gtm_dns_ttl() {
+    local name=$1 type=A tool
+    local -a options=()
+    [[ $2 == 4 ]] || type=AAAA
+    if [[ -n ${GTM_DNS_TTL_LOOKUP:-} ]]; then "$GTM_DNS_TTL_LOOKUP" "$name" "$2"; return; fi
+    [[ -z ${GTM_DNS_LOOKUP:-} ]] || return 1
+    if command -v dig >/dev/null 2>&1; then tool=dig; options=(+tries=1)
+    elif command -v kdig >/dev/null 2>&1; then tool=kdig; options=(+retry=0)
+    else return 1; fi
+    timeout 5 "$tool" +noall +answer +time=2 "${options[@]}" "$name" "$type" 2>/dev/null |
+        awk '($4 == "A" || $4 == "AAAA" || $4 == "CNAME") && $2 ~ /^[0-9]+$/ { if (min == "" || $2 + 0 < min) min = $2 + 0 } END { if (min == "") exit 1; print min }'
+}
+
+# Minutes between lookups of NAME in FAMILY: the saved interval, or with "auto"
+# (0, the default) the answer's TTL rounded up and kept within 1-15 minutes;
+# 5 while the TTL is unknown.
+gtm_dns_interval() {
+    local every=${GTM_DNS_EVERY[$1]:-0} ttl=${GTM_DNS_TTL[$1/$2]:-0}
+    if ((every > 0)); then printf '%s' "$every"
+    elif ((ttl > 0)); then every=$(( (ttl + 59) / 60 )); ((every <= 15)) || every=15; printf '%s' "$every"
+    else printf 5; fi
+}
+
+# Looks up the TTL of a name that follows it; keeps the previous one on failure.
+gtm_dns_ttl_update() {
+    local ttl
+    (( ${GTM_DNS_EVERY[$1]:-0} == 0 )) || return 0
+    ttl=$(gtm_dns_ttl "$1" "$2") && [[ $ttl =~ ^[0-9]{1,7}$ ]] && GTM_DNS_TTL[$1/$2]=$ttl
+    return 0
+}
+
+# Loads the cache once per process into GTM_DNS_ADDR[name/family],
+# GTM_DNS_CHECKED[name/family] and GTM_DNS_TTL[name/family]; policies into
+# GTM_DNS_EVERY (0 = follow the TTL) and GTM_DNS_MODE.
 gtm_dns_load() {
-    local name family checked list every mode
+    local name family checked list every mode ttl
     [[ ${GTM_DNS_LOADED:-} == "$GTM_CONFIG_DIR" ]] && return 0
     gtm_dns_paths
-    declare -gA GTM_DNS_ADDR=() GTM_DNS_CHECKED=() GTM_DNS_EVERY=() GTM_DNS_MODE=()
+    declare -gA GTM_DNS_ADDR=() GTM_DNS_CHECKED=() GTM_DNS_EVERY=() GTM_DNS_MODE=() GTM_DNS_TTL=()
     if [[ -f $GTM_DNS_CACHE && ! -L $GTM_DNS_CACHE ]]; then
         while IFS=$'\t' read -r name family checked list; do
             gtm_hostname "$name" && [[ $family =~ ^[46]$ && $checked =~ ^[0-9]{1,12}$ && $list =~ ^[0-9a-fA-F.:,]{1,1200}$ ]] || continue
             GTM_DNS_ADDR[$name/$family]=$list; GTM_DNS_CHECKED[$name/$family]=$checked
         done < "$GTM_DNS_CACHE"
     fi
+    if [[ -f $GTM_DNS_TTLS && ! -L $GTM_DNS_TTLS ]]; then
+        while IFS=$'\t' read -r name family ttl; do
+            gtm_hostname "$name" && [[ $family =~ ^[46]$ && $ttl =~ ^[0-9]{1,7}$ && -n ${GTM_DNS_ADDR[$name/$family]-} ]] || continue
+            GTM_DNS_TTL[$name/$family]=$((10#$ttl))
+        done < "$GTM_DNS_TTLS"
+    fi
     if [[ -f $GTM_DNS_POLICY && ! -L $GTM_DNS_POLICY ]]; then
         while IFS=$'\t' read -r name every mode; do
-            gtm_hostname "$name" && gtm_uint "$every" 1 60 && [[ $mode == all || $mode == first ]] || continue
+            gtm_hostname "$name" && gtm_uint "$every" 0 60 && [[ $mode == all || $mode == first ]] || continue
             GTM_DNS_EVERY[$name]=$((10#$every)); GTM_DNS_MODE[$name]=$mode
         done < "$GTM_DNS_POLICY"
     fi
@@ -63,12 +106,18 @@ gtm_dns_save() {
     for key in "${!GTM_DNS_ADDR[@]}"; do
         printf '%s\t%s\t%s\t%s\n' "${key%/*}" "${key##*/}" "${GTM_DNS_CHECKED[$key]:-0}" "${GTM_DNS_ADDR[$key]}"
     done | sort > "$tmp" && chmod 600 "$tmp" && mv "$tmp" "$GTM_DNS_CACHE" || { rm -f "$tmp"; return 1; }
+    # TTLs live apart so the cache keeps the format earlier releases read.
+    tmp=$(mktemp "$GTM_DNS_TTLS.XXXXXX") || return 1
+    for key in "${!GTM_DNS_TTL[@]}"; do
+        [[ -n ${GTM_DNS_ADDR[$key]-} ]] || continue
+        printf '%s\t%s\t%s\n' "${key%/*}" "${key##*/}" "${GTM_DNS_TTL[$key]}"
+    done | sort > "$tmp" && chmod 600 "$tmp" && mv "$tmp" "$GTM_DNS_TTLS" || { rm -f "$tmp"; return 1; }
 }
 
-# Sets the refresh interval (minutes) and multi-address mode of NAME.
+# Sets the refresh interval (minutes, 0 = follow the TTL) and multi-address mode of NAME.
 gtm_dns_policy_set() {
     local name=$1 every=$2 mode=$3 key tmp
-    gtm_hostname "$name" && gtm_uint "$every" 1 60 && [[ $mode == all || $mode == first ]] || { gtm_error 'Invalid DNS policy.'; return 1; }
+    gtm_hostname "$name" && gtm_uint "$every" 0 60 && [[ $mode == all || $mode == first ]] || { gtm_error 'Invalid DNS policy.'; return 1; }
     gtm_dns_load || return 1
     GTM_DNS_EVERY[$name]=$((10#$every)); GTM_DNS_MODE[$name]=$mode
     tmp=$(mktemp "$GTM_DNS_POLICY.XXXXXX") || return 1
@@ -147,6 +196,7 @@ gtm_dns_ensure() {
         list=$(gtm_dns_lookup "$name" "$family" | paste -sd, -)
         [[ -n $list ]] || { gtm_error "Cannot resolve $name to an IPv$family address."; return 1; }
         GTM_DNS_ADDR[$name/$family]=$list; GTM_DNS_CHECKED[$name/$family]=$(date +%s); changed=1
+        gtm_dns_ttl_update "$name" "$family"
     done < <(gtm_dns_needed)
     ((changed == 0)) || gtm_dns_save
 }
@@ -166,7 +216,7 @@ gtm_dns_refresh() {
     while IFS=$'\t' read -r name family; do
         [[ -n $name ]] || continue
         needed[$name/$family]=1
-        every=${GTM_DNS_EVERY[$name]:-5}
+        every=$(gtm_dns_interval "$name" "$family")
         due=$(( ${GTM_DNS_CHECKED[$name/$family]:-0} + every * 60 ))
         if [[ $force != --force ]] && (( now < due )) && [[ -n ${GTM_DNS_ADDR[$name/$family]-} ]]; then
             printf '%s\t%s\tcached\t%s\n' "$name" "$family" "${GTM_DNS_ADDR[$name/$family]}"; continue
@@ -176,6 +226,7 @@ gtm_dns_refresh() {
             printf '%s\t%s\tfailed\t%s\n' "$name" "$family" "${GTM_DNS_ADDR[$name/$family]:--}"; continue
         fi
         GTM_DNS_CHECKED[$name/$family]=$now
+        gtm_dns_ttl_update "$name" "$family"
         if [[ $list != "${GTM_DNS_ADDR[$name/$family]-}" ]]; then
             GTM_DNS_ADDR[$name/$family]=$list; changed=1
             printf '%s\t%s\tchanged\t%s\n' "$name" "$family" "$list"
@@ -183,7 +234,7 @@ gtm_dns_refresh() {
     done < <(gtm_dns_needed)
     # Forget names no enabled record uses any more.
     for key in "${!GTM_DNS_ADDR[@]}"; do
-        [[ ${needed[$key]+set} ]] || { unset 'GTM_DNS_ADDR[$key]' 'GTM_DNS_CHECKED[$key]'; }
+        [[ ${needed[$key]+set} ]] || { unset 'GTM_DNS_ADDR[$key]' 'GTM_DNS_CHECKED[$key]' 'GTM_DNS_TTL[$key]'; }
     done
     if ((changed)); then
         [[ ! -L $GTM_DNS_PENDING && ( ! -e $GTM_DNS_PENDING || -f $GTM_DNS_PENDING ) ]] && : > "$GTM_DNS_PENDING" || result=1
@@ -220,13 +271,13 @@ gtm_dns_refresh() {
 }
 
 # Prints the cache and, per enabled record with a DNS name, its resolved
-# destinations: "name<TAB>family<TAB>checked<TAB>every<TAB>mode<TAB>addresses"
-# and "record<TAB>id<TAB>targets".
+# destinations: "name<TAB>family<TAB>checked<TAB>every<TAB>mode<TAB>addresses<TAB>ttl"
+# (every 0 follows the TTL; ttl 0 is unknown) and "record<TAB>id<TAB>targets".
 gtm_dns_view() {
     local key line
     gtm_load_records && gtm_dns_load || return 1
     for key in "${!GTM_DNS_ADDR[@]}"; do
-        printf 'name\t%s\t%s\t%s\t%s\t%s\t%s\n' "${key%/*}" "${key##*/}" "${GTM_DNS_CHECKED[$key]:-0}" "${GTM_DNS_EVERY[${key%/*}]:-5}" "${GTM_DNS_MODE[${key%/*}]:-all}" "${GTM_DNS_ADDR[$key]}"
+        printf 'name\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${key%/*}" "${key##*/}" "${GTM_DNS_CHECKED[$key]:-0}" "${GTM_DNS_EVERY[${key%/*}]:-0}" "${GTM_DNS_MODE[${key%/*}]:-all}" "${GTM_DNS_ADDR[$key]}" "${GTM_DNS_TTL[$key]:-0}"
     done | sort
     for line in "${GTM_RECORDS[@]}"; do
         gtm_record_validate "$line" || return 1

@@ -21,7 +21,7 @@ export const firewall = {
   ],
   fwGuardMissing: [
     "{tool} drops forwarded traffic and the manager's accept rule is missing there, so kernel forwards (nftables/iptables) of IPv{f} are blocked.",
-    "{tool} ترافیک عبوری را رد می‌کند و قانون اجازه‌ی برنامه آنجا نیست، پس اتصال‌های کرنل (nftables/iptables) روی IPv{f} مسدود هستند.",
+    "{tool} ترافیک عبوری را رد می‌کند و قانون اجازهٔ برنامه آنجا نیست، پس اتصال‌های کرنل (nftables/iptables) روی IPv{f} مسدود هستند.",
   ],
   fwGuardFix: [
     "Reapply the kernel rules; the accept goes into every backend that drops.",
@@ -41,7 +41,7 @@ export const firewall = {
   ],
   fwRelayClosedFix: [
     "Turn on “Open in UFW” for this connection below.",
-    "برای این اتصال، گزینه‌ی «باز در UFW» را در پایین روشن کنید.",
+    "برای این اتصال، گزینهٔ «باز در UFW» را در پایین روشن کنید.",
   ],
   fwFirewalld: [
     "firewalld is active. Its own rules may still drop forwarded traffic; allow the ports there too.",
@@ -85,7 +85,7 @@ export const firewall = {
   fwConnections: ["Connections", "اتصال‌ها"],
   fwConnectionsHelp: [
     "Kernel forwards pass the FORWARD chain, where the manager keeps its own accept. Relays (HAProxy, Realm) listen on this server, so UFW must allow their ports.",
-    "اتصال‌های کرنل از زنجیره‌ی FORWARD عبور می‌کنند و برنامه قانون اجازه‌ی خودش را آنجا نگه می‌دارد. رله‌ها (HAProxy و Realm) روی همین سرور گوش می‌دهند، پس UFW باید پورتشان را مجاز کند.",
+    "اتصال‌های کرنل از زنجیرهٔ FORWARD عبور می‌کنند و برنامه قانون اجازهٔ خودش را آنجا نگه می‌دارد. رله‌ها (HAProxy و Realm) روی همین سرور گوش می‌دهند، پس UFW باید پورتشان را مجاز کند.",
   ],
   fwNoConnections: ["No connections yet", "هنوز اتصالی نیست"],
   fwNoConnectionsBody: [
@@ -100,13 +100,13 @@ export const firewall = {
   fwOpenInUFW: ["Open in UFW", "باز در UFW"],
   fwOpenInUFWHelp: [
     "Adds an allow rule tagged with this connection's ID. It follows port changes and is removed with the connection. Ports another rule already opens are left as they are.",
-    "یک قانون اجازه با برچسب شناسه‌ی همین اتصال اضافه می‌کند. با تغییر پورت به‌روز می‌شود و با حذف اتصال پاک می‌شود. به پورت‌هایی که قانون دیگری بازشان کرده دست نمی‌زند.",
+    "یک قانون اجازه با برچسب شناسهٔ همین اتصال اضافه می‌کند. با تغییر پورت به‌روز می‌شود و با حذف اتصال پاک می‌شود. به پورت‌هایی که قانون دیگری بازشان کرده دست نمی‌زند.",
   ],
   fwAccess: ["Access", "دسترسی"],
   fwAccessEveryone: ["Everyone", "همه"],
   fwAccessAllow: ["Only {n} sources", "فقط {n} مبدأ"],
   fwAccessDeny: ["All but {n} sources", "همه به جز {n} مبدأ"],
-  fwLimitPerIP: ["≤{n} per IP", "حداکثر {n} برای هر IP"],
+  fwLimitPerIP: ["≤{n} per IP", "حداکثر {n} برای هر آی‌پی"],
   fwLimitRate: ["≤{n}/s new", "حداکثر {n} اتصال جدید در ثانیه"],
   fwBlocked: ["{n} blocked", "{n} مسدودشده"],
   fwEditAccess: ["Edit access", "ویرایش دسترسی"],
@@ -129,7 +129,7 @@ export const firewall = {
   ],
   fwSourcesInvalid: [
     "Not an address or network: {s}",
-    "آدرس یا شبکه‌ی معتبر نیست: {s}",
+    "آدرس یا شبکهٔ معتبر نیست: {s}",
   ],
   fwSourcesFamily: [
     "Add at least one IPv{f} address; this connection listens on IPv{f}.",
@@ -184,7 +184,7 @@ export const firewall = {
   fwNoUplink: ["no default route", "بدون مسیر پیش‌فرض"],
 
   // Save bar and revert
-  fwUnsaved: ["Unsaved firewall changes", "تغییرات ذخیره‌نشده‌ی فایروال"],
+  fwUnsaved: ["Unsaved firewall changes", "تغییرات ذخیره‌نشدهٔ فایروال"],
   fwSafeWindow: ["Undo unless confirmed", "بازگشت خودکار بدون تأیید"],
   fwSafeOff: ["Off", "خاموش"],
   fwSafeSeconds: ["{n} s", "{n} ثانیه"],

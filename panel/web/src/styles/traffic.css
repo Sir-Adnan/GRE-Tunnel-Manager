@@ -10,9 +10,6 @@
     .traffic-overview {
       grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     }
-    .traffic-overview > .traffic-tiles {
-      grid-column: 1 / -1;
-    }
   }
 
   /* Collection off: one invitation, not an empty page. */
@@ -28,131 +25,136 @@
   .traffic-off-icon {
     @apply grid size-11 place-items-center rounded-xl [&_svg]:size-5;
     color: var(--primary-text);
-    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
   }
 
   /* Live throughput */
-  .traffic-live-state {
-    @apply inline-flex items-center gap-2 text-xs text-muted-foreground;
-  }
-  .traffic-live-state:not([data-ready]) .live-dot {
-    @apply bg-muted-foreground;
-  }
-  .traffic-readouts {
-    @apply grid grid-cols-2 gap-4;
-  }
-  .traffic-readout {
-    @apply flex min-w-0 flex-col gap-0.5;
+  .traffic-live [data-dir],
+  .speed-peek [data-dir],
+  .busiest [data-dir] {
     --dir: var(--success-text);
   }
-  .traffic-readout[data-dir="sent"] {
+  .traffic-live [data-dir="sent"],
+  .speed-peek [data-dir="sent"],
+  .busiest [data-dir="sent"] {
     --dir: var(--primary-text);
   }
-  .traffic-readout dt {
-    @apply flex items-center gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5;
+  .traffic-readouts {
+    @apply m-0 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3;
   }
-  .traffic-readout dt svg {
-    color: var(--dir);
+  .traffic-readouts dt {
+    @apply flex min-h-5 items-center gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5;
+    & svg {
+      color: var(--dir);
+    }
   }
-  .traffic-readout-value {
-    @apply font-mono text-title font-semibold tracking-tight tabular-nums sm:text-display;
+  .traffic-readouts dd {
+    @apply m-0 text-title font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-display;
   }
-  .traffic-readout-detail {
-    @apply text-xs text-muted-foreground tabular-nums;
+  .traffic-readouts dd small {
+    @apply text-sm font-medium tracking-normal text-muted-foreground;
   }
-  .traffic-chart {
-    @apply h-24 w-full overflow-hidden rounded-lg sm:h-28;
-    background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  .traffic-readouts .traffic-readout-detail {
+    @apply text-xs leading-5 font-normal tracking-normal text-muted-foreground;
   }
-  .traffic-chart svg {
-    @apply block size-full;
+  .traffic-readout-peak {
+    @apply max-sm:hidden;
   }
-  .traffic-chart-grid {
-    stroke: var(--surface-line);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
+
+  /* Live chart: a speed gutter, then the plot that fills the card. */
+  .live-chart {
+    @apply flex min-h-48 flex-1 gap-2 pt-2;
   }
-  .traffic-chart-area {
-    fill: color-mix(in srgb, var(--success-text) 16%, transparent);
+  .live-axis {
+    @apply relative mb-6 w-16 shrink-0 text-[11px] text-muted-foreground tabular-nums;
   }
-  .traffic-chart-down,
-  .traffic-chart-up {
+  .live-axis span {
+    @apply absolute right-0 translate-y-1/2 whitespace-nowrap;
+  }
+  .live-plot {
+    @apply relative mb-6 min-w-0 flex-1 cursor-crosshair touch-pan-y border-b;
+  }
+  .live-plot > i {
+    @apply absolute inset-x-0 h-px;
+    background: var(--surface-line);
+  }
+  .live-plot > svg {
+    @apply absolute inset-0 block size-full overflow-hidden;
+  }
+  .live-plot stop {
+    stop-color: var(--dir);
+  }
+  .live-line {
     fill: none;
+    stroke: var(--dir);
     stroke-width: 2;
     stroke-linejoin: round;
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
   }
-  .traffic-chart-down {
-    stroke: var(--success-text);
+  .live-plot > b {
+    @apply pointer-events-none absolute grid size-4 -translate-x-1/2 translate-y-1/2 place-items-center rounded-full [&_svg]:size-2.5;
+    color: var(--card);
+    background: var(--dir);
+    box-shadow: 0 0 0 2px var(--card);
+    transition: bottom var(--motion-base) var(--ease-out);
   }
-  .traffic-chart-up {
-    stroke: var(--primary-text);
-    stroke-dasharray: 4 3;
+  .live-plot > u {
+    @apply pointer-events-none absolute inset-y-0 w-px;
+    background: color-mix(in srgb, var(--foreground) 30%, transparent);
   }
-
-  /* Busiest now: rank rows with a bar relative to the first. */
-  .traffic-rank {
-    @apply m-0 flex list-none flex-col gap-1 p-0;
+  .live-times {
+    @apply pointer-events-none absolute inset-x-0 top-full flex justify-between pt-1.5 text-[11px] text-muted-foreground tabular-nums;
   }
-  .traffic-rank-row {
-    @apply grid w-full min-w-0 items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-start transition-colors outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+  .live-tip {
+    @apply pointer-events-none absolute top-1 z-10 mx-3 flex w-max flex-col gap-1.5 rounded-lg border bg-popover p-3 text-xs text-popover-foreground;
+    box-shadow: var(--elevation-2);
   }
-  .traffic-rank-name {
-    @apply flex min-w-0 items-center gap-2 text-sm font-medium;
+  .live-tip p {
+    @apply flex items-center gap-2 text-muted-foreground;
   }
-  .traffic-rank-rate {
-    @apply font-mono text-xs tabular-nums;
+  .live-tip i {
+    @apply h-0.5 w-3 rounded-full;
+    background: var(--dir);
   }
-  .traffic-rank-chevron {
-    @apply size-3.5 text-muted-foreground;
-  }
-  .traffic-rank-bar {
-    @apply h-1.5 overflow-hidden rounded-full;
-    grid-column: 1 / 2;
-    background: color-mix(in srgb, var(--foreground) 7%, transparent);
-  }
-  .traffic-rank-bar > span {
-    @apply block h-full rounded-full transition-[inline-size] duration-500;
-    background: var(--primary);
-  }
-  .traffic-rank-spark {
-    grid-column: 2 / 4;
-    @apply h-4 w-16 justify-self-end;
+  .live-tip strong {
+    @apply ms-auto ps-4 font-semibold text-foreground tabular-nums;
   }
 
-  /* Cycle totals */
-  .traffic-tiles {
-    @apply m-0 grid gap-3;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Busiest now */
+  .busiest ol {
+    @apply -mx-2 -my-1 flex list-none flex-col p-0;
   }
-  @media (min-width: 48rem) {
-    .traffic-tiles {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
+  .busiest li > button {
+    @apply grid w-full min-w-0 items-center gap-x-3 rounded-lg px-2 py-2 text-start transition-colors outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring;
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
   }
-  .traffic-tile {
-    @apply surface flex min-w-0 flex-col gap-1 rounded-xl;
-    padding: var(--card-pad);
+  .busiest-rank {
+    @apply grid size-6 place-items-center self-start rounded-md bg-muted text-xs font-semibold text-muted-foreground tabular-nums;
   }
-  .traffic-tile dt {
-    @apply flex items-center gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5;
+  .busiest li:first-child .busiest-rank {
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
   }
-  .traffic-tile-value {
-    @apply truncate font-mono text-sub font-semibold tracking-tight tabular-nums sm:text-title;
+  .busiest-name {
+    @apply min-w-0 truncate text-sm leading-6 font-medium;
   }
-  .traffic-tile-value[data-text] {
-    @apply font-sans;
+  .busiest li strong {
+    @apply text-sm font-semibold tabular-nums;
   }
-  .traffic-tile-detail {
-    @apply truncate text-xs text-muted-foreground;
+  .busiest .rate-capsule {
+    @apply mt-1 justify-self-start;
+    grid-column: 2;
   }
-  .traffic-tiles-note {
-    @apply col-span-full m-0 rounded-lg border px-3 py-2 text-xs;
-    color: var(--warning-text);
-    border-color: color-mix(in srgb, var(--warning) 40%, var(--border));
-    background: color-mix(in srgb, var(--warning) 8%, transparent);
+  .busiest-share {
+    @apply text-end text-xs leading-5 text-muted-foreground tabular-nums;
+  }
+  .busiest .usage-split {
+    @apply mt-1.5 h-1;
+    grid-column: 2 / -1;
+  }
+  .busiest-rest {
+    @apply mt-auto flex items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground tabular-nums;
   }
 
   /* Usage list: share of the busiest row's cycle total. */
@@ -163,10 +165,5 @@
   .usage-share > span {
     @apply block h-full rounded-full;
     background: color-mix(in srgb, var(--primary) 70%, transparent);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .traffic-rank-bar > span {
-    transition: none;
   }
 }

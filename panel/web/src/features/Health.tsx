@@ -1,17 +1,13 @@
 import { useContext, useState } from "react";
 import {
-  Activity,
   CircleAlert,
   FileChartColumn,
   HeartPulse,
   ListChecks,
   Server,
   Settings2,
-  Timer,
-  type LucideIcon,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -26,95 +22,26 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageTitle } from "@/components/shared";
 import type { Inventory } from "@/lib/api";
-import { number } from "@/lib/format";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { usePanelRoute } from "@/lib/use-panel-route";
-import { cn } from "@/lib/utils";
-import { useHealthView } from "@/features/operations/hooks";
-import type { HealthSettings, HealthView } from "@/features/operations/types";
+import { healthCadence, useHealthView } from "@/features/operations/hooks";
+import { RefreshMenu } from "@/components/RefreshMenu";
+import type { HealthSettings } from "@/features/operations/types";
 import { HealthSettingsDialog } from "./health/HealthSettingsDialog";
 import { OutageList } from "./health/OutageList";
 import { StatusList } from "./health/StatusList";
+import { GreApplyMtu } from "@/features/gre/context";
 import { farSideChecks } from "./health/farSide";
 import { useLoaded } from "@/features/operations/hooks";
 import type { Listing } from "@/features/nodes/types";
 import { ServerPressure } from "./health/ServerPressure";
 import { WeeklyReport } from "./health/WeeklyReport";
-import { milliseconds, percent, uptimeTone } from "./health/format";
+import { HealthHero } from "./health/HealthHero";
+import { ProblemCards } from "./health/ProblemCards";
+import { useConnectionTone } from "./connections/use-connection-tone";
+import { connectionBadges } from "./check/badges";
 
 const tabs = ["status", "outages", "report", "server"] as const;
-
-function Tile({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  tone,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  detail: string;
-  tone?: "alert" | "ok";
-}) {
-  return (
-    <div className={cn("kpi", tone && `is-${tone}`)}>
-      <span className="kpi-label">
-        <Icon className="size-4" />
-        {label}
-      </span>
-      <span className="kpi-value">
-        <bdi dir="ltr">{value}</bdi>
-      </span>
-      <span className="kpi-detail">
-        <bdi>{detail}</bdi>
-      </span>
-    </div>
-  );
-}
-
-function Summary({ view }: { view: HealthView }) {
-  const t = useT();
-  const locale = useContext(LocaleContext);
-  const s = view.summary;
-  const tone = uptimeTone(s.uptime_7d);
-  return (
-    <div className="kpi-grid">
-      <Tile
-        icon={HeartPulse}
-        label={t("healthUptime7d")}
-        value={percent(s.uptime_7d, locale)}
-        detail={t("healthUptime24hDetail").replace(
-          "{v}",
-          percent(s.uptime_24h, locale),
-        )}
-        tone={tone === "ok" ? "ok" : tone === "none" ? undefined : "alert"}
-      />
-      <Tile
-        icon={Activity}
-        label={t("healthTunnelsUp")}
-        value={`${number(s.up, locale)} / ${number(s.owners, locale)}`}
-        detail={t("healthTunnelsDetail")
-          .replace("{down}", number(s.down, locale))
-          .replace("{degraded}", number(s.degraded, locale))}
-        tone={s.down || s.degraded ? "alert" : s.owners ? "ok" : undefined}
-      />
-      <Tile
-        icon={CircleAlert}
-        label={t("healthOpenOutages")}
-        value={number(s.open_outages, locale)}
-        detail={s.open_outages ? t("healthOngoing") : t("healthOpenNone")}
-        tone={s.open_outages ? "alert" : "ok"}
-      />
-      <Tile
-        icon={Timer}
-        label={t("healthLatency")}
-        value={milliseconds(s.latency_ms, locale)}
-        detail={t("healthLatencyDetail")}
-      />
-    </div>
-  );
-}
 
 /** Destination endpoints by forward, for failover and flow labels. */
 function endpointsOf(inventory: Inventory): Record<string, string[]> {
@@ -149,17 +76,25 @@ export function Health({
   };
   const [busy, setBusy] = useState(false);
   const tab = tabs.find((x) => x === params.get("tab")) ?? "status";
-  // Nodes report what they see from the far end of shared GRE tunnels.
-  const hasGRE = inventory.resources.some((r) => r.engine === "gre");
-  const { value: nodes } = useLoaded<Listing>(hasGRE ? "nodes" : "", (v) =>
-    hasGRE && v ? 60 : 0,
+  // Nodes report what they see from the far end of shared GRE tunnels, and
+  // whether a server that does not answer here is online at all.
+  const { value: nodes } = useLoaded<Listing>("nodes", (v) =>
+    v?.enabled ? 60 : 0,
   );
-  const farSide = hasGRE
-    ? farSideChecks(nodes, [
-        ...(inventory.host.addresses ?? []),
-        ...(inventory.host.public_ip ? [inventory.host.public_ip] : []),
-      ])
-    : {};
+  const farSide = farSideChecks(nodes, [
+    ...(inventory.host.addresses ?? []),
+    ...(inventory.host.public_ip ? [inventory.host.public_ip] : []),
+  ]);
+  const { firewall } = useConnectionTone(view);
+  const blocked = new Set(
+    inventory.connections
+      .filter((c) =>
+        connectionBadges(c, firewall).some((b) => b.tone === "problem"),
+      )
+      .map((c) => c.id),
+  );
+  // ?focus=<id> (from the dashboard) opens that path's row.
+  const [focus, setFocus] = useState(() => params.get("focus") ?? undefined);
   async function configure(settings: HealthSettings) {
     if (!view) return;
     await run({
@@ -176,146 +111,183 @@ export function Health({
       .finally(() => setBusy(false));
   }
   const enabled = Boolean(view?.settings.enabled);
+  // A tested MTU keeps the tunnel's IPs; only the MTU changes (live, no restart).
+  async function applyMtu(owner: string, mtu: number) {
+    const tunnel = inventory.resources.find((r) => r.id === owner);
+    if (!tunnel?.remote || !tunnel.bind) return;
+    await run({
+      action: "gre-update",
+      gre: {
+        id: Number(owner.replace("gre-tun-", "")),
+        remote: tunnel.remote,
+        bind: tunnel.bind,
+        mtu,
+      },
+    });
+  }
   return (
-    <div className="page-stack">
-      <PageTitle
-        title={t("health")}
-        description={t("healthIntro")}
-        action={
-          view && (
-            <div className="flex flex-wrap items-center gap-2">
-              {enabled && (
-                <Badge variant="outline" className="gap-1.5">
-                  <span className="live-dot" aria-hidden />
-                  {t("healthEvery").replace(
-                    "{n}",
-                    String(view.settings.interval),
-                  )}
-                </Badge>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSettingsOpen(true)}
-              >
-                <Settings2 data-icon="inline-start" />
-                {t("settings")}
-              </Button>
-              <label className="module-switch">
-                <Switch
-                  checked={enabled}
-                  disabled={busy}
-                  onCheckedChange={toggle}
+    <GreApplyMtu.Provider value={applyMtu}>
+      <div className="page-stack">
+        <PageTitle
+          title={t("health")}
+          description={t("healthIntro")}
+          action={
+            view && (
+              <div className="health-tools">
+                <RefreshMenu
+                  className="h-8"
+                  rows={[
+                    {
+                      scope: "health",
+                      auto: healthCadence(view),
+                      idle: !enabled,
+                    },
+                  ]}
                 />
-                <span>{t("healthMonitoring")}</span>
-              </label>
-            </div>
-          )
-        }
-      />
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {!view ? (
-        <Skeleton className="h-80 w-full" />
-      ) : !enabled && !view.owners.length ? (
-        <Empty className="min-h-72 rounded-xl border bg-card">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <HeartPulse />
-            </EmptyMedia>
-            <EmptyTitle>{t("healthOffTitle")}</EmptyTitle>
-            <EmptyDescription>{t("healthOffBody")}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button disabled={busy} onClick={() => toggle(true)}>
-              {t("healthTurnOn")}
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <>
-          {!enabled && (
-            <Alert>
-              <CircleAlert />
-              <AlertDescription>{t("healthOffBody")}</AlertDescription>
-            </Alert>
-          )}
-          <Summary view={view} />
-          <Tabs
-            value={tab}
-            onValueChange={(value) =>
-              updateParams({ tab: value === "status" ? "" : value })
-            }
-            dir={locale === "fa" ? "rtl" : "ltr"}
-            className="gap-5"
-          >
-            <TabsList layout="fill">
-              <TabsTrigger value="status">
-                <ListChecks />
-                {t("healthStatusTab")}
-              </TabsTrigger>
-              <TabsTrigger value="outages">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <Settings2 data-icon="inline-start" />
+                  {t("settings")}
+                </Button>
+                <label className="module-switch">
+                  <Switch
+                    checked={enabled}
+                    disabled={busy}
+                    onCheckedChange={toggle}
+                  />
+                  <span>{t("healthMonitoring")}</span>
+                </label>
+              </div>
+            )
+          }
+        />
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {!view ? (
+          <Skeleton className="h-80 w-full" />
+        ) : !enabled && !view.owners.length ? (
+          <Empty className="min-h-72 rounded-xl border bg-card">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <HeartPulse />
+              </EmptyMedia>
+              <EmptyTitle>{t("healthOffTitle")}</EmptyTitle>
+              <EmptyDescription>{t("healthOffBody")}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button disabled={busy} onClick={() => toggle(true)}>
+                {t("healthTurnOn")}
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <>
+            {!enabled && (
+              <Alert>
                 <CircleAlert />
-                {t("healthOutagesTab")}
-                {view.summary.open_outages > 0 && (
-                  <span className="tab-count is-alert">
-                    <bdi dir="ltr">{view.summary.open_outages}</bdi>
-                  </span>
+                <AlertDescription>{t("healthOffBody")}</AlertDescription>
+              </Alert>
+            )}
+            <HealthHero view={view} blocked={blocked} />
+            <Tabs
+              value={tab}
+              onValueChange={(value) =>
+                updateParams({ tab: value === "status" ? "" : value })
+              }
+              dir={locale === "fa" ? "rtl" : "ltr"}
+              className="gap-5"
+            >
+              <TabsList layout="fill">
+                <TabsTrigger value="status">
+                  <ListChecks />
+                  {t("healthStatusTab")}
+                </TabsTrigger>
+                <TabsTrigger value="outages">
+                  <CircleAlert />
+                  {t("healthOutagesTab")}
+                  {view.summary.open_outages > 0 && (
+                    <span className="tab-count is-alert">
+                      <bdi dir="ltr">{view.summary.open_outages}</bdi>
+                    </span>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger value="report">
+                  <FileChartColumn />
+                  {t("healthReportTab")}
+                </TabsTrigger>
+                <TabsTrigger value="server">
+                  <Server />
+                  {t("healthServerTab")}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="status">
+                {view.owners.length === 0 ? (
+                  <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    {enabled ? t("healthNoTargets") : t("healthWaiting")}
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-6">
+                    {enabled && (
+                      <ProblemCards
+                        owners={view.owners}
+                        context={{
+                          owners: view.owners,
+                          connections: inventory.connections,
+                          resources: inventory.resources,
+                          components: inventory.components,
+                          nodes: nodes?.nodes,
+                          blocked,
+                        }}
+                        time={view.time}
+                        onShow={setFocus}
+                      />
+                    )}
+                    <StatusList
+                      open={focus}
+                      onOpen={setFocus}
+                      inventory={inventory}
+                      owners={view.owners}
+                      time={view.time}
+                      timezone={view.timezone}
+                      failover={view.failover ?? {}}
+                      endpoints={endpointsOf(inventory)}
+                      farSide={farSide}
+                    />
+                  </div>
                 )}
-              </TabsTrigger>
-              <TabsTrigger value="report">
-                <FileChartColumn />
-                {t("healthReportTab")}
-              </TabsTrigger>
-              <TabsTrigger value="server">
-                <Server />
-                {t("healthServerTab")}
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="status">
-              {view.owners.length === 0 ? (
-                <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                  {enabled ? t("healthNoTargets") : t("healthWaiting")}
-                </p>
-              ) : (
-                <StatusList
-                  owners={view.owners}
+              </TabsContent>
+              <TabsContent value="outages">
+                <OutageList
+                  outages={view.outages}
                   time={view.time}
                   timezone={view.timezone}
-                  failover={view.failover ?? {}}
-                  endpoints={endpointsOf(inventory)}
-                  farSide={farSide}
                 />
-              )}
-            </TabsContent>
-            <TabsContent value="outages">
-              <OutageList
-                outages={view.outages}
-                time={view.time}
-                timezone={view.timezone}
-              />
-            </TabsContent>
-            <TabsContent value="report">
-              <WeeklyReport />
-            </TabsContent>
-            <TabsContent value="server">
-              <ServerPressure host={view.host} />
-            </TabsContent>
-          </Tabs>
-        </>
-      )}
-      {view && (
-        <HealthSettingsDialog
-          open={settingsOpen}
-          onOpenChange={setSettingsOpen}
-          settings={view.settings}
-          connections={inventory.connections}
-          save={configure}
-        />
-      )}
-    </div>
+              </TabsContent>
+              <TabsContent value="report">
+                <WeeklyReport />
+              </TabsContent>
+              <TabsContent value="server">
+                <ServerPressure host={view.host} />
+              </TabsContent>
+            </Tabs>
+          </>
+        )}
+        {view && (
+          <HealthSettingsDialog
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            settings={view.settings}
+            connections={inventory.connections}
+            save={configure}
+          />
+        )}
+      </div>
+    </GreApplyMtu.Provider>
   );
 }

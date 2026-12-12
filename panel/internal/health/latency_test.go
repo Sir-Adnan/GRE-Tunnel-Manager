@@ -20,7 +20,7 @@ func TestLatencyHistoryFromChecksAndRollups(t *testing.T) {
 	}
 	now := start.Add(35 * time.Minute)
 
-	day, e := m.Latency("gre-1", "24h", now)
+	day, e := m.Latency("gre-1", "24h", now, time.UTC)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -42,24 +42,24 @@ func TestLatencyHistoryFromChecksAndRollups(t *testing.T) {
 		t.Fatalf("summary: %+v", day.Summary)
 	}
 
-	recent, e := m.Latency("gre-1", "1h", now)
+	recent, e := m.Latency("gre-1", "1h", now, time.UTC)
 	if e != nil {
 		t.Fatal(e)
 	}
 	if len(recent.Points) != 60 || recent.Summary.Checks != 4 || *recent.Summary.Mean != 30 || *recent.Summary.Loss != 25 {
 		t.Fatalf("1h summary: %+v", recent.Summary)
 	}
-	month, _ := m.Latency("gre-1", "30d", now)
-	week, _ := m.Latency("gre-1", "7d", now)
+	month, _ := m.Latency("gre-1", "30d", now, time.UTC)
+	week, _ := m.Latency("gre-1", "7d", now, time.UTC)
 	if len(month.Points) != 30 || len(week.Points) != 28 || month.Summary.Checks != 4 || week.Summary.Checks != 4 {
 		t.Fatalf("long ranges: %d/%d points", len(month.Points), len(week.Points))
 	}
 
-	if _, e := m.Latency("gre-1", "2y", now); e == nil {
+	if _, e := m.Latency("gre-1", "2y", now, time.UTC); e == nil {
 		t.Fatal("unknown range accepted")
 	}
 	m.Record(now, []Target{unit}, map[string]Result{unit.Key: {OK: true}}, nil)
-	if _, e := m.Latency("gre-1", "24h", now); e == nil {
+	if _, e := m.Latency("gre-1", "24h", now, time.UTC); e == nil {
 		t.Fatal("service-only owner has no latency")
 	}
 }

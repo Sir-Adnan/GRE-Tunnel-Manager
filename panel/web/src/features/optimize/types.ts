@@ -1,11 +1,12 @@
 // Wire types for /api/optimize (see panel/internal/control/optimize.go).
 
-export type OptimizeGroup = "conntrack" | "queues" | "relay" | "routing" | "nic";
+export type OptimizeGroup =
+  "conntrack" | "queues" | "relay" | "routing" | "nic";
 
 /** How far the values go: light touch, the default, or high-load sizes. */
 export type OptimizeLevel = "conservative" | "balanced" | "aggressive";
 /** What the server is mostly for. */
-export type OptimizeGoal = "general" | "users" | "latency";
+export type OptimizeGoal = "general" | "users" | "latency" | "relay";
 
 export type OptimizeProfile = { level: OptimizeLevel; goal: OptimizeGoal };
 

@@ -129,7 +129,11 @@ export function History({ run }: { run: (request: unknown) => Promise<void> }) {
         </div>
       ) : (
         days.map((group, index) => (
-          <section key={group.day} className="hist-day" aria-label={group.label}>
+          <section
+            key={group.day}
+            className="hist-day"
+            aria-label={group.label}
+          >
             <h2 className="hist-day-label">{group.label}</h2>
             <ol className="hist-timeline">
               {group.entries.map((entry, i) => (
@@ -149,7 +153,10 @@ export function History({ run }: { run: (request: unknown) => Promise<void> }) {
         entry={restoring}
         onClose={() => setRestoring(undefined)}
         restore={async (point, revision) => {
-          await run({ action: "history-restore", history: { point, revision } });
+          await run({
+            action: "history-restore",
+            history: { point, revision },
+          });
           await reload();
         }}
       />

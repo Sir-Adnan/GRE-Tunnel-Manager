@@ -34,6 +34,8 @@ export type DNSName = {
   every: number;
   mode: "all" | "first";
   addresses: string[];
+  /** Lowest TTL of the last answer in seconds; 0 when unknown. */
+  ttl?: number;
 };
 export type Routing = {
   version: 1;
@@ -59,6 +61,18 @@ export type Resource = {
   remote?: string;
   protocol?: string;
   revision?: string;
+  /** GRE: interface MTU and the /30 network inside the tunnel. */
+  mtu?: number;
+  inner?: string;
+  /** GRE: replies from this end's inner addresses go back through the tunnel. */
+  return_route?: boolean;
+  /** GRE: the tunnel travels inside UDP on this port (GRE over UDP). */
+  fou_port?: number;
+  /** Reverse: the port its two ends meet on, and what carries it. */
+  control?: number;
+  transport?: string;
+  /** Start-at-boot state of the unit. */
+  boot?: "enabled" | "disabled";
 };
 export type Option = {
   key: string;
@@ -143,6 +157,9 @@ export type Metrics = {
     interval: number;
     ids: string[];
     retention_hours?: number;
+    /** Price of one GiB, for cost estimates; absent or 0 means none. */
+    price?: number;
+    currency?: string;
   };
   counters: Record<
     string,
@@ -160,6 +177,7 @@ export type Metrics = {
   error?: string;
   revision: number;
   policies?: Record<string, TrafficPolicy>;
+  forecasts?: Record<string, QuotaForecast>;
   history?: Record<
     string,
     { time: string; received: number; sent: number; cycle_start: string }[]
@@ -168,6 +186,25 @@ export type Metrics = {
     string,
     { start: string; end: string; received: number; sent: number }[]
   >;
+};
+export type QuotaForecast = {
+  per_day: number;
+  /** When the quota fills at this pace; absent beyond a year. */
+  full_at?: string;
+};
+/** One chart period: [received, sent] per id and time. */
+export type UsageView = {
+  range: string;
+  /** Seconds per column. */
+  step: number;
+  times: number[];
+  end: number;
+  series: Record<string, [number, number][]>;
+  previous: Record<string, [number, number]>;
+  comparable: boolean;
+  since?: string;
+  retention_hours: number;
+  spikes: { id: string; time: string; bytes: number; usual: number }[];
 };
 export type TrafficPolicy = {
   stop_on_limit?: boolean;

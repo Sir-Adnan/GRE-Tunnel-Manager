@@ -1,0 +1,76 @@
+/* GRE tunnels: card details, bulk-create preview, restore points and the
+   forwards that depend on a tunnel. Logical properties keep RTL and LTR alike. */
+@layer components {
+  .gre-details {
+    @apply flex min-w-0 flex-col gap-3;
+  }
+  .gre-path {
+    @apply block text-sm font-medium break-words tabular-nums;
+  }
+  .gre-facts {
+    @apply flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs;
+  }
+  .gre-facts > div {
+    @apply flex min-w-0 flex-col gap-0.5;
+  }
+  .gre-facts dt {
+    @apply text-muted-foreground;
+  }
+  .gre-facts dd {
+    @apply break-words font-medium tabular-nums;
+  }
+  /* Link quality from Health checks (GreQuality): latency, a line of recent checks, 24 h uptime and hours. */
+  .gre-quality {
+    @apply mt-4 flex min-w-0 flex-col gap-2 border-t pt-3 text-xs;
+  }
+  .gre-quality.is-empty {
+    @apply leading-5 text-muted-foreground;
+  }
+  .gre-quality-head {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .gre-quality-head .sparkline {
+    @apply min-w-0 flex-1;
+  }
+  .gre-quality-figures {
+    @apply ms-auto flex shrink-0 items-center gap-2 font-medium tabular-nums;
+  }
+  .gre-quality-uptime[data-tone="ok"] {
+    color: var(--success-text, inherit);
+  }
+  .gre-quality-uptime[data-tone="warn"] {
+    color: var(--warning-text, inherit);
+  }
+  .gre-quality-uptime[data-tone="bad"] {
+    color: var(--destructive);
+  }
+  .gre-options {
+    @apply flex min-w-0 flex-col gap-4 rounded-lg p-4;
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  .gre-options > legend {
+    @apply px-1 text-sm font-medium;
+  }
+  .gre-bulk-list,
+  .gre-dependents,
+  .gre-points {
+    @apply flex flex-col overflow-hidden rounded-lg;
+    background: color-mix(in srgb, var(--foreground) 3%, transparent);
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  .gre-bulk-list > li,
+  .gre-dependents > li {
+    @apply flex items-center justify-between gap-3 px-3 py-2 text-sm;
+  }
+  .gre-points > li {
+    @apply flex flex-wrap items-center justify-between gap-3 px-3 py-3;
+  }
+  .gre-bulk-list > li + li,
+  .gre-dependents > li + li,
+  .gre-points > li + li {
+    border-block-start: 1px solid var(--surface-line);
+  }
+  .gre-confirm {
+    @apply flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between;
+  }
+}

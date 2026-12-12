@@ -134,7 +134,8 @@ gtm_haproxy_pid() { printf 123; }; gtm_haproxy_wait() { :; }
                'net.netfilter.nf_conntrack_buckets\t16384\nnet.netfilter.nf_conntrack_tcp_timeout_established\t432000\n'
                'net.netfilter.nf_conntrack_tcp_timeout_time_wait\t120\nnet.netfilter.nf_conntrack_tcp_timeout_fin_wait\t120\n'
                'net.netfilter.nf_conntrack_tcp_timeout_close_wait\t60\nnet.netfilter.nf_conntrack_udp_timeout\t30\n'
-               'net.netfilter.nf_conntrack_udp_timeout_stream\t120\nnet.core.netdev_max_backlog\t1000\n'
+               'net.netfilter.nf_conntrack_udp_timeout_stream\t120\nnet.netfilter.nf_conntrack_tcp_be_liberal\t0\n'
+               'net.core.netdev_max_backlog\t1000\n'
                'net.core.netdev_budget\t300\nnet.core.netdev_budget_usecs\t2000\nnet.core.somaxconn\t4096\n'
                'net.ipv4.tcp_max_syn_backlog\t512\nnet.core.default_qdisc\tfq_codel\nnet.ipv4.tcp_congestion_control\tcubic\n'
                'net.ipv4.tcp_available_congestion_control\treno cubic bbr\nnet.core.rmem_max\t212992\nnet.core.wmem_max\t212992\n'
@@ -332,6 +333,22 @@ gtm_optimize_apply conntrack relay || exit 10
             status=(folder/'status').read_text()
             self.assertIn('meta\tcapped\t1',status)
             self.assertIn('meta\tview\taggressive latency',status)
+
+    def test_optimize_relay_goal_combines_user_queues_and_latency_extras(self):
+        with tempfile.TemporaryDirectory(dir=ROOT/'.work') as directory:
+            folder=Path(directory)
+            result=self.optimize(folder,r"""
+GTM_OPT_LEVEL=balanced GTM_OPT_GOAL=relay
+gtm_optimize_status > "$GTM_CONFIG_DIR/status" || exit 9
+gtm_optimize_apply conntrack relay queues || exit 10
+# Iran → abroad: the Many users queues and ports with the Low latency extras.
+[[ $(value net.core.somaxconn) == 16384 && $(value net.ipv4.tcp_max_syn_backlog) == 16384 ]] || exit 11
+[[ $(value net.ipv4.ip_local_port_range) == '16384 65535' && $(value net.ipv4.tcp_max_tw_buckets) == 524288 ]] || exit 12
+[[ $(value net.ipv4.tcp_notsent_lowat) == 16384 && $(value net.netfilter.nf_conntrack_udp_timeout) == 120 && $(value net.netfilter.nf_conntrack_udp_timeout_stream) == 300 ]] || exit 13
+[[ $(cat "$GTM_OPT_DIR/profile") == 'balanced relay' ]]
+""")
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertIn('meta\tview\tbalanced relay',(folder/'status').read_text())
 
     def test_optimize_custom_values_stay_in_bounds_and_worse_needs_confirmation(self):
         with tempfile.TemporaryDirectory(dir=ROOT/'.work') as directory:

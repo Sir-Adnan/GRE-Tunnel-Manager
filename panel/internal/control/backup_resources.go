@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/model"
 )
 
 var recoveryInterface = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`)
@@ -48,11 +50,24 @@ func recoveryGRE(id, unit string) (GRE, error) {
 	if key != g.ID || a[2] != iface {
 		return g, errors.New("GRE key and identity differ")
 	}
+	inner := fmt.Sprintf("10.0.%d.0", g.ID)
+	if network := greInner(unit); network != "" && network != inner {
+		if !greInnerValid(network) {
+			return g, errors.New("unsupported GRE inner network")
+		}
+		g.Inner, inner = network, network
+	}
+	innerBase := netip.MustParseAddr(inner).As4()
+	innerBase[3] += byte(suffix)
+	innerAddress := netip.AddrFrom4(innerBase).String()
 	// Exact command comparison prevents silently losing custom routes/hooks.
-	expected := []string{a[0], fmt.Sprintf("ExecStart=/sbin/ip link set dev %s mtu %d", iface, g.MTU), "ExecStart=/sbin/ip link set dev " + iface + " up", fmt.Sprintf("ExecStart=/sbin/ip addr add 10.0.%d.%d/30 dev %s", g.ID, suffix, iface), fmt.Sprintf("ExecStart=/sbin/ip -6 addr add fd00:%d::%d/64 dev %s", g.ID, suffix, iface), "ExecStop=/sbin/ip link del dev " + iface, "ExecStopPost=-/sbin/ip link del dev " + iface}
+	expected := []string{a[0], fmt.Sprintf("ExecStart=/sbin/ip link set dev %s mtu %d", iface, g.MTU), "ExecStart=/sbin/ip link set dev " + iface + " up", fmt.Sprintf("ExecStart=/sbin/ip addr add %s/30 dev %s", innerAddress, iface), fmt.Sprintf("ExecStart=/sbin/ip -6 addr add fd00:%d::%d/64 dev %s", g.ID, suffix, iface), "ExecStop=/sbin/ip link del dev " + iface, "ExecStopPost=-/sbin/ip link del dev " + iface}
+	// Option lines (return route, GRE over UDP) are carried as options, not
+	// compared; everything else must be exactly the generated commands.
+	g.ReturnRoute, g.FOUPort = greOptions(g.ID, unit)
 	var actual []string
 	for _, line := range strings.Split(unit, "\n") {
-		if strings.HasPrefix(line, "Exec") {
+		if strings.HasPrefix(line, "Exec") && !greOptionLine(g.ID, iface, line) {
 			actual = append(actual, line)
 		}
 	}
@@ -62,6 +77,11 @@ func recoveryGRE(id, unit string) (GRE, error) {
 	allowed := map[string]bool{"[Unit]": true, "[Service]": true, "[Install]": true, "Description=GRE Tunnel " + iface: true, "Wants=network-online.target": true, "After=network-online.target": true, "Type=oneshot": true, "RemainAfterExit=yes": true, "WantedBy=multi-user.target": true}
 	for _, line := range expected {
 		allowed[line] = true
+	}
+	for _, line := range strings.Split(unit, "\n") {
+		if greOptionLine(g.ID, iface, line) {
+			allowed[line] = true
+		}
 	}
 	if e := knownRecoveryUnit(unit, allowed); e != nil {
 		return g, e
@@ -81,9 +101,19 @@ func knownRecoveryUnit(unit string, allowed map[string]bool) error {
 	}
 	return nil
 }
+
+// reverseConfig names an owned reverse configuration file in the config directory.
+var reverseConfig = regexp.MustCompile(`^gtm-(` + strings.Join(model.ReverseEngines, "|") + `)-.+\.(toml|yaml)$`)
+
 func reverseRecoveryUnit(unit, config string, r Reverse, gateway bool) error {
 	binary := "rathole"
 	suffix := " " + config
+	if r.Engine == "backhaul" {
+		binary, suffix = "backhaul", " -c "+config
+	}
+	if r.Engine == "gost" {
+		binary, suffix = "gost", " -C "+config
+	}
 	if r.Engine == "frp" {
 		binary = "frpc"
 		if r.Role == "entrance" {
@@ -99,6 +129,8 @@ func reverseRecoveryUnit(unit, config string, r Reverse, gateway bool) error {
 	if r.Engine == "rathole" {
 		allowed["Description=Traffic Manager rathole reverse connection"] = true
 		allowed["Environment=RUST_LOG=warn"] = true
+	} else if r.Engine == "backhaul" || r.Engine == "gost" {
+		allowed["Description=Traffic Manager "+r.Engine+" reverse connection"] = true
 	} else {
 		allowed["Description=Traffic Manager "+r.Name] = true
 	}
@@ -132,12 +164,40 @@ func reverseRecoveryUnit(unit, config string, r Reverse, gateway bool) error {
 	return knownRecoveryUnit(unit, allowed)
 }
 
+// recoveryGost reads a GOST instance. An entrance holds no target: the
+// destination dials it, and the renderer ignores the placeholder.
+func recoveryGost(r Reverse, raw string) (Reverse, error) {
+	c, _, e := readGost(raw, r.Role)
+	if e != nil {
+		return r, e
+	}
+	if c.Public.Addr() != c.Control.Addr() {
+		return r, errors.New("unsupported GOST listener address")
+	}
+	r.Group = ""
+	r.Host, r.Control, r.Public = c.Control.Addr().String(), int(c.Control.Port()), int(c.Public.Port())
+	r.Protocol, r.Transport, r.Token = c.Protocol, c.Transport, c.Token
+	if r.Role == "destination" {
+		if !c.Target.IsValid() {
+			return r, errors.New("missing GOST target")
+		}
+		r.LocalIP, r.LocalPort = c.Target.Addr().String(), int(c.Target.Port())
+	}
+	if _, e = r.Input(); e != nil {
+		return r, e
+	}
+	return r, nil
+}
+
 func recoveryReverse(id, raw, gateway string) (Reverse, error) {
 	p := strings.SplitN(strings.TrimPrefix(id, "gtm-"), "-", 3)
 	if len(p) != 3 {
 		return Reverse{}, errors.New("invalid reverse identity")
 	}
 	r := Reverse{Engine: p[0], Role: p[1], Name: p[2], Protocol: "tcp", Transport: "tcp", Host: "127.0.0.1", LocalIP: "127.0.0.1", LocalPort: 443, Public: 443, Group: p[2]}
+	if r.Engine == "gost" {
+		return recoveryGost(r, raw)
+	}
 	if _, e := redactReverse(raw); e != nil {
 		return r, e
 	}
@@ -213,9 +273,33 @@ func recoveryReverse(id, raw, gateway string) (Reverse, error) {
 			if get("name") != r.Name {
 				return r, errors.New("FRP service and file identity differ")
 			}
+			// TCP + UDP is a TCP proxy NAME followed by a UDP proxy NAME-udp.
+			if types, names := values["type"], values["name"]; len(types) == 2 {
+				if types[0] != "tcp" || types[1] != "udp" || len(names) != 2 || names[1] != r.Name+"-udp" {
+					return r, errors.New("unsupported FRP proxy list")
+				}
+				r.Protocol = "both"
+			} else if len(types) != 1 {
+				return r, errors.New("unsupported FRP proxy list")
+			}
 		}
 	} else if r.Engine == "rathole" {
 		r.Token = get("token")
+		// The first type is the transport; the rest are the services.
+		r.Transport = "noise"
+		switch get("type") {
+		case "tcp":
+			r.Transport = "plain"
+		case "tls":
+			r.Transport = "tls"
+		case "websocket":
+			r.Transport = "websocket"
+			if get("tls") == "true" {
+				r.Transport = "wss"
+			} else if get("tls") != "false" {
+				return r, errors.New("unsupported rathole WebSocket settings")
+			}
+		}
 		r.Key = get("remote_public_key")
 		if r.Role == "entrance" {
 			r.Key = get("local_private_key")
@@ -247,7 +331,11 @@ func recoveryReverse(id, raw, gateway string) (Reverse, error) {
 			}
 		}
 		tcp, udp := false, false
-		for _, v := range values["type"] {
+		services := values["type"]
+		if len(services) > 0 {
+			services = services[1:]
+		}
+		for _, v := range services {
 			tcp = tcp || v == "tcp"
 			udp = udp || v == "udp"
 		}
@@ -257,8 +345,47 @@ func recoveryReverse(id, raw, gateway string) (Reverse, error) {
 		if udp && tcp {
 			r.Protocol = "both"
 		}
+	} else if r.Engine == "backhaul" {
+		r.Token = get("token")
+		r.Transport = get("transport")
+		r.Protocol = "tcp"
+		if r.Transport == "udp" {
+			r.Protocol = "udp"
+		} else if get("accept_udp") == "true" {
+			r.Protocol = "both"
+		}
+		if r.Role == "entrance" {
+			r.Host, r.Control, e = parseEndpoint(get("bind_addr"))
+			if e != nil {
+				return r, e
+			}
+			m := backhaulPorts.FindStringSubmatch(raw)
+			if m == nil || len(values["ports"]) != 1 {
+				return r, errors.New("unsupported Backhaul port map")
+			}
+			host, port, e := parseEndpoint(m[1])
+			if e != nil || host != r.Host {
+				return r, errors.New("unsupported Backhaul listener address")
+			}
+			r.Public = port
+			r.LocalIP = m[2]
+			r.LocalPort, _ = strconv.Atoi(m[3])
+		} else {
+			r.Host, r.Control, e = parseEndpoint(get("remote_addr"))
+			if e != nil {
+				return r, e
+			}
+			// Destination configs hold no listener or target; the renderer ignores them.
+			for r.Public == r.Control || r.Public == r.LocalPort {
+				r.Public++
+			}
+		}
 	} else {
 		return r, errors.New("unsupported reverse engine")
+	}
+	// rathole TLS material lives in its own files; the caller reads and checks it.
+	if r.Engine == "rathole" && model.RatholeTLS(r.Transport) {
+		return r, nil
 	}
 	if _, e = r.Input(); e != nil {
 		return r, e

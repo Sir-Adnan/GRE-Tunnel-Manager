@@ -72,30 +72,67 @@ func (h *Hub) queue(p pair) (PairView, error) {
 			return PairView{}, e
 		}
 	}
+	views, e := h.queueAll([]pair{p})
+	if e != nil {
+		return PairView{}, e
+	}
+	return views[0], nil
+}
+
+// queueAll stores new jobs together. A job starting now needs its servers
+// free; a queued one waits its turn. Finished jobs are dropped after 48 hours,
+// or oldest first when the journal is full. The caller holds h.mu.
+func (h *Hub) queueAll(jobs []pair) ([]PairView, error) {
 	next := []pair{}
 	for _, old := range h.pairs {
-		if one(old.State, "succeeded", "rolled_back") && h.now().Sub(old.Expires) > 48*time.Hour {
+		if one(old.State, "succeeded", "rolled_back") && (h.now().Sub(old.Expires) > 48*time.Hour || (old.Lab != "" && old.State == "rolled_back" && h.now().Sub(old.Expires) > time.Hour)) {
 			continue
 		}
-		if !terminal(old) {
-			for _, a := range old.Steps {
-				for _, b := range p.Steps {
-					if a.Node == b.Node {
-						return PairView{}, problem("node_busy", "Finish the active connection on these servers first")
+		if !terminal(old) && old.State != "queued" {
+			for _, p := range jobs {
+				if p.State == "queued" {
+					continue
+				}
+				for _, a := range old.Steps {
+					for _, b := range p.Steps {
+						if a.Node == b.Node {
+							return nil, problem("node_busy", "Finish the active connection on these servers first")
+						}
 					}
 				}
 			}
 		}
 		next = append(next, old)
 	}
-	if len(next) >= 32 {
-		return PairView{}, problem("capacity", "At most 32 retained pair jobs are supported")
+	for len(next)+len(jobs) > 32 {
+		// Finished lab trials make room first, then the oldest finished jobs.
+		oldest := -1
+		for i, old := range next {
+			if old.Lab != "" && old.State == "rolled_back" {
+				oldest = i
+				break
+			}
+		}
+		for i, old := range next {
+			if oldest < 0 && one(old.State, "succeeded", "rolled_back") {
+				oldest = i
+				break
+			}
+		}
+		if oldest < 0 {
+			return nil, problem("capacity", "At most 32 retained pair jobs are supported")
+		}
+		next = append(next[:oldest], next[oldest+1:]...)
 	}
-	next = append(next, p)
+	next = append(next, jobs...)
 	if e := h.savePairs(next); e != nil {
-		return PairView{}, e
+		return nil, e
 	}
-	return p.view(), nil
+	views := []PairView{}
+	for _, p := range jobs {
+		views = append(views, p.view())
+	}
+	return views, nil
 }
 
 func (h *Hub) CreatePair(in PairRequest) (PairView, error) {
@@ -121,18 +158,21 @@ func (h *Hub) CreatePair(in PairRequest) (PairView, error) {
 		}
 		p.Steps[0].Spec = control.NodeSpec{Kind: "gre", GRE: control.GRE{ID: in.GREID, Role: "iran", Bind: in.Entrance.Address, Remote: in.Destination.Address, MTU: in.MTU}}
 		p.Steps[1].Spec = control.NodeSpec{Kind: "gre", GRE: control.GRE{ID: in.GREID, Role: "kharej", Bind: in.Destination.Address, Remote: in.Entrance.Address, MTU: in.MTU}}
-	} else if in.Kind == "frp" {
+	} else if control.PairedReverse(in.Kind) {
 		if in.GREID != 0 || in.MTU != 0 {
-			return PairView{}, problem("invalid_request", "FRP does not accept GRE settings")
+			return PairView{}, problem("invalid_request", "Reverse tunnels do not accept GRE settings")
 		}
-		token := randomID() + randomID()
-		name := "pair-" + in.ID[:16]
-		r := control.Reverse{Engine: "frp", Name: name, Role: "entrance", Host: in.Entrance.Address, Control: in.ControlPort, Public: in.PublicPort, LocalIP: in.LocalIP, LocalPort: in.LocalPort, Protocol: in.Protocol, Transport: in.Transport, Mux: true, Token: token, Group: name}
-		p.Steps[0].Spec = control.NodeSpec{Kind: "frp", Reverse: r}
-		r.Role = "destination"
-		p.Steps[1].Spec = control.NodeSpec{Kind: "frp", Reverse: r}
+		if e := h.reverseAgents(in.Kind, in.Entrance, in.Destination); e != nil {
+			return PairView{}, e
+		}
+		entrance, destination, e := reverseEnds(in, "pair-"+in.ID[:16], h.now())
+		if e != nil {
+			return PairView{}, e
+		}
+		p.Steps[0].Spec = control.NodeSpec{Kind: in.Kind, Reverse: entrance}
+		p.Steps[1].Spec = control.NodeSpec{Kind: in.Kind, Reverse: destination}
 	} else {
-		return PairView{}, problem("unsupported_kind", "Choose GRE or FRP")
+		return PairView{}, problem("unsupported_kind", "Choose GRE, Backhaul, GOST, rathole or FRP")
 	}
 	return h.queue(p)
 }
@@ -148,7 +188,9 @@ func (h *Hub) Pairs() []PairView {
 	defer h.mu.Unlock()
 	out := []PairView{}
 	for _, p := range h.pairs {
-		out = append(out, p.view())
+		if p.Lab == "" {
+			out = append(out, p.view())
+		}
 	}
 	return out
 }
@@ -191,6 +233,11 @@ func (h *Hub) advance(p *pair) {
 		}
 		if a.Applied && b.Applied {
 			p.State = "awaiting_confirmation"
+			if p.AutoConfirm {
+				p.State = "confirming"
+				setStage(p, 0, "confirm")
+				setStage(p, 1, "confirm")
+			}
 		}
 	case "confirming":
 		if a.Result != nil && b.Result != nil && a.Result.State == "committed" && b.Result.State == "committed" {
@@ -268,19 +315,25 @@ func (h *Hub) PairDecision(id, revision, decision string) (PairView, error) {
 
 type workRequest struct {
 	Result *control.NodeResult `json:"result,omitempty"`
+	// Lab is the Agent's Tunnel Lab responder state (v1.8.0+).
+	Lab *LabResponderState `json:"lab,omitempty"`
 }
 type workReply struct {
 	Task *control.NodeTask `json:"task,omitempty"`
+	// Lab asks the Agent to start a responder; NextSeconds asks it to poll
+	// again sooner while a job or a trial is under way. Older Agents ignore both.
+	Lab         *LabOffer `json:"lab,omitempty"`
+	NextSeconds int       `json:"next_seconds,omitempty"`
 }
 
 // Work is called only after mTLS authorization (or by the local worker). Each
 // result is persisted before acknowledgment; retries cannot advance twice.
 func (h *Hub) work(node string, result *control.NodeResult) (workReply, error) {
 	next := append([]pair{}, h.pairs...)
-	changed := false
+	changed := h.activate(next)
 	for i := range next {
 		p := &next[i]
-		if terminal(*p) {
+		if terminal(*p) || p.State == "queued" {
 			continue
 		}
 		before, _ := json.Marshal(p)
@@ -341,7 +394,7 @@ func (h *Hub) work(node string, result *control.NodeResult) (workReply, error) {
 		}
 	}
 	for _, p := range h.pairs {
-		if terminal(p) {
+		if terminal(p) || p.State == "queued" {
 			continue
 		}
 		for _, s := range p.Steps {

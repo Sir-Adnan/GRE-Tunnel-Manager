@@ -5,21 +5,26 @@ import { connectionStatus } from "@/lib/connection-filters";
 import { engineName } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import type { Connection } from "@/lib/api";
-import { connectionTone } from "@/lib/connection-tone";
-import { LiveRateBadge } from "@/features/traffic/live";
-import { RouteChain, StatusChip } from "./RouteChain";
+import type { Tone } from "@/lib/connection-tone";
+import type { HealthView } from "@/features/operations/types";
+import { RouteLine } from "./RouteLine";
+import { StatusChip } from "./StatusChip";
 
 // The dashboard's connection list is a quick scan, not a second CRUD
-// workspace: state, name, live speed and the route. Each row is a route
-// host, so on a narrow row the route stacks (listener above destination)
-// instead of splitting an address, exactly as on the connection cards.
+// workspace: state, name and the route, which carries the live speed exactly
+// as on the connection cards.
 export function ConnectionSummary({
   connections,
+  toneOf,
+  health,
   limit = 6,
   onAdd,
   onEdit,
 }: {
   connections: Connection[];
+  /** The same verdict as on the Connections page (use-connection-tone). */
+  toneOf: (connection: Connection) => Tone;
+  health?: HealthView;
   limit?: number;
   onAdd: () => void;
   onEdit: (connection: Connection) => void;
@@ -29,12 +34,9 @@ export function ConnectionSummary({
   return (
     <ul className="dash-conn-list" aria-label={t("recent")}>
       {connections.slice(0, limit).map((row) => {
-        const tone = connectionTone({
-          status: connectionStatus(row),
-          enabled: row.enabled,
-        });
+        const tone = toneOf(row);
         return (
-          <li key={row.id} className="route-host dash-conn-row">
+          <li key={row.id} className="dash-conn-row">
             <div className="dash-conn-grid">
               <div className="dash-conn-id">
                 <StatusChip tone={tone} />
@@ -49,9 +51,8 @@ export function ConnectionSummary({
                 </div>
               </div>
               <div className="dash-conn-route">
-                <RouteChain connection={row} tone={tone} />
+                <RouteLine connection={row} tone={tone} health={health} speed />
               </div>
-              <LiveRateBadge id={row.id} className="dash-conn-live is-column" />
               <div className="dash-conn-actions">
                 <Status value={connectionStatus(row)} tone={tone} />
                 <ActionButton

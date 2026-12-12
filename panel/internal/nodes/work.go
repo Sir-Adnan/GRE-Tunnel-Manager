@@ -38,40 +38,77 @@ func (h *Hub) serveWork(w http.ResponseWriter, r *http.Request) {
 		nodeError(w, 403, problem("operations_disabled", "Agent has not advertised paired operations"))
 		return
 	}
+	if in.Lab.validate() != nil {
+		nodeError(w, 400, problem("invalid_result", "Invalid lab state"))
+		return
+	}
 	out, e := h.work(id, in.Result)
 	if e != nil {
 		nodeError(w, 409, e)
 		return
 	}
+	if out.Task != nil || h.busyLocked(id) {
+		out.NextSeconds = 1
+	}
+	h.labAckLocked(id, in.Lab, &out)
 	nodeReply(w, 200, out)
 }
 
+// busyLocked reports whether a Node has a job in progress, so its Agent polls
+// sooner. The caller holds h.mu.
+func (h *Hub) busyLocked(node string) bool {
+	for _, p := range h.pairs {
+		if terminal(p) || p.State == "queued" {
+			continue
+		}
+		for _, s := range p.Steps {
+			if s.Node == node {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Pull work without opening inbound Agent ports. Lost acknowledgments are safe:
-// the same task is redelivered to the root broker's durable receipt.
-func (a Agent) pollWork(ctx context.Context, c *http.Client, address string, pending **control.NodeResult) error {
+// the same task is redelivered to the root broker's durable receipt. It returns
+// the Controller's requested next poll, if any.
+func (a Agent) pollWork(ctx context.Context, c *http.Client, address string, pending **control.NodeResult, lab *labResponder) (time.Duration, error) {
 	var out workReply
-	if e := post(ctx, c, address+"/v1/work", workRequest{Result: *pending}, &out); e != nil {
-		return e
+	if e := post(ctx, c, address+"/v1/work", workRequest{Result: *pending, Lab: lab.get()}, &out); e != nil {
+		return 0, e
 	}
 	*pending = nil
+	next := time.Duration(0)
+	if out.NextSeconds >= 1 && out.NextSeconds <= 5 {
+		next = time.Duration(out.NextSeconds) * time.Second
+	}
+	if o := out.Lab; o != nil {
+		if o.validate() != nil {
+			lab.set(LabResponderState{ID: o.ID, State: "failed", Error: "invalid lab request"})
+		} else {
+			lab.start(ctx, *o)
+		}
+	}
 	if out.Task == nil {
-		return nil
+		return next, nil
 	}
 	if out.Task.Spec.Validate() != nil {
-		return problem("invalid_task", "Controller sent unsupported work")
+		return 0, problem("invalid_task", "Controller sent unsupported work")
 	}
 	call, cancel := context.WithTimeout(ctx, 11*time.Minute)
 	defer cancel()
 	raw, e := a.Client.Do(call, control.Request{Action: "node-task", NodeTask: out.Task})
 	if e != nil {
-		return problem("broker_unavailable", "Local operation broker could not be reached")
+		return 0, problem("broker_unavailable", "Local operation broker could not be reached")
 	}
 	var result control.NodeResult
 	if json.Unmarshal(raw, &result) != nil {
-		return problem("invalid_result", "Local broker returned an invalid result")
+		return 0, problem("invalid_result", "Local broker returned an invalid result")
 	}
 	result.ID = out.Task.ID
 	result.Stage = out.Task.Stage
 	*pending = &result
-	return nil
+	// Deliver the result right away.
+	return 200 * time.Millisecond, nil
 }

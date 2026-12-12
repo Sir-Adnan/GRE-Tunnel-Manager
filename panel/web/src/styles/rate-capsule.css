@@ -1,0 +1,63 @@
+/* The live speed capsule (components/RateCapsule): an outline, never a filled
+   box. Equal halves and steady digits keep capsules aligned down a list. The
+   outline takes --capsule, so a route line can lend it its state color. */
+@layer components {
+  .rate-capsule {
+    --edge: var(--capsule, var(--muted-foreground));
+    @apply relative inline-grid h-7 min-w-44 shrink-0 items-center rounded-full tabular-nums;
+    /* Equal while both fit; a long figure may take from a short one. */
+    grid-template-columns: repeat(2, minmax(max-content, 1fr));
+    background: color-mix(in srgb, var(--edge) 5%, var(--card));
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in srgb, var(--edge) 34%, transparent);
+    transition: box-shadow var(--motion-base) ease;
+  }
+  .rate-capsule > span {
+    @apply flex min-w-0 items-center justify-center gap-1 px-2 text-xs font-semibold whitespace-nowrap text-foreground transition-colors [&_svg]:size-3.5 [&_svg]:shrink-0;
+  }
+  .rate-capsule > span + span {
+    border-inline-start: 1px solid
+      color-mix(in srgb, var(--edge) 26%, transparent);
+  }
+  .rate-capsule small {
+    @apply text-[11px] font-normal text-muted-foreground;
+  }
+  .rate-capsule > [data-way="in"] svg {
+    color: var(--success-text);
+  }
+  .rate-capsule > [data-way="out"] svg {
+    color: var(--primary-text);
+  }
+  /* A capsule that opens its last minute. The target is taller than it looks. */
+  button.rate-capsule {
+    @apply cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring;
+    transition:
+      box-shadow var(--motion-base) ease,
+      background-color var(--motion-fast) ease,
+      scale var(--motion-fast) var(--ease-out);
+  }
+  button.rate-capsule > span:first-child::after {
+    content: "";
+    @apply absolute inset-x-0 -inset-y-1.5;
+  }
+  button.rate-capsule:is(:hover, [data-state="open"]) {
+    background: color-mix(in srgb, var(--edge) 12%, var(--card));
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in srgb, var(--edge) 60%, transparent);
+  }
+  button.rate-capsule:active {
+    scale: 0.98;
+  }
+  /* Idle: the capsule steps back so the busy ones are found at once. */
+  .rate-capsule[data-idle]:not(:hover, [data-state="open"]) {
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+    background: transparent;
+  }
+  .rate-capsule > [data-idle] {
+    @apply font-normal text-muted-foreground;
+  }
+  .rate-capsule > [data-idle] svg {
+    color: currentColor;
+    @apply opacity-70;
+  }
+}

@@ -181,7 +181,7 @@ export function TrafficActions({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <CardFooter className="flex flex-wrap gap-2">
+        <CardFooter className="fill-actions flex flex-wrap gap-2">
           <Button variant="outline" disabled={locked} onClick={openPolicy}>
             <SlidersHorizontal data-icon="inline-start" />
             {t("customerQuota")}

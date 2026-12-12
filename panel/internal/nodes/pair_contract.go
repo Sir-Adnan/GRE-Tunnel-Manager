@@ -49,6 +49,13 @@ type pair struct {
 	Expires       time.Time   `json:"expires"`
 	RecoveryUntil time.Time   `json:"recovery_until,omitempty"`
 	Steps         [2]pairStep `json:"steps"`
+	// Batch groups the jobs of one hub request. They wait in state "queued"
+	// until their servers are free and confirm themselves once both ends exist.
+	Batch       string `json:"batch,omitempty"`
+	AutoConfirm bool   `json:"auto_confirm,omitempty"`
+	// Lab marks a Tunnel Lab trial: never confirmed, rolled back after the
+	// measurement and hidden from the connection list.
+	Lab string `json:"lab,omitempty"`
 }
 type PairStepView struct {
 	Node     string              `json:"node"`
@@ -66,10 +73,11 @@ type PairView struct {
 	Created  time.Time       `json:"created"`
 	Expires  time.Time       `json:"expires"`
 	Steps    [2]PairStepView `json:"steps"`
+	Batch    string          `json:"batch,omitempty"`
 }
 
 func (p pair) view() PairView {
-	v := PairView{ID: p.ID, Name: p.Name, Kind: p.Kind, Revision: p.Revision, State: p.State, Created: p.Created, Expires: p.Expires}
+	v := PairView{ID: p.ID, Name: p.Name, Kind: p.Kind, Revision: p.Revision, State: p.State, Created: p.Created, Expires: p.Expires, Batch: p.Batch}
 	for i, s := range p.Steps {
 		deadline := s.Deadline
 		if deadline != nil && p.Expires.Before(*deadline) {

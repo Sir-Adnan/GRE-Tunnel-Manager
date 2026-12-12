@@ -35,6 +35,8 @@ export function engineName(engine: string) {
         gre: "GRE",
         frp: "FRP",
         rathole: "rathole",
+        backhaul: "Backhaul",
+        gost: "GOST",
       } as Record<string, string>
     )[engine] || engine
   );
@@ -59,4 +61,13 @@ export function uptime(value: string, locale: Locale) {
 /** "ip:port", with IPv6 in brackets, as typed into a client or `nc`. */
 export function endpointText(ip: string, port: number) {
   return `${ip.includes(":") ? `[${ip}]` : ip}:${port}`;
+}
+
+/** An amount in the panel's free-text currency: whole units when large, cents when small. */
+export function money(
+  amount: number,
+  currency: string | undefined,
+  locale: Locale,
+) {
+  return `${number(amount, locale, amount >= 1000 ? 0 : 2)}${currency ? ` ${currency}` : ""}`;
 }

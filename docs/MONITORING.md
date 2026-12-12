@@ -11,6 +11,7 @@ The bell in the panel header lists events, newest first, grouped by day, with an
 | A connection goes down / comes back | Health monitoring (owner status changes) | critical / info |
 | A Node stops reporting / reports again | The Controller's Node watcher ([below](#node-offline-notifications)) | warning / info |
 | Failover changes destinations | Health failover for kernel forwards | warning |
+| The server stays busy / is back to normal | [Server load](HEALTH-AND-MAINTENANCE.md#server-load-warning): CPU, memory or disk above its limit on average | warning / info |
 | Optimization undone automatically / kept | The optimization watch (see [Optimization](OPTIMIZATION.md#automatic-undo)) | warning / info |
 | Maintenance finished / failed | Maintenance runs (dry runs excluded) | info / warning |
 | Scheduled backup saved / failed | [Scheduled backups](BACKUP-RESTORE.md#scheduled-backups) | info / warning |
@@ -19,7 +20,7 @@ Each event carries its kind, an optional connection name, arguments for a locali
 
 ### Webhook and Telegram
 
-**Settings → Notification channels** sends selected kinds to a webhook, a Telegram bot, or both. Defaults: outages, recoveries, Nodes going offline and coming back, automatic undo, failed maintenance and failed backups.
+**Settings → Notification channels** sends selected kinds to a webhook, a Telegram bot, or both. Defaults: outages, recoveries, Nodes going offline and coming back, quotas at 80, 95 and 100 percent, a busy server, automatic undo, failed maintenance and failed backups.
 
 - **Webhook:** one `POST` per event with `Content-Type: application/json` and `User-Agent: gtm-panel/VERSION`. Body: `id`, `time`, `kind`, `severity`, `owner`, `name`, `detail`, `host`, and a ready message in `text` and `content` (Discord reads `content`, Slack and Mattermost read `text`). With a signing secret, `X-GTM-Signature: sha256=HEX` is the HMAC-SHA256 of the raw body.
 - **Telegram:** `sendMessage` to a chat ID (`-100…`) or `@channel`. A self-hosted Bot API server or relay can replace `https://api.telegram.org` when this server cannot reach Telegram.
@@ -31,7 +32,7 @@ Each event carries its kind, an optional connection name, arguments for a locali
 
 On a Controller, the panel compares Node states every 30 seconds. A Node that was online and has not reported for three minutes raises **Node … is offline** with the time since its last report; its next report raises **Node … is back online** with the outage length. The watcher reads the reports the Controller already holds in memory and sends nothing over the network. A Node is watched only after it has been seen online since the panel started, so a restart while a Node is down stays quiet until it returns; revoked and removed Nodes are dropped without a message.
 
-The unprivileged panel hands each change to the broker through the light action `notifications-node`, which accepts only a Node ID, a short printable name and a bounded duration. No browser route reaches it, and the read-only Agent broker refuses it. Fresh installations send both kinds to the external channels by default; an existing installation keeps its saved selection, so turn them on under **Settings → Notification channels**.
+The unprivileged panel hands each change to the broker through the light action `notifications-node`, which accepts only a Node ID, a short printable name and a bounded duration. No browser route reaches it, and the read-only Agent broker refuses it. Fresh installations send both kinds to the external channels by default; an existing installation keeps its saved selection, so turn these and the busy-server kinds on under **Settings → Notification channels**.
 
 ## Guided diagnosis
 

@@ -3,7 +3,8 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { defineConfig } from "vite";
 
-const panelOrigin = "http://127.0.0.1:8790";
+// GTM_DEMO_ORIGIN: another address when port 8790 is taken.
+const panelOrigin = process.env.GTM_DEMO_ORIGIN ?? "http://127.0.0.1:8790";
 
 // https://vite.dev/config/
 export default defineConfig({

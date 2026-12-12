@@ -114,6 +114,11 @@ export function ConnectionAdvanced({ draft }: { draft: ConnectionDraft }) {
                 }))}
                 onChange={(next) => patch("snat", next)}
               />
+              {value.snat === "preserve" && (
+                <p className="text-xs text-muted-foreground">
+                  {t("preserveHint")}
+                </p>
+              )}
             </>
           )}
           <EngineOptionFields

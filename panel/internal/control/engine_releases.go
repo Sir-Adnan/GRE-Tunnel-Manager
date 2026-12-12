@@ -33,7 +33,7 @@ type releaseCache struct {
 	values []EngineRelease
 }
 
-var pinnedEngines = map[string]struct{ repo, version string }{"realm": {"zhboner/realm", "2.9.6"}, "frp": {"fatedier/frp", "0.71.1"}, "rathole": {"rathole-org/rathole", "0.5.0"}}
+var pinnedEngines = map[string]struct{ repo, version string }{"realm": {"zhboner/realm", "2.9.6"}, "frp": {"fatedier/frp", "0.71.1"}, "rathole": {"rathole-org/rathole", "0.5.0"}, "backhaul": {"Musixal/Backhaul", "0.7.2"}, "gost": {"go-gost/gost", "3.3.3"}}
 var releaseTag = regexp.MustCompile(`^v?[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$`)
 
 // No browser-provided URLs, redirects, tokens or release assets are accepted.
@@ -78,9 +78,10 @@ func (m *Manager) engineReleases(ctx context.Context) []EngineRelease {
 	for _, c := range m.components(ctx) {
 		installed[c.ID] = c
 	}
-	result := make([]EngineRelease, 6)
+	ids := []string{"iptables", "nftables", "haproxy", "realm", "frp", "rathole", "backhaul", "gost"}
+	result := make([]EngineRelease, len(ids))
 	var group sync.WaitGroup
-	for i, id := range []string{"iptables", "nftables", "haproxy", "realm", "frp", "rathole"} {
+	for i, id := range ids {
 		group.Add(1)
 		go func(i int, id string) {
 			defer group.Done()

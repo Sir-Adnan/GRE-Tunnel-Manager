@@ -19,6 +19,25 @@ import (
 const Protocol = 1
 const DefaultControllerDir = "/var/lib/gre-manager-nodes"
 const DefaultAgentPath = "/var/lib/gre-manager-agent/identity.json"
+
+// EnrollCodeEnv carries a one-time enrollment code from the panel's
+// copy-paste command to "nodes enroll": in the environment, never in argv.
+const EnrollCodeEnv = "GTM_ENROLL_CODE"
+
+// ValidEnrollCode accepts the invitation alphabet only (base64url), so the
+// code is safe inside the single quotes of the shown command.
+func ValidEnrollCode(code string) bool {
+	if code == "" || len(code) > 4096 {
+		return false
+	}
+	for _, c := range code {
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
 const MaxInventory = 262144
 
 var idPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
@@ -47,6 +66,9 @@ type Node struct {
 	Serials  []string  `json:"serials"`
 	Revoked  bool      `json:"revoked"`
 	Created  time.Time `json:"created"`
+	// AutoName marks a Node enrolled by a shared invitation: its first
+	// report renames it after the server's hostname.
+	AutoName bool `json:"auto_name,omitempty"`
 }
 type View struct {
 	ID                string          `json:"id"`

@@ -2,7 +2,7 @@
 
 There are three setup presets per engine (21 total). Presets fill a draft; nothing changes until review and save. Existing connections retain their saved settings. Other supported transports, algorithms and limits remain in advanced controls.
 
-New HAProxy connections explicitly use `maxconn=0`, `server_maxconn=0`, `check_mode=off` and `log=off`: automatic sizing, no per-target cap, no active checks and no traffic logs. New Realm connections use `log=off`. The browser and Go API share `model/creation_defaults.json`; terminal forms write matching options. Explicit operator values win. Existing records retain saved values and absent-key semantics.
+New HAProxy connections explicitly use `maxconn=0`, `server_maxconn=0`, `check_mode=off` and `log=off`: automatic sizing, no per-target cap, no active checks and no traffic logs. New Realm connections use `log=off`. The browser and Go API share `model/creation_defaults.json`. Explicit operator values win. Existing records retain saved values and absent-key semantics.
 
 Zero omits both HAProxy `maxconn` directives. HAProxy derives its limit from the service's file-descriptor budget (1048576 for automatic mode); this is not unlimited capacity or a memory reservation. An explicit cap uses a service budget of `2 * maxconn + 2048`. Capacity still depends on RAM, CPU, source ports, bandwidth and destinations. Finite connect/inactivity timeouts remain intentional: unlimited waits can retain broken sessions indefinitely. Engine logging choices do not disable panel security audits or startup errors.
 
@@ -36,8 +36,32 @@ Profiles do not change host-wide TCP/UDP conntrack timeouts, routes, forwarding 
 
 ## GRE and reverse
 
-- **GRE:** MTU 1430, 1400 or 1280. Select compatible values at both peers and verify the real path. This does not discover PMTU, encrypt GRE or guarantee fewer drops.
-- **FRP:** TCP with multiplexing, QUIC and WSS are the three presets. TCP without multiplexing, WebSocket and local KCP remain in transport controls. Apply compatible choices at both peers. QUIC/KCP need a UDP path; KCP may consume extra bandwidth and is not universally faster. WSS needs operator certificates. KCP is not added to the existing Node pairing protocol.
-- **rathole:** TCP, UDP or both over authenticated Noise/TCP. The UDP service still has a TCP outer transport; it is not native UDP/QUIC. Tokens/keys, peer addresses and ports remain explicit and are not replaced by profile selection.
+- **GRE:** the MTU field offers Recommended 1430, Safe 1400, Maximum (1472, 1452 for IPv6, 1464 for GRE over UDP) and Compatibility 1280, from the measurements in [Performance](PERFORMANCE.md#gre-mtu). Select compatible values at both peers and verify the real path with the Health MTU test. A preset does not discover PMTU, encrypt GRE or guarantee fewer drops.
+- **FRP:** TCP with multiplexing, QUIC and WSS are the three presets. TCP without multiplexing, WebSocket and local KCP remain in transport controls. Apply compatible choices at both peers. QUIC/KCP need a UDP path; KCP may consume extra bandwidth and is not universally faster. WSS needs operator certificates. KCP is not added to the existing Node pairing protocol. *TCP + UDP* creates a TCP and a UDP proxy (`NAME` and `NAME-udp`) on the same public port; only the TCP proxy joins a destination group.
+- **rathole:** TCP, UDP or both over authenticated Noise/TCP, or over plain TCP or plain WebSocket when the carried traffic is already encrypted. WebSocket needs the x86_64 build on both servers (the ARM build has no WebSocket); on a real Iran–Netherlands path WebSocket measured 161 Mbit/s and plain TCP 128. The UDP service still has a TCP outer transport; it is not native UDP/QUIC. Tokens/keys, peer addresses and ports remain explicit and are not replaced by profile selection.
+- **Backhaul:** Fastest (TCP), Many connections (TCP mux) and Looks like HTTPS (WSS mux) are the three presets; WebSocket, WS mux, WSS and UDP remain in the transport control. Only the `tcp` transport also carries UDP (TCP + UDP); the WS/WSS and mux transports carry TCP and the `udp` transport carries UDP only. WSS uses a self-signed certificate the entrance generates, so it hides the traffic shape, not the peer identity: the shared token authenticates. The target is set on the entrance and must be an IPv4 service address. On a real Iran–Germany path (100 MB through the tunnel) TCP measured 237 Mbit/s, TCP mux 212, WSS mux 140 and WebSocket 102; your path will differ.
+- **GOST:** Fastest (TCP), Looks like HTTPS (WSS mux) and Looks like an API (gRPC) are the three presets; TLS, mTLS, WebSocket, WS mux, WSS, HTTP/2, KCP and QUIC remain in the transport control. Every transport carries TCP, UDP or both. The entrance runs a relay that accepts BIND only with the shared token; the destination sets the target. TLS-based transports use a certificate GOST generates, so they hide the traffic shape, not the peer identity. On a real Iran–Germany path TCP measured 243 Mbit/s, WSS mux 318, mTLS 168 and gRPC 149; QUIC could not connect and KCP managed about 0.5 Mbit/s although plain UDP passed, so start with a TCP-based transport.
 
 Use the question-mark help for each profile's tradeoffs. Native feature/version gates and normal preflight still apply. A profile is not a way to enable unsupported engine options.
+
+## Realm extended profiles
+
+These profiles are verified against the upstream [Realm v2.9.6 configuration](https://github.com/zhboner/realm/blob/v2.9.6/src/conf/net.rs), [endpoint schema](https://github.com/zhboner/realm/blob/v2.9.6/src/conf/endpoint.rs) and [WebSocket example](https://github.com/zhboner/realm/blob/v2.9.6/examples/ws.toml). They extend the existing closed v3 option record; baseline TCP/UDP behavior is unchanged.
+
+| Option | Default | Scope |
+| --- | --- | --- |
+| `send_mptcp` | `false` | Outgoing TCP socket uses MPTCP |
+| `accept_mptcp` | `false` | Incoming TCP listener uses MPTCP |
+| `ipv6_only` | `false` | Disallow IPv4-mapped clients on an IPv6 listener |
+| `listen_transport` | `plain` | `plain` or `ws` on the incoming TCP connection |
+| `remote_transport` | `plain` | `plain` or `ws` on the outgoing TCP connection |
+| `ws_host` | `localhost` | Bounded ASCII WebSocket Host |
+| `ws_path` | `/` | Bounded ASCII WebSocket path |
+
+Use Advanced settings in the Realm form. Both sides must agree on the selected transport. A typical pair has `remote_transport=ws` on the entrance and `listen_transport=ws` on the destination, with matching Host/path. WS is **unencrypted**; use a trusted path or a separately configured secure transport. This milestone does not expose Realm's native TLS/WSS strings, insecure verification flags, raw transport directives or automatic peer setup.
+
+Extended profiles require the exact installed version 2.9.6. The official version output is `Realm 2.9.6 [features]`; case and trailing feature flags are handled. WebSocket additionally requires the binary's `[transport]` feature marker, so a slim/custom binary cannot silently ignore the transport option. Baseline installation still accepts existing Realm 2.x without replacing it, but unverified versions cannot use extended profiles.
+
+MPTCP requires kernel support and `net.mptcp.enabled=1`; preflight checks this without changing global sysctls. Remote support and network policy determine whether a connection negotiates MPTCP or falls back to TCP. This is not a bandwidth aggregation guarantee. MPTCP options are rejected for UDP-only traffic; WS requires TCP-only traffic. IPv6-only requires an IPv6 bind address.
+
+Realm does not expose a native configuration dry-run in this adapter. Schema validation, pinned-feature checks and the existing guarded service-start/recovery path apply. The capability page continues to label this limitation. Native active health checks/failover, generic remote CRUD, DNS configuration and unrestricted firewall editing remain outside these profiles.

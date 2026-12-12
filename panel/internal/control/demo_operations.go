@@ -49,6 +49,11 @@ func demoResults(targets []health.Target, at time.Time) map[string]health.Result
 			out[t.Key] = health.Result{Error: "refused"}
 			continue
 		}
+		if t.Kind == health.KindLink {
+			jitter := math.Round((1.2+3*seed)*10) / 10
+			out[t.Key] = health.Result{OK: true, RTT: math.Round((58+9*math.Sin(float64(at.Unix())/4200))*10) / 10, Jitter: &jitter, Peer: demoReversePeer}
+			continue
+		}
 		base := 35 + 60*seed
 		wave := 6 * math.Sin(float64(at.Unix())/5400+seed*6)
 		evening := 0.0
@@ -56,6 +61,15 @@ func demoResults(targets []health.Target, at time.Time) map[string]health.Result
 			evening = 25 * seed
 		}
 		r := health.Result{OK: true, RTT: math.Round((base+wave+evening)*10) / 10}
+		if t.Kind == health.KindICMP {
+			// Pings come in bursts: jitter, and a lost packet now and then in
+			// the evening.
+			jitter := math.Round((0.8+4*seed+evening/6)*10) / 10
+			r.Jitter, r.Sent = &jitter, health.BurstPings
+			if evening > 0 && at.Unix()/600%7 == 0 {
+				r.Lost = 1
+			}
+		}
 		if t.Engine == "haproxy" {
 			// HAProxy destinations report the relay's own check.
 			sessions := 40 + int(120*seed)
@@ -69,8 +83,8 @@ func demoResults(targets []health.Target, at time.Time) map[string]health.Result
 func demoHost(at time.Time) *health.HostSnapshot {
 	count, maximum, buckets, timeout := uint64(23517), uint64(262144), uint64(65536), uint64(3600)
 	percent := math.Round(1000*float64(count)/float64(maximum)) / 10
-	cpu, steal, softirq, iowait := 14.2, 0.8, 3.1, 0.2
-	return &health.HostSnapshot{Time: at, ConntrackCount: &count, ConntrackMax: &maximum, ConntrackPercent: &percent, Hashsize: &buckets, EstablishedTimeout: &timeout, CPU: &cpu, Steal: &steal, SoftIRQ: &softirq, IOWait: &iowait, ConntrackCLI: true, Hints: []string{}}
+	cpu, steal, softirq, iowait, memory, disk := 14.2, 0.8, 3.1, 0.2, 41.6, 37.5
+	return &health.HostSnapshot{Time: at, ConntrackCount: &count, ConntrackMax: &maximum, ConntrackPercent: &percent, Hashsize: &buckets, EstablishedTimeout: &timeout, CPU: &cpu, Steal: &steal, SoftIRQ: &softirq, IOWait: &iowait, Memory: &memory, Disk: &disk, ConntrackCLI: true, Hints: []string{}}
 }
 
 func newDemoOps(inventory Inventory) *demoOps {
@@ -89,6 +103,7 @@ func newDemoOps(inventory Inventory) *demoOps {
 	for at := now.Add(-8 * 24 * time.Hour); at.Before(now); at = at.Add(10 * time.Minute) {
 		h.Record(at, targets, demoResults(targets, at), demoHost(at))
 	}
+	h.Record(now, targets, demoResults(targets, now), demoHost(now))
 	plans := []maintenance.Plan{
 		{Name: "Nightly flow reset", Enabled: true, Action: maintenance.ActionRestart, Scope: []string{"F000002"}, Trigger: maintenance.Trigger{Kind: maintenance.TriggerDaily, Times: []string{"04:30"}}, Guards: maintenance.Guards{QuietMbps: 20, QuietWait: 60, QuietTimeout: "skip", Cooldown: 360, MaxPerDay: 1, Stagger: 5}},
 		{Name: "Heal GRE and services", Enabled: true, Action: maintenance.ActionRestart, Trigger: maintenance.Trigger{Kind: maintenance.TriggerHealth, Condition: maintenance.ConditionDown, Minutes: 3}, Guards: maintenance.Guards{Cooldown: 30, MaxPerDay: 6, Stagger: 5}},
@@ -146,15 +161,26 @@ func demoFlows(inventory Inventory, id string) (FlowCounts, error) {
 	return FlowCounts{}, errors.New("connection not found")
 }
 
-// demoResources adds a simulated GRE link so health has every probe kind.
+// demoReversePeer is the far end of the demo's reverse tunnel (ist-exit).
+const demoReversePeer = "198.51.100.23"
+
+// demoResources adds a simulated GRE link and reverse tunnel, so health and
+// the network map have every kind of path.
 func demoResources(inventory Inventory) Inventory {
+	gre, reverse := false, false
 	for _, r := range inventory.Resources {
-		if r.Engine == "gre" {
-			return inventory
-		}
+		gre = gre || r.Engine == "gre"
+		reverse = reverse || reverseID.MatchString(r.ID)
 	}
 	next := inventory
-	next.Resources = append(append([]Resource{}, inventory.Resources...), Resource{ID: "gre-tun-7", Engine: "gre", Name: "GRE 7", Role: "iran", Status: "active", Interface: "gre-out-7", Configured: true, Peer: "10.0.7.1"})
+	next.Resources = append([]Resource{}, inventory.Resources...)
+	if !reverse {
+		next.Resources = append(next.Resources, Resource{ID: "gtm-backhaul-entrance-istanbul", Engine: "backhaul", Name: "Istanbul panel", Role: "entrance", Status: "active", Boot: "enabled", Configured: true, Bind: "203.0.113.10", Port: 8880, Protocol: "tcp", Control: 3080, Transport: "wssmux"})
+	}
+	if gre {
+		return next
+	}
+	next.Resources = append(next.Resources, Resource{ID: "gre-tun-7", Engine: "gre", Name: "GRE 7", Role: "iran", Status: "active", Interface: "gre-out-7", Configured: true, Peer: "10.0.7.1"})
 	return next
 }
 

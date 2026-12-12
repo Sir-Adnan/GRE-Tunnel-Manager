@@ -1,0 +1,269 @@
+/* Lists split by connection kind (Health, Traffic): a section header per kind,
+   then its rows on one surface with dividers. Colors come from the preset. */
+@layer components {
+  .list-group {
+    @apply flex min-w-0 flex-col gap-2.5;
+  }
+  .list-group + .list-group {
+    @apply mt-4;
+  }
+  .list-group-head {
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-0.5;
+  }
+  .list-group-icon {
+    @apply grid size-8 shrink-0 place-items-center rounded-lg;
+    color: var(--primary-text, var(--primary));
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+  .list-group-icon svg {
+    @apply size-4;
+  }
+  .list-group[data-group="archived"] .list-group-icon {
+    @apply text-muted-foreground;
+    background: var(--muted);
+    box-shadow: none;
+  }
+  .list-group-text {
+    @apply flex min-w-0 flex-1 flex-col gap-0.5;
+  }
+  .list-group-text h3 {
+    @apply flex items-center gap-2 text-sm font-semibold;
+  }
+  .list-group-text p {
+    @apply text-xs text-muted-foreground;
+    text-wrap: pretty;
+  }
+  /* Route view: the tunnel path before its note. */
+  .route-section-path {
+    @apply font-mono text-[11px];
+  }
+  .list-group-count {
+    @apply rounded-full bg-muted px-1.5 text-[11px] leading-5 font-medium tabular-nums text-muted-foreground;
+  }
+  .list-group-meta {
+    @apply flex flex-wrap items-center gap-2 text-xs;
+  }
+  .list-group-stat {
+    @apply inline-flex items-center gap-1 rounded-full border px-2.5 py-1 whitespace-nowrap text-muted-foreground tabular-nums;
+  }
+  .list-group-alert {
+    @apply inline-flex items-center rounded-full px-2.5 py-1 font-medium whitespace-nowrap;
+    color: var(--warning-text);
+    background: color-mix(in srgb, var(--warning) 7%, transparent);
+  }
+  .segmented > button svg {
+    @apply size-3.5 shrink-0;
+  }
+
+  /* Health rows: one surface per section, dividers between rows and a
+     start-edge bar (plus a faint wash) on rows that need attention. */
+  .health-list {
+    @apply surface gap-0 overflow-hidden rounded-xl;
+  }
+  .health-row {
+    @apply relative rounded-none border-0 bg-transparent;
+    box-shadow: none;
+    transition: background-color 160ms ease;
+  }
+  .health-row + .health-row {
+    border-top: 1px solid var(--surface-line);
+  }
+  .health-row:hover {
+    background: var(--surface-hover);
+  }
+  .health-row::before {
+    content: "";
+    @apply pointer-events-none absolute inset-y-0 start-0 w-[3px];
+  }
+  .health-row[data-status="down"] {
+    background: color-mix(in srgb, var(--destructive) 4%, transparent);
+  }
+  .health-row[data-status="down"]::before {
+    background: var(--destructive);
+  }
+  .health-row[data-status="degraded"]::before {
+    background: var(--warning);
+  }
+  /* Hour bars: slimmer cells so a column of rows reads as a calm grid. */
+  .health-hours.uptime-bars {
+    @apply h-5 gap-[3px];
+  }
+  .health-hours .uptime-cell {
+    @apply rounded-[3px];
+  }
+
+  /* KPI tiles that need attention: tinted icon and value, no glowing frame. */
+  .kpi.is-alert {
+    @apply surface;
+  }
+  .kpi-label svg {
+    @apply shrink-0;
+  }
+  .kpi.is-alert .kpi-label svg,
+  .kpi.is-ok .kpi-label svg {
+    @apply box-content rounded-md p-1;
+  }
+  .kpi.is-alert .kpi-label svg {
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+  }
+  .kpi.is-ok .kpi-label svg {
+    background: color-mix(in srgb, var(--success) 14%, transparent);
+  }
+
+  /* Traffic usage: toolbar, then sections on their own surfaces. */
+  .usage-board {
+    @apply flex min-w-0 flex-col gap-4;
+  }
+  .usage-board-head {
+    @apply flex flex-wrap items-center justify-between gap-2;
+  }
+  .usage-section {
+    @apply surface min-w-0 overflow-hidden rounded-xl;
+  }
+  .usage-table {
+    @apply table-fixed;
+  }
+  .usage-table [data-slot="table-head"] {
+    @apply h-10 px-3 text-xs font-medium text-muted-foreground;
+  }
+  .usage-table [data-slot="table-cell"] {
+    @apply px-3 py-3.5 align-top whitespace-normal;
+  }
+  .usage-table
+    :is([data-slot="table-head"], [data-slot="table-cell"]):first-child {
+    padding-inline-start: var(--card-pad);
+  }
+  .usage-table
+    :is([data-slot="table-head"], [data-slot="table-cell"]):last-child {
+    padding-inline-end: var(--card-pad);
+  }
+  .usage-sort {
+    @apply -mx-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-1 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:opacity-0 [&_svg]:transition-opacity;
+  }
+  .usage-sort:hover svg {
+    opacity: 0.5;
+  }
+  .usage-sort[data-active] {
+    @apply text-foreground [&_svg]:opacity-100;
+  }
+  /* The name's button covers its row; the menu stays above it. */
+  .usage-row {
+    @apply relative;
+  }
+  .usage-row :is([aria-haspopup], [data-slot="tooltip-trigger"]) {
+    @apply relative z-1;
+  }
+  .usage-open {
+    @apply block max-w-full truncate text-start text-sm leading-6 font-medium outline-none;
+  }
+  .usage-open::after {
+    content: "";
+    @apply absolute inset-0;
+  }
+  .usage-open:focus-visible::after {
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+  .usage-identity {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .usage-identity p {
+    @apply truncate text-xs leading-5 text-muted-foreground;
+  }
+  .usage-glyph {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground;
+  }
+  .usage-row .live-rate {
+    @apply font-sans text-xs leading-5;
+  }
+  .usage-row .live-rate.is-column {
+    @apply flex gap-y-0.5;
+  }
+  .usage-cycle {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .usage-cycle p {
+    @apply flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted-foreground tabular-nums;
+  }
+  .usage-cycle strong {
+    @apply text-sm font-semibold text-foreground;
+  }
+  .usage-cycle [data-dir] {
+    --dir: var(--success-text);
+  }
+  .usage-cycle p [data-dir] {
+    @apply inline-flex items-center gap-1 whitespace-nowrap [&_svg]:size-3;
+  }
+  .usage-cycle [data-dir="sent"] {
+    --dir: var(--primary-text);
+  }
+  .usage-cycle p svg {
+    color: var(--dir);
+  }
+  .usage-split {
+    @apply flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full;
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  }
+  .usage-split > i {
+    @apply h-full;
+    background: var(--dir);
+    transition: inline-size var(--motion-slow) var(--ease-out);
+  }
+  .usage-cards {
+    @apply flex flex-col divide-y;
+  }
+  .usage-cards > article {
+    @apply flex flex-col gap-3;
+    padding: var(--card-pad);
+  }
+  .usage-cards > article > header {
+    @apply flex items-start justify-between gap-2;
+  }
+  .usage-cards .quota {
+    @apply max-w-none;
+  }
+  /* Phones: every figure is named. */
+  .usage-field {
+    @apply flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5;
+  }
+  .usage-field > span:first-child {
+    @apply text-xs text-muted-foreground;
+  }
+  .usage-field.is-wide {
+    @apply flex-col flex-nowrap items-stretch;
+  }
+  .usage-more {
+    @apply flex justify-center border-t p-2;
+  }
+  .usage-board > .usage-more {
+    @apply border-0 p-0;
+  }
+}
+
+/* A kind's header row inside a table (weekly report). */
+@layer components {
+  .report-group > td {
+    @apply bg-muted/40 py-2;
+  }
+  .group-label {
+    @apply inline-flex items-center gap-2 text-xs font-semibold;
+  }
+  .group-label svg {
+    @apply size-3.5;
+    color: var(--primary-text, var(--primary));
+  }
+}
+
+@layer components {
+  .dash-health-kind {
+    @apply size-3.5 shrink-0 text-muted-foreground;
+  }
+}
+
+/* Phones: the row's name gets the room; the latency figure stays. */
+@media (max-width: 639px) {
+  .health-latency .sparkline {
+    display: none;
+  }
+}

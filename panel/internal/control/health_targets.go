@@ -54,7 +54,7 @@ func firstPort(ports string) int {
 
 // healthTargets lists what the monitor probes: every enabled connection's
 // destinations (TCP connect, or ICMP for UDP-only services), managed service
-// units, and GRE peers over the tunnel.
+// units, GRE peers over the tunnel and the live link of reverse tunnels.
 func healthTargets(inventory Inventory) []health.Target {
 	out := []health.Target{}
 	add := func(t health.Target) {
@@ -106,6 +106,9 @@ func healthTargets(inventory Inventory) []health.Target {
 		add(health.Target{Key: r.ID + "|service", Owner: r.ID, Name: name, Engine: r.Engine, Kind: health.KindService, Unit: r.ID})
 		if r.Engine == "gre" && r.Peer != "" {
 			add(health.Target{Key: r.ID + "|icmp|" + r.Peer, Owner: r.ID, Name: name, Engine: r.Engine, Kind: health.KindICMP, Address: r.Peer})
+		}
+		if linkMeasurable(r) {
+			add(health.Target{Key: linkKey(r.ID), Owner: r.ID, Name: name, Engine: r.Engine, Kind: health.KindLink, Address: r.Remote, Port: r.Control})
 		}
 	}
 	return out

@@ -18,6 +18,9 @@ import { CommandBlock } from "@/components/CommandBlock";
 import { agentCommand } from "@/lib/commands";
 import type { Node } from "./types";
 import { PairForm } from "./PairForm";
+import { engineName } from "@/lib/format";
+import { usePanelRoute } from "@/lib/use-panel-route";
+import { parseStart } from "@/features/tunnel-wizard/scenarios";
 
 type Result = { state: string; code?: string };
 type Pair = {
@@ -38,6 +41,10 @@ const finished = (p: Pair) =>
   ["succeeded", "rolled_back", "needs_attention"].includes(p.state);
 export function PairedConnections({ nodes }: { nodes: Node[] }) {
   const t = useT();
+  // The New tunnel guide opens the form prefilled: ?pair=kind[:preset:protocol].
+  const { params, updateParams } = usePanelRoute();
+  const requested = parseStart(params.get("pair"));
+  const start = requested && { ...requested, kind: requested.engine };
   const locale = useContext(LocaleContext);
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [error, setError] = useState("");
@@ -109,7 +116,9 @@ export function PairedConnections({ nodes }: { nodes: Node[] }) {
               <CardDescription>
                 {p.kind === "readdress"
                   ? t("ipChangeTitle")
-                  : p.kind.toUpperCase()}
+                  : p.kind === "gre" || p.kind === "gre-mtu"
+                    ? p.kind.toUpperCase()
+                    : engineName(p.kind)}
               </CardDescription>
             </CardHeader>
             <CardContent className="grid min-w-0 gap-4 md:grid-cols-2">
@@ -150,7 +159,7 @@ export function PairedConnections({ nodes }: { nodes: Node[] }) {
               ))}
             </CardContent>
             {(!finished(p) || p.state === "needs_attention") && (
-              <CardFooter className="flex flex-wrap gap-2">
+              <CardFooter className="fill-actions flex flex-wrap gap-2">
                 {p.state === "awaiting_confirmation" && (
                   <Button
                     disabled={busy}
@@ -196,7 +205,7 @@ export function PairedConnections({ nodes }: { nodes: Node[] }) {
           <AlertDescription>{t("pairSafetyHelp")}</AlertDescription>
         </Alert>
       </CardContent>
-      <CardFooter className="flex flex-wrap gap-2">
+      <CardFooter className="fill-actions flex flex-wrap gap-2">
         <Button
           onClick={() => setOpen(true)}
           disabled={choices.length < 2 || busy}
@@ -221,12 +230,17 @@ export function PairedConnections({ nodes }: { nodes: Node[] }) {
           </div>
         )}
       </CardFooter>
-      {open && (
+      {(open || (start && choices.length >= 2)) && (
         <PairForm
           nodes={nodes}
-          onClose={() => setOpen(false)}
+          start={open ? undefined : start}
+          onClose={() => {
+            setOpen(false);
+            updateParams({ pair: "" });
+          }}
           onCreated={() => {
             setOpen(false);
+            updateParams({ pair: "" });
             void perform(refresh);
           }}
         />

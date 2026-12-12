@@ -1,7 +1,13 @@
 import { endpoint } from "@/lib/api";
 import type { Connection } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { isHostname, parseSpans, remoteSpans, spanText, targetPorts } from "@/lib/ports";
+import {
+  isHostname,
+  parseSpans,
+  remoteSpans,
+  spanText,
+  targetPorts,
+} from "@/lib/ports";
 export function ConnectionReview({
   value,
   resolved = {},
@@ -12,13 +18,20 @@ export function ConnectionReview({
   const t = useT();
   const kernel = value.engine === "nftables" || value.engine === "iptables";
   const spans = parseSpans(value.ports, kernel).spans;
-  const remote = remoteSpans(spans, value.port_mode || "", value.remote_ports || "", 0);
+  const remote = remoteSpans(
+    spans,
+    value.port_mode || "",
+    value.remote_ports || "",
+    0,
+  );
   const mapped = value.port_mode ? remote.spans.map(spanText).join(", ") : "";
   return (
     <div className="review-block">
       <dl className="review-grid">
         <dt>{t("name")}</dt>
-        <dd>{value.name || `${value.engine}-${value.ports.split(/[-,\s]/)[0]}`}</dd>
+        <dd>
+          {value.name || `${value.engine}-${value.ports.split(/[-,\s]/)[0]}`}
+        </dd>
         <dt>{t("listener")}</dt>
         <dd>
           <code dir="ltr">
@@ -30,7 +43,9 @@ export function ConnectionReview({
           {value.targets.map((target, index) => (
             <div key={index} className="flex min-w-0 flex-col gap-0.5">
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <code dir="ltr">{endpoint(target.ip, mapped || targetPorts(target))}</code>
+                <code dir="ltr">
+                  {endpoint(target.ip, mapped || targetPorts(target))}
+                </code>
                 {value.targets.length > 1 && (
                   <span className="text-xs text-muted-foreground">
                     {t("weight")} {target.weight}
@@ -92,7 +107,7 @@ export function ConnectionReview({
           {value.routing.rules.map((rule, i) => {
             const destination = value.targets[rule.target - 1];
             return (
-              <p key={i} className="break-words text-sm" dir="ltr">
+              <p key={i} className="ltr-value break-words text-sm" dir="ltr">
                 {rule.host}
                 {rule.prefix || ""} →{" "}
                 {destination

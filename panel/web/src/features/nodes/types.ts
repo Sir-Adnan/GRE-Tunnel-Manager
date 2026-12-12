@@ -26,6 +26,8 @@ export type ProbeTunnel = {
   up: boolean;
   ok: boolean;
   rtt_ms?: number;
+  jitter_ms?: number;
+  loss_percent?: number;
   error?: string;
 };
 export type ProbeReport = {
@@ -56,7 +58,7 @@ export type Listing = {
   protocol: number;
   nodes: Node[];
 };
-export type Invitation = { code: string; expires: string };
+export type Invitation = { code: string; expires: string; uses?: number };
 
 export type NodeTrafficView = {
   node_id: string;

@@ -23,3 +23,25 @@ export function agentCommand(
 
 export const updateCommand = "sudo gtm update";
 export const passwordCommand = "sudo gtm password";
+
+/** Carries the enrollment code to the Agent installer; never in argv. */
+export const enrollCodeVariable = "GTM_ENROLL_CODE";
+
+/**
+ * One line that installs the Agent and enrolls it with `code`. The code
+ * travels in the environment (sudo keeps only that variable), so it is not
+ * in the process list, and the leading space keeps the line out of the
+ * shell history (HISTCONTROL=ignorespace, the Debian and Ubuntu default).
+ * Only the invitation alphabet is accepted, so the quotes stay closed.
+ */
+export function enrollCommand(
+  code: string,
+  extras: readonly ("--operations" | "--traffic")[] = [],
+): string | undefined {
+  if (!/^[A-Za-z0-9_-]{1,4096}$/.test(code)) return undefined;
+  const install = agentCommand(extras).replace(
+    /^sudo /,
+    `sudo --preserve-env=${enrollCodeVariable} `,
+  );
+  return ` ${enrollCodeVariable}='${code}' ${install}`;
+}

@@ -16,6 +16,8 @@ import { Choice } from "@/components/shared";
 import { number, trafficBytes, engineName } from "@/lib/format";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { useHealthReport } from "@/features/operations/hooks";
+import { groupItems } from "@/lib/connection-groups";
+import { GroupLabel } from "@/components/GroupLabel";
 import type { HealthReport } from "@/features/operations/types";
 import {
   dayLabel,
@@ -77,6 +79,7 @@ export function WeeklyReport() {
     );
   if (!report) return <Skeleton className="h-72 w-full" />;
   const tz = report.timezone;
+  const sections = groupItems(report.rows, (r) => r.engine);
   const end = new Date(new Date(report.end).getTime() - 1);
   const results = report.maintenance.reduce<Record<string, number>>(
     (acc, e) => {
@@ -189,62 +192,73 @@ export function WeeklyReport() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {report.rows.map((row) => {
-                const traffic = report.traffic[row.owner];
-                return (
-                  <TableRow key={row.owner}>
-                    <TableCell>
-                      <div className="flex min-w-0 flex-col">
-                        <span className="font-medium">
-                          <bdi>{row.name}</bdi>
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {engineName(row.engine)}
-                          {row.removed && (
-                            <Badge variant="outline" className="ms-2">
-                              {t("healthRemoved")}
-                            </Badge>
-                          )}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell
-                      className="tabular-nums"
-                      data-tone={uptimeTone(row.uptime)}
-                    >
-                      <bdi dir="ltr">{percent(row.uptime, locale)}</bdi>
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      {number(row.outages, locale)}
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      {row.downtime_seconds
-                        ? duration(row.downtime_seconds, locale)
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      <bdi dir="ltr">
-                        {milliseconds(row.latency_ms, locale)}
-                      </bdi>
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      <bdi dir="ltr">
-                        {milliseconds(row.latency_max_ms, locale)}
-                      </bdi>
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      <bdi dir="ltr">{milliseconds(row.jitter_ms, locale)}</bdi>
-                    </TableCell>
-                    <TableCell className="tabular-nums whitespace-nowrap">
-                      <bdi dir="ltr">
-                        {traffic
-                          ? `${trafficBytes(traffic.received, locale)} / ${trafficBytes(traffic.sent, locale)}`
-                          : "—"}
-                      </bdi>
+              {sections.flatMap(({ group, items }) => [
+                sections.length > 1 && (
+                  <TableRow key={`group-${group}`} className="report-group">
+                    <TableCell colSpan={8}>
+                      <GroupLabel group={group} count={items.length} />
                     </TableCell>
                   </TableRow>
-                );
-              })}
+                ),
+                ...items.map((row) => {
+                  const traffic = report.traffic[row.owner];
+                  return (
+                    <TableRow key={row.owner}>
+                      <TableCell>
+                        <div className="flex min-w-0 flex-col">
+                          <span className="font-medium">
+                            <bdi>{row.name}</bdi>
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {engineName(row.engine)}
+                            {row.removed && (
+                              <Badge variant="outline" className="ms-2">
+                                {t("healthRemoved")}
+                              </Badge>
+                            )}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell
+                        className="tabular-nums"
+                        data-tone={uptimeTone(row.uptime)}
+                      >
+                        <bdi dir="ltr">{percent(row.uptime, locale)}</bdi>
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {number(row.outages, locale)}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {row.downtime_seconds
+                          ? duration(row.downtime_seconds, locale)
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        <bdi dir="ltr">
+                          {milliseconds(row.latency_ms, locale)}
+                        </bdi>
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        <bdi dir="ltr">
+                          {milliseconds(row.latency_max_ms, locale)}
+                        </bdi>
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        <bdi dir="ltr">
+                          {milliseconds(row.jitter_ms, locale)}
+                        </bdi>
+                      </TableCell>
+                      <TableCell className="tabular-nums whitespace-nowrap">
+                        <bdi dir="ltr">
+                          {traffic
+                            ? `${trafficBytes(traffic.received, locale)} / ${trafficBytes(traffic.sent, locale)}`
+                            : "—"}
+                        </bdi>
+                      </TableCell>
+                    </TableRow>
+                  );
+                }),
+              ])}
             </TableBody>
           </Table>
         </div>

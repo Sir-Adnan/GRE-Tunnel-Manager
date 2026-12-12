@@ -27,7 +27,7 @@ func (h *Hub) loadPairs() error {
 	}
 	seen := map[string]bool{}
 	for _, p := range saved {
-		if p.Schema != 1 || !idPattern.MatchString(p.ID) || !idPattern.MatchString(p.Revision) || !hashPattern.MatchString(p.InputHash) || !validName(p.Name) || seen[p.ID] || p.Expires.Sub(p.Created) != 10*time.Minute || !one(p.State, "preparing", "applying", "awaiting_confirmation", "confirming", "rolling_back", "succeeded", "rolled_back", "needs_attention") {
+		if p.Schema != 1 || !idPattern.MatchString(p.ID) || !idPattern.MatchString(p.Revision) || !hashPattern.MatchString(p.InputHash) || !validName(p.Name) || seen[p.ID] || p.Expires.Sub(p.Created) != 10*time.Minute || (p.Batch != "" && !idPattern.MatchString(p.Batch)) || !one(p.State, "queued", "preparing", "applying", "awaiting_confirmation", "confirming", "rolling_back", "succeeded", "rolled_back", "needs_attention") {
 			return errors.New("invalid pair journal")
 		}
 		seen[p.ID] = true

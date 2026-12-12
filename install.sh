@@ -10,7 +10,7 @@
 # over to "gtm install", which asks a few questions (or takes the options
 # below) and sets up the web panel. Run with --help for every option.
 set -euo pipefail
-GTM_VERSION=1.7.1
+GTM_VERSION=1.8.0
 GTM_REPOSITORY=Sir-Adnan/GRE-Tunnel-Manager
 
 gtm_say() { printf '  %s\n' "$*"; }
@@ -56,11 +56,18 @@ gtm_bootstrap_help() {
     --cloudflare-token-file FILE
                            Verify the domain over Cloudflare DNS
     --engines              Also install every tunnel engine
+    --features recommended Turn on health checks, traffic usage and daily
+                           backups; without it they stay off
+    --restore FILE         Bring back a .gtm-backup once the panel runs and
+                           turn on what was on; asks for its password, or
+                           reads it with --backup-password-env VAR
     --no-update-check      Skip the daily check for new releases
     --yes                  Accept defaults; ask nothing
 
   Other tasks
     --agent [--operations] [--traffic]   Install an outbound Agent
+                           GTM_ENROLL_CODE in the environment enrolls it
+                           without asking (the panel's copied command)
     --remove                             Remove the panel (tunnels stay)
 
   Installer

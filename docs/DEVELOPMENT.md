@@ -11,7 +11,7 @@ python3 tools/build.py
 python3 tools/build.py --check
 ```
 
-The panel uses Node 24 and Go 1.27.4 for development. Managed servers use the prebuilt executable and matching Bash helper; they need neither compiler nor Node.js.
+The panel uses Node 24 and Go 1.27.5 for development. Managed servers use the prebuilt executable and matching Bash helper; they need neither compiler nor Node.js.
 
 ```bash
 cd panel/web
@@ -29,7 +29,7 @@ go build -trimpath -ldflags='-s -w' -o bin/gtm-panel ./cmd/gtm-panel
 
 The demo is loopback-only, uses **demo / demo-panel-12345**, labels simulated state and cannot execute system commands. On Windows, name the executable `gtm-panel.exe`; use Linux for race tests if no C toolchain is available locally. Browser checks cover both locales, color modes and mobile/desktop widths; see [Interface conventions](INTERFACE.md).
 
-For live frontend work, run `go run ./cmd/gtm-panel demo --listen 127.0.0.1:8790` in `panel` and `npm run dev` in `panel/web`. The Vite server proxies `/api` to the demo and presents requests as same-origin there, so the panel's Origin/CSRF checks stay enabled. Restart Vite after moving or deleting modules; its module graph can keep a stale copy.
+For live frontend work, run `go run ./cmd/gtm-panel demo --listen 127.0.0.1:8790` in `panel` and `npm run dev` in `panel/web`. The Vite server proxies `/api` to the demo and presents requests as same-origin there, so the panel's Origin/CSRF checks stay enabled. Set `GTM_DEMO_ORIGIN` (for example `http://127.0.0.1:7790`) when the demo listens elsewhere; Windows sometimes reserves port 8790. Restart Vite after moving or deleting modules; its module graph can keep a stale copy.
 
 For workspace changes, check direct hash links and browser back/forward, URL-backed search/status filters, inspection-to-traffic links and the current-server popover. Exercise create/edit/review with multiple destinations, an invalid field in a hidden advanced tab, keep/discard and untouched close. Test copied IPv4/IPv6 and configuration text on HTTP as well as secure contexts. A simulated inventory-refresh failure after a successful mutation must show a warning rather than encourage resubmitting the mutation. Keep simulated CRUD separate from real-server networking checks.
 
@@ -37,7 +37,7 @@ For workspace changes, check direct hash links and browser back/forward, URL-bac
 
 ```bash
 python3 -m unittest discover -s tests -v
-shellcheck -s bash -S warning -e SC2034 src/{core,haproxy_routing,haproxy,realm_options,metadata,state,resolve,portfw,firewall,components,relays,transports,rathole,catalog,inspect,optimize,sysdns,guard,cleanup,links,reverse_api,pair_api,addresses,recovery,history,diagnose,api,main}.sh install.sh panel-install.sh node-install.sh
+shellcheck -s bash -S warning -e SC2034 src/{core,haproxy_routing,haproxy,realm_options,metadata,state,resolve,portfw,firewall,components,relays,transports,rathole,backhaul,gost,catalog,inspect,optimize,sysdns,guard,cleanup,links,link_edit,gre_options,reverse_api,pair_api,addresses,recovery,history,diagnose,api,main}.sh install.sh panel-install.sh node-install.sh
 sudo bash tests/linux_namespace.sh
 sudo bash tests/component_publish_namespace.sh
 git diff --check
@@ -67,7 +67,7 @@ Keep LF endings, bounded data contracts and checked operations. Do not source us
 
 ## Documentation and release
 
-Technical guides are English. [README.fa.md](../README.fa.md) and the user guides in [docs/fa](fa/README.md) are Persian; update them together with their English pages. Keep user-facing guides about current behavior, move completed implementation reports to the [archive](archive/README.md), and record changes in the changelog.
+Technical guides are English. [README.fa.md](../README.fa.md) and the user guides in [docs/fa](fa/README.md) are Persian; update them together with their English pages. Keep user-facing guides about current behavior, leave implementation reports out of `docs/` (Git history keeps the earlier ones), and record changes in the changelog.
 
 Use MAJOR.MINOR.PATCH for application releases; state schemas and Node protocols are versioned independently. Historical v13.x tags keep their original numbers. Follow [Releasing](RELEASING.md) for matched versions, packages and publication. Local tests do not establish public-network reachability, reboot recovery or sustained capacity; see [Operations](OPERATIONS.md#deployment-checks-still-requiring-real-hosts).
 

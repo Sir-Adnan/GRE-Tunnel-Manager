@@ -22,4 +22,3 @@ export function orderChecks(checks: DiagnoseCheck[]): DiagnoseCheck[] {
     .sort((a, b) => rank[a.c.status] - rank[b.c.status] || a.i - b.i)
     .map(({ c }) => c);
 }
-

@@ -1,0 +1,277 @@
+/* Health page: the status sentence, problem cards, the shared time axis and
+   busy hours. Rows and pills come from operations.css and groups.css. */
+@layer components {
+  .health-tools {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  /* Quality figures: ping, jitter and loss, each under its name. */
+  .quality-figures {
+    @apply flex items-start gap-5;
+  }
+  .quality-figures > div {
+    @apply flex flex-col;
+  }
+  .quality-figures dt {
+    @apply text-[11px] whitespace-nowrap text-muted-foreground;
+  }
+  .quality-figures dd {
+    @apply text-sm font-semibold whitespace-nowrap tabular-nums;
+  }
+  .quality-figures > [data-grade]:not([data-grade="great"]) dd {
+    color: var(--grade-text);
+  }
+
+  /* The status sentence */
+  .health-hero {
+    @apply surface relative flex min-w-0 flex-wrap items-center gap-x-4 gap-y-4 overflow-hidden rounded-xl p-4 sm:p-5;
+    --state: var(--muted-foreground);
+    --state-text: var(--muted-foreground);
+    background-image: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--state) 9%, transparent),
+      transparent 75%
+    );
+  }
+  .health-hero[data-status="up"] {
+    --state: var(--success);
+    --state-text: var(--success-text);
+  }
+  .health-hero[data-status="degraded"] {
+    --state: var(--warning);
+    --state-text: var(--warning-text);
+  }
+  .health-hero[data-status="down"] {
+    --state: var(--destructive);
+    --state-text: var(--destructive-text);
+  }
+  .health-hero-icon {
+    @apply relative grid size-12 shrink-0 place-items-center rounded-full [&_svg]:size-5;
+    color: var(--state-text);
+    background: color-mix(in srgb, var(--state) 15%, transparent);
+  }
+  .health-hero-icon > i {
+    @apply absolute inset-0 rounded-full opacity-0;
+    border: 2px solid var(--state);
+  }
+  .health-hero-text {
+    @apply min-w-0 flex-1;
+    flex-basis: 14rem;
+  }
+  .health-hero-text h2 {
+    @apply text-title font-semibold;
+  }
+  .health-hero-text p {
+    @apply text-sm text-muted-foreground tabular-nums;
+  }
+  .health-hero-figures {
+    @apply flex min-w-0 flex-wrap items-end gap-x-8 gap-y-3;
+  }
+  .health-hero-quality {
+    @apply flex flex-col gap-1;
+  }
+  .health-hero-label {
+    @apply inline-flex items-center gap-2 text-xs text-muted-foreground;
+  }
+
+  /* Problems: what is wrong, why, and one way to fix it. */
+  .problem-section {
+    @apply flex min-w-0 flex-col gap-2.5;
+  }
+  .problem-section > h3 {
+    @apply px-0.5 text-sm font-semibold;
+  }
+  .problem-list {
+    @apply flex min-w-0 flex-col gap-2.5;
+  }
+  .problem-card {
+    @apply surface grid min-w-0 items-center gap-x-5 gap-y-3 rounded-xl p-3 sm:p-4;
+    --state: var(--muted-foreground);
+    border-inline-start: 3px solid var(--state);
+  }
+  .problem-card[data-status="down"] {
+    --state: var(--destructive);
+  }
+  .problem-card[data-status="degraded"] {
+    --state: var(--warning);
+  }
+  .problem-head {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .problem-name {
+    @apply flex min-w-0 flex-col items-start gap-1;
+  }
+  .problem-name > button {
+    @apply max-w-full truncate rounded text-sm font-semibold hover:underline;
+  }
+  .problem-name > span {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .problem-name small {
+    @apply text-xs text-muted-foreground;
+  }
+  .problem-cause {
+    @apply min-w-0;
+  }
+  .problem-cause strong {
+    @apply text-sm font-semibold;
+  }
+  .problem-cause p {
+    @apply max-w-prose text-sm text-muted-foreground;
+  }
+  .problem-actions {
+    @apply flex flex-wrap gap-2;
+  }
+  @media (min-width: 64rem) {
+    .problem-card {
+      grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr) auto;
+    }
+    .problem-actions {
+      @apply justify-end;
+    }
+  }
+
+  /* Rows: name, quality, the shared time axis, uptime, expand. Fixed side
+     columns keep every row's bars under the same axis. */
+  .health-row-main {
+    grid-template-areas:
+      "name latency"
+      "hours hours"
+      "uptime expand";
+  }
+  .health-latency {
+    @apply gap-2.5;
+  }
+  .health-latency strong {
+    @apply text-sm font-semibold;
+  }
+  .health-uptime {
+    grid-area: uptime;
+    @apply flex items-baseline gap-1.5 text-sm font-medium whitespace-nowrap tabular-nums;
+  }
+  .health-uptime small {
+    @apply text-[11px] font-normal text-muted-foreground;
+  }
+  .health-axis-row {
+    @apply relative border-b px-3 sm:px-4;
+    border-color: var(--surface-line);
+    background: color-mix(in srgb, var(--muted) 35%, transparent);
+  }
+  .health-axis-row + .health-row {
+    border-top: 0;
+  }
+  .health-axis {
+    @apply h-7;
+  }
+  .health-axis-marks {
+    grid-column: 3;
+    @apply relative h-full text-[11px] text-muted-foreground tabular-nums;
+  }
+  .health-axis-marks > span {
+    @apply absolute top-1/2 -translate-y-1/2 border-s ps-1 leading-none;
+    border-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+  }
+  .health-axis-marks > .is-now {
+    @apply right-0 left-auto border-s-0 border-e-2 ps-0 pe-1 font-semibold;
+    color: var(--primary-text);
+    border-color: var(--primary);
+  }
+  @media (min-width: 64rem) {
+    .health-row-main,
+    .health-axis {
+      @apply grid;
+      column-gap: 1rem;
+      grid-template-columns: minmax(0, 15rem) 9rem minmax(0, 1fr) 5.5rem 6.5rem;
+    }
+    .health-row-main {
+      grid-template-areas: "name latency hours uptime expand";
+    }
+    .health-uptime {
+      @apply flex-col items-start gap-0;
+    }
+  }
+  .health-hours.is-days {
+    --cells: 30;
+    @apply h-5;
+  }
+  /* The bar being filled now: a thin ring in the accent. */
+  .uptime-cell[data-now] {
+    box-shadow:
+      0 0 0 1px var(--card),
+      0 0 0 2px var(--primary);
+  }
+  .health-facts {
+    @apply flex flex-wrap items-start gap-x-10 gap-y-3;
+  }
+
+  /* Busy hours */
+  .daily {
+    @apply flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3 sm:p-4;
+  }
+  .daily h4 {
+    @apply text-sm font-semibold;
+  }
+  .daily header p {
+    @apply text-sm text-muted-foreground;
+  }
+  .daily-bars {
+    @apply grid h-20 items-end gap-[3px];
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+  }
+  .daily-bars li {
+    @apply flex h-full items-end;
+  }
+  .daily-bars i {
+    @apply block w-full rounded-t-[3px];
+    min-height: 2px;
+    background: color-mix(in srgb, var(--primary) 45%, transparent);
+  }
+  .daily-bars [data-busy] i {
+    background: var(--warning);
+  }
+  .daily-axis {
+    @apply grid grid-cols-4 text-[11px] text-muted-foreground tabular-nums;
+  }
+
+  /* Phones: the list starts on the first screen. */
+  @media (max-width: 47.99rem) {
+    .health-hero {
+      @apply gap-x-3 gap-y-3;
+    }
+    .health-hero-icon {
+      @apply size-10;
+    }
+    .health-hero-figures {
+      @apply w-full justify-between gap-x-4;
+    }
+    .quality-figures {
+      @apply gap-4;
+    }
+    .problem-actions > button {
+      @apply flex-1;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .health-hero-icon > i {
+    animation: lab-ring 1.4s var(--ease-out);
+  }
+  .uptime-cell[data-now] {
+    animation: cell-in 600ms var(--ease-out);
+  }
+  .daily-bars i {
+    transform-origin: bottom;
+    animation: bar-up var(--motion-slow) var(--ease-out) backwards;
+  }
+}
+@keyframes cell-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.3);
+  }
+}
+@keyframes bar-up {
+  from {
+    transform: scaleY(0);
+  }
+}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Compass, History as HistoryIcon, ListPlus, Plus } from "lucide-react";
 import { ResourceActions } from "./resources/ResourceActions";
 import {
   Card,
@@ -18,18 +18,42 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Blank, PageTitle, Status, TextField } from "@/components/shared";
+import {
+  Blank,
+  HealthMark,
+  PageTitle,
+  Status,
+  TextField,
+} from "@/components/shared";
 import { errorMessage, useT } from "@/lib/i18n";
 import type { Inventory, Resource } from "@/lib/api";
 
 import { ConfigurationDialog } from "./configuration/ConfigurationDialog";
-import { ResourceForm } from "./resources/ResourceForm";
+import { GreCreateDialog } from "@/features/gre/GreCreateDialog";
+import { ReverseForm } from "@/features/reverse/ReverseForm";
+import { TunnelWizard } from "@/features/tunnel-wizard/TunnelWizard";
+import {
+  parseStart,
+  pairParam,
+  startParam,
+} from "@/features/tunnel-wizard/scenarios";
+import { engineName } from "@/lib/format";
+import { usePanelRoute } from "@/lib/use-panel-route";
 
 import { ShieldCheck } from "lucide-react";
 import { ActionButton } from "@/components/help";
 import { useHealthView } from "@/features/operations/hooks";
 import { ProtectionFields } from "@/features/connections/ProtectionFields";
-import { protectionOf, type Protection } from "@/features/connections/protection";
+import {
+  protectionOf,
+  type Protection,
+} from "@/features/connections/protection";
+import { GreBulkDialog } from "@/features/gre/GreBulkDialog";
+import { GreEditDialog } from "@/features/gre/GreEditDialog";
+import { GreHistoryDialog } from "@/features/gre/GreHistoryDialog";
+import { GreDetails, GreDependents } from "@/features/gre/GreDetails";
+import { GreQuality } from "@/features/gre/GreQuality";
+import { dependents } from "@/features/gre/model";
 
 export function Resources({
   inventory,
@@ -50,18 +74,51 @@ export function Resources({
   const [renameError, setRenameError] = useState("");
   const health = useHealthView().value;
   const [protecting, setProtecting] = useState<Resource>();
-  const [protect, setProtect] = useState<Protection>(() => protectionOf(undefined));
-  const shown = inventory.resources.filter((r) => (engine === "gre" ? r.engine === "gre" : r.engine !== "gre"));
+  const [protect, setProtect] = useState<Protection>(() =>
+    protectionOf(undefined),
+  );
+  const [editing, setEditing] = useState<Resource>();
+  const [turningOff, setTurningOff] = useState<Resource>();
+  const [bulk, setBulk] = useState(false);
+  const [history, setHistory] = useState(false);
+  const isGRE = engine === "gre";
+  // The guide (?guide=1) and a prepared reverse form (?start=engine:preset:protocol)
+  // live in the address, so the command palette and other pages can open them.
+  const { params, navigate, updateParams } = usePanelRoute();
+  const guide = params.get("guide") === "1";
+  const start = isGRE ? undefined : parseStart(params.get("start"));
+  const shown = inventory.resources.filter((r) =>
+    engine === "gre" ? r.engine === "gre" : r.engine !== "gre",
+  );
   const statusOf = (id: string) => {
-    if (!health?.settings.enabled || health.settings.ignore?.includes(id)) return "off" as const;
-    return health.owners.find((o) => o.owner === id)?.status ?? ("unknown" as const);
+    if (!health?.settings.enabled || health.settings.ignore?.includes(id))
+      return "off" as const;
+    return (
+      health.owners.find((o) => o.owner === id)?.status ?? ("unknown" as const)
+    );
   };
   async function saveProtection() {
     if (!protecting) return;
     setBusy(true);
     try {
-      await run({ action: "health-protect", selected: [{ id: protecting.id, revision: "" }], protect });
+      await run({
+        action: "health-protect",
+        selected: [{ id: protecting.id, revision: "" }],
+        protect,
+      });
       setProtecting(undefined);
+    } catch {
+      /* global operation feedback */
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function turnOff() {
+    if (!turningOff) return;
+    setBusy(true);
+    try {
+      await run({ action: "service", service: turningOff.id, verb: "disable" });
+      setTurningOff(undefined);
     } catch {
       /* global operation feedback */
     } finally {
@@ -89,10 +146,33 @@ export function Resources({
         title={t(engine)}
         description={t(engine === "gre" ? "greDesc" : "reverseDesc")}
         action={
-          <Button onClick={() => setCreating(true)}>
-            <Plus data-icon="inline-start" />
-            {t("add")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {isGRE && (
+              <>
+                <Button variant="outline" onClick={() => setHistory(true)}>
+                  <HistoryIcon data-icon="inline-start" />
+                  {t("greHistory")}
+                </Button>
+                <Button variant="outline" onClick={() => setBulk(true)}>
+                  <ListPlus data-icon="inline-start" />
+                  {t("greAddMany")}
+                </Button>
+              </>
+            )}
+            <Button
+              variant="outline"
+              className="max-sm:w-9 max-sm:px-0"
+              title={t("guideOpenHelp")}
+              onClick={() => updateParams({ guide: "1" })}
+            >
+              <Compass data-icon="inline-start" />
+              <span className="max-sm:sr-only">{t("guideOpenShort")}</span>
+            </Button>
+            <Button onClick={() => setCreating(true)}>
+              <Plus data-icon="inline-start" />
+              {t("add")}
+            </Button>
+          </div>
         }
       />
       {shown.length === 0 ? (
@@ -102,7 +182,7 @@ export function Resources({
           </CardContent>
         </Card>
       ) : (
-        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="card-grid">
           {shown.map((resource) => (
             <Card key={resource.id}>
               <CardHeader>
@@ -113,28 +193,61 @@ export function Resources({
                     </CardTitle>
                   </div>
                   <span className="flex items-center gap-2">
-                    <span className="health-dot" data-status={statusOf(resource.id)} role="img" aria-label={statusOf(resource.id) === "off" ? t("routeNotMonitored") : t(`health${statusOf(resource.id)[0].toUpperCase()}${statusOf(resource.id).slice(1)}`)} />
+                    <HealthMark status={statusOf(resource.id)} />
                     <Status value={resource.status} />
                   </span>
                 </div>
                 <CardDescription>
-                  <span dir="ltr">
-                    {resource.engine.toUpperCase()} · {resource.role}
-                    {resource.peer ? ` → ${resource.peer}` : ""}
+                  <span>
+                    <bdi>{engineName(resource.engine)}</bdi> ·{" "}
+                    {isGRE &&
+                    (resource.role === "kharej" || resource.role === "iran")
+                      ? t(
+                          resource.role === "kharej"
+                            ? "greRoleKharej"
+                            : "greRoleIran",
+                        )
+                      : resource.role === "entrance"
+                        ? t("entrance")
+                        : resource.role === "destination"
+                          ? t("destinationRole")
+                          : resource.role}
+                    {resource.peer && (
+                      <>
+                        {" → "}
+                        <bdi dir="ltr">{resource.peer}</bdi>
+                      </>
+                    )}
                   </span>
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <code
-                  className="break-all text-xs text-muted-foreground"
-                  dir="ltr"
-                >
-                  {resource.id}
-                </code>
-                {resource.interface && (
-                  <p className="mt-3 text-sm">
-                    <bdi>{resource.interface}</bdi>
-                  </p>
+                {isGRE ? (
+                  <>
+                    <GreDetails
+                      resource={resource}
+                      dependents={dependents(resource, inventory.connections)}
+                    />
+                    <GreQuality
+                      id={resource.id}
+                      name={resource.name}
+                      view={health}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <code
+                      className="break-all text-xs text-muted-foreground"
+                      dir="ltr"
+                    >
+                      {resource.id}
+                    </code>
+                    {resource.interface && (
+                      <p className="mt-3 text-sm">
+                        <bdi>{resource.interface}</bdi>
+                      </p>
+                    )}
+                  </>
                 )}
               </CardContent>
               <CardFooter>
@@ -147,6 +260,8 @@ export function Resources({
                     setDisplayName(resource.name);
                     setRenameError("");
                   }}
+                  onEdit={isGRE ? () => setEditing(resource) : undefined}
+                  onTurnOff={isGRE ? () => setTurningOff(resource) : undefined}
                   onDelete={() => setDeleting(resource)}
                 />
                 <ActionButton
@@ -165,7 +280,10 @@ export function Resources({
           ))}
         </div>
       )}
-      <Dialog open={Boolean(protecting)} onOpenChange={(open) => !open && !busy && setProtecting(undefined)}>
+      <Dialog
+        open={Boolean(protecting)}
+        onOpenChange={(open) => !open && !busy && setProtecting(undefined)}
+      >
         <DialogContent closeLabel={t("close")} className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
@@ -173,9 +291,17 @@ export function Resources({
             </DialogTitle>
             <DialogDescription>{t("protectHelp")}</DialogDescription>
           </DialogHeader>
-          <ProtectionFields settings={health?.settings} value={protect} onChange={setProtect} />
+          <ProtectionFields
+            settings={health?.settings}
+            value={protect}
+            onChange={setProtect}
+          />
           <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setProtecting(undefined)}>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setProtecting(undefined)}
+            >
               {t("cancel")}
             </Button>
             <Button disabled={busy} onClick={() => void saveProtection()}>
@@ -195,12 +321,86 @@ export function Resources({
           onClose={() => setConfig(undefined)}
         />
       )}
-      {creating && (
-        <ResourceForm
+      {editing && (
+        <GreEditDialog
+          resource={editing}
+          run={run}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+      {bulk && (
+        <GreBulkDialog
           inventory={inventory}
-          engine={engine}
+          run={run}
+          onClose={() => setBulk(false)}
+        />
+      )}
+      {history && (
+        <GreHistoryDialog run={run} onClose={() => setHistory(false)} />
+      )}
+      <Dialog
+        open={Boolean(turningOff)}
+        onOpenChange={(open) => !open && !busy && setTurningOff(undefined)}
+      >
+        <DialogContent closeLabel={t("close")}>
+          <DialogHeader>
+            <DialogTitle>
+              {t("greTurnOffTitle").replace("{name}", turningOff?.name ?? "")}
+            </DialogTitle>
+            <DialogDescription>{t("greTurnOffHelp")}</DialogDescription>
+          </DialogHeader>
+          {turningOff && (
+            <GreDependents
+              list={dependents(turningOff, inventory.connections)}
+            />
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setTurningOff(undefined)}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() => void turnOff()}
+            >
+              {t(busy ? "working" : "greTurnOff")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {creating && isGRE && (
+        <GreCreateDialog
+          inventory={inventory}
           run={run}
           onClose={() => setCreating(false)}
+        />
+      )}
+      {(creating || start) && !isGRE && (
+        <ReverseForm
+          inventory={inventory}
+          start={start}
+          run={run}
+          onClose={() => {
+            setCreating(false);
+            updateParams({ start: "" });
+          }}
+        />
+      )}
+      {guide && (
+        <TunnelWizard
+          inventory={inventory}
+          onClose={() => updateParams({ guide: "" })}
+          onPick={(pick, both) =>
+            both
+              ? navigate("nodes", { tab: "pairs", pair: pairParam(pick) })
+              : pick.kind === "gre"
+                ? navigate("connections", { wizard: "gre" })
+                : navigate("reverse", { start: startParam(pick) })
+          }
         />
       )}
       <Dialog
@@ -273,9 +473,17 @@ export function Resources({
             <DialogTitle>
               {t("delete")} · {deleting?.name}
             </DialogTitle>
-            <DialogDescription>{t("reviewDesc")}</DialogDescription>
+            <DialogDescription>
+              {t(isGRE ? "greDeleteSaved" : "reviewDesc")}
+            </DialogDescription>
           </DialogHeader>
           <code dir="ltr">{deleting?.id}</code>
+          {isGRE && deleting && (
+            <GreDependents
+              blocked
+              list={dependents(deleting, inventory.connections)}
+            />
+          )}
           <DialogFooter>
             <Button
               variant="outline"
@@ -284,7 +492,16 @@ export function Resources({
             >
               {t("cancel")}
             </Button>
-            <Button variant="destructive" disabled={busy} onClick={remove}>
+            <Button
+              variant="destructive"
+              disabled={
+                busy ||
+                (isGRE &&
+                  deleting !== undefined &&
+                  dependents(deleting, inventory.connections).length > 0)
+              }
+              onClick={remove}
+            >
               {t(busy ? "working" : "delete")}
             </Button>
           </DialogFooter>

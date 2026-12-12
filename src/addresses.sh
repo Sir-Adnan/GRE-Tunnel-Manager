@@ -6,15 +6,16 @@ GTM_EXTRA_TABLE=25200
 
 gtm_same_family() { [[ ( $1 == *:* && $2 == *:* ) || ( $1 != *:* && $2 != *:* ) ]]; }
 
-# Sets G_REMOTE and G_BIND from an owned GRE unit's tunnel line.
+# Sets G_REMOTE and G_BIND from an owned GRE unit's tunnel line (or a saved
+# copy of one with FILE).
 gtm_gre_endpoints() {
-    local tid=$1 line pattern='^ExecStart=/sbin/ip( -6)? tunnel add [^ ]+ mode (gre|ip6gre) remote ([^ ]+) local ([^ ]+)( |$)'
+    local tid=$1 file=${2:-$GTM_SERVICE_DIR/gre-tun-$1.service} line pattern='^ExecStart=/sbin/ip( -6)? tunnel add [^ ]+ mode (gre|ip6gre) remote ([^ ]+) local ([^ ]+)( |$)'
     G_REMOTE=''; G_BIND=''
-    gtm_owned_gre "$tid" || return 1
+    gtm_owned_gre "$tid" "$file" || return 1
     while IFS= read -r line || [[ -n $line ]]; do
         [[ $line =~ $pattern ]] || continue
         G_REMOTE=${BASH_REMATCH[3]}; G_BIND=${BASH_REMATCH[4]}
-    done < "$GTM_SERVICE_DIR/gre-tun-$tid.service"
+    done < "$file"
     gtm_ip "$G_REMOTE" && gtm_ip "$G_BIND"
 }
 
@@ -64,9 +65,9 @@ gtm_address_uses() {
             printf 'remote\t%s\tconnection\t%s\t-\t1\n' "$EP_IP" "$R_ID"
         done
     done
-    for file in "$GTM_CONFIG_DIR"/gtm-frp-*.toml "$GTM_CONFIG_DIR"/gtm-rathole-*.toml; do
+    for file in "$GTM_CONFIG_DIR"/gtm-frp-*.toml "$GTM_CONFIG_DIR"/gtm-rathole-*.toml "$GTM_CONFIG_DIR"/gtm-backhaul-*.toml "$GTM_CONFIG_DIR"/gtm-gost-*.yaml; do
         [[ -f $file && ! -L $file ]] || continue
-        id=${file##*/}; id=${id%.toml}
+        id=${file##*/}; id=${id%.toml}; id=${id%.yaml}
         gtm_metadata_id "$id" || continue
         editable=1; [[ ! -e $GTM_CONFIG_DIR/gtm-gateway-${id#gtm-frp-entrance-}.conf || $id != gtm-frp-entrance-* ]] || editable=0
         seen=()
@@ -76,14 +77,14 @@ gtm_address_uses() {
             present=-
             if [[ $use == local ]]; then present=0; gtm_local_address "$address" 2>/dev/null && present=1; fi
             printf '%s\t%s\treverse\t%s\t%s\t%d\n' "$use" "$address" "$id" "$present" "$editable"
-        done < <(gtm_reverse_uses "$file")
+        done < <(if [[ $id == gtm-gost-* ]]; then gtm_gost_uses "$file"; else gtm_reverse_uses "$file"; fi)
     done
 }
 
 # Rewrites one owned GRE unit's USE address from OLD to NEW and restarts it if
 # it was running. A failed restart restores the previous unit.
 gtm_gre_readdress() {
-    local tid=$1 old=$2 new=$3 use=$4 unit original updated line pattern active=0 field
+    local tid=$1 old=$2 new=$3 use=$4 unit original updated line pattern active=0 field hash
     unit="$GTM_SERVICE_DIR/gre-tun-$tid.service"
     gtm_gre_endpoints "$tid" || return 1
     field=$G_REMOTE; [[ $use == remote ]] || field=$G_BIND
@@ -99,8 +100,13 @@ gtm_gre_readdress() {
         updated+="$line"$'\n'
     done <<< "$original"
     systemctl is-active --quiet "gre-tun-$tid" && active=1
+    hash=$(sha256sum "$unit") && gtm_gre_snapshot "$tid" readdress || return 1
     printf '%s' "$updated" > "$unit.tmp" && chmod 644 "$unit.tmp" && mv "$unit.tmp" "$unit" || { rm -f "$unit.tmp"; return 1; }
-    gtm_owned_gre "$tid" && systemctl daemon-reload && { ((active == 0)) || systemctl restart "gre-tun-$tid"; } && return 0
+    if gtm_owned_gre "$tid" && systemctl daemon-reload && { ((active == 0)) || systemctl restart "gre-tun-$tid"; }; then
+        # Display names follow the unit they were given to.
+        gtm_metadata_rebind "gre-tun-$tid" "${hash%% *}" || printf 'Warning: the display name of GRE %d could not be kept.\n' "$tid" >&2
+        return 0
+    fi
     printf '%s\n' "$original" > "$unit.tmp" && chmod 644 "$unit.tmp" && mv "$unit.tmp" "$unit"
     systemctl daemon-reload; ((active == 0)) || systemctl restart "gre-tun-$tid"
     return 1
@@ -109,15 +115,28 @@ gtm_gre_readdress() {
 # Rewrites one owned reverse config, checks it and restarts the instance. WSS
 # entrances keep a gateway bound to the address and are refused.
 gtm_reverse_readdress() {
-    local id=$1 old=$2 new=$3 use=$4 file original updated line key value host bin active=0 changed=0
+    local id=$1 old=$2 new=$3 use=$4 file original updated line key value host bin section='' role active=0 changed=0
     local pattern='^(bindAddr|proxyBindAddr|serverAddr|bind_addr|remote_addr) = "([^"]+)"$'
-    file="$GTM_CONFIG_DIR/$id.toml"
-    gtm_metadata_id "$id" && [[ $id == gtm-frp-* || $id == gtm-rathole-* ]] && [[ -f $file && ! -L $file ]] || return 1
+    file="$GTM_CONFIG_DIR/$id.toml"; [[ $id != gtm-gost-* ]] || file="$GTM_CONFIG_DIR/$id.yaml"
+    role=${id#gtm-*-}; role=${role%%-*}
+    gtm_reverse_id "$id" && [[ -f $file && ! -L $file ]] || return 1
     [[ $id != gtm-frp-entrance-* || ! -e $GTM_CONFIG_DIR/gtm-gateway-${id#gtm-frp-entrance-}.conf ]] || { gtm_error "$id uses a WSS gateway; recreate it with the new address."; return 1; }
     original=$(<"$file") || return 1
     updated=''
+    local ports='^ports = \["(\[([0-9a-fA-F:]+)\]|([0-9.]+)):([0-9]+)=([^"]+)"\]$'
     while IFS= read -r line || [[ -n $line ]]; do
-        if [[ $line =~ $pattern ]]; then
+        if [[ $id == gtm-gost-* ]]; then
+            if [[ $line =~ ^([a-z]+):$ ]]; then section=${BASH_REMATCH[1]}
+            elif gtm_gost_line "$role" "$section" "$line" && [[ $GTM_GOST_USE == "$use" ]] && gtm_ip "$GTM_GOST_HOST" &&
+                [[ $(gtm_ip_key "$GTM_GOST_HOST") == "$(gtm_ip_key "$old")" ]]; then
+                line="$GTM_GOST_PREFIX\"$(gtm_address "$new" "$GTM_GOST_PORT")\""; changed=1
+            fi
+        elif [[ $use == local && $id == gtm-backhaul-entrance-* && $line =~ $ports ]]; then
+            host=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}}
+            if gtm_ip "$host" && [[ $(gtm_ip_key "$host") == "$(gtm_ip_key "$old")" ]]; then
+                line="ports = [\"$(gtm_address "$new" "${BASH_REMATCH[4]}")=${BASH_REMATCH[5]}\"]"; changed=1
+            fi
+        elif [[ $line =~ $pattern ]]; then
             key=${BASH_REMATCH[1]}; value=${BASH_REMATCH[2]}; host=$value
             if [[ $key == bind_addr || $key == remote_addr ]]; then
                 if [[ $value =~ ^\[([0-9a-fA-F:]+)\]:[0-9]+$ || $value =~ ^([0-9.]+):[0-9]+$ ]]; then host=${BASH_REMATCH[1]}; else host=''; fi
@@ -173,7 +192,7 @@ gtm_address_replace() {
         [[ $r_use == "$use" && $(gtm_ip_key "$r_address") == "$old_key" ]] && matches+=("$r_kind $r_id $r_editable")
     done <<< "$uses"
     for item in "$@"; do
-        [[ $item == all || $item =~ ^(gre-tun-[0-9]{1,3}|F[0-9]{6}|gtm-(frp|rathole)-(entrance|destination)-[a-zA-Z0-9_-]{1,32})$ ]] || { gtm_error "Unknown item: $item"; return 2; }
+        [[ $item == all || $item =~ ^(gre-tun-[0-9]{1,3}|F[0-9]{6}|${GTM_REVERSE_ID})$ ]] || { gtm_error "Unknown item: $item"; return 2; }
         found=0
         for row in "${matches[@]}"; do
             read -r r_kind r_id r_editable <<< "$row"
@@ -342,7 +361,7 @@ gtm_extra_add() {
     ((n <= GTM_EXTRA_MAX)) || { gtm_error "At most $GTM_EXTRA_MAX additional addresses are managed."; return 1; }
     gtm_extra_render "$n" "$address" "$((10#$prefix))" "$iface" "$gateway" > "$unit.tmp" && chmod 644 "$unit.tmp" && mv "$unit.tmp" "$unit" || { rm -f "$unit.tmp"; return 1; }
     if ! { systemctl daemon-reload && systemctl enable --now "gtm-addr-$n"; }; then
-        systemctl disable --now "gtm-addr-$n"; rm -f "$unit"; systemctl daemon-reload
+        systemctl disable --now "gtm-addr-$n"; rm -f "$unit"; systemctl daemon-reload; gtm_units_reset_stale
         gtm_error 'The address could not be added; nothing was kept.'; return 1
     fi
     printf 'extra\t%d\n' "$n"
@@ -373,6 +392,7 @@ gtm_extra_delete() {
     fi
     systemctl disable --now "gtm-addr-$n" || return 1
     rm -f "$GTM_SERVICE_DIR/gtm-addr-$n.service" && systemctl daemon-reload || return 1
+    gtm_units_reset_stale
     gtm_kernel_apply >/dev/null 2>&1 || printf 'Warning: owned kernel rules could not be reapplied.\n' >&2
     printf 'Additional address removed.\n'
 }

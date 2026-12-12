@@ -54,8 +54,14 @@ func parseGREUnit(path string) (greUnit, error) {
 	if strings.HasPrefix(t[1], "gre-out-") {
 		own, peer = 2, 1
 	}
-	return greUnit{ID: base, Number: n, Iface: t[1], Remote: remote.String(), Local: local.String(),
-		Address: "10.0." + m[1] + "." + strconv.Itoa(own), Peer: "10.0." + m[1] + "." + strconv.Itoa(peer)}, nil
+	address, far := "10.0."+m[1]+"."+strconv.Itoa(own), "10.0."+m[1]+"."+strconv.Itoa(peer)
+	// A tunnel created with its own inner network says so in its unit.
+	if a := greAddress.FindStringSubmatch(string(data)); a != nil {
+		if p := grePeer(string(data)); p != "" {
+			address, far = a[1], p
+		}
+	}
+	return greUnit{ID: base, Number: n, Iface: t[1], Remote: remote.String(), Local: local.String(), Address: address, Peer: far}, nil
 }
 
 // greUnits lists at most 32 managed GRE tunnels.
@@ -84,7 +90,10 @@ type ProbeTunnel struct {
 	Up      bool     `json:"up"`
 	OK      bool     `json:"ok"`
 	RTT     *float64 `json:"rtt_ms,omitempty"`
-	Error   string   `json:"error,omitempty"`
+	// Jitter and Loss (percent) come from the same short burst of pings.
+	Jitter *float64 `json:"jitter_ms,omitempty"`
+	Loss   float64  `json:"loss_percent,omitempty"`
+	Error  string   `json:"error,omitempty"`
 }
 
 type ProbeHost struct {
@@ -115,7 +124,7 @@ func readUint(path string) *uint64 {
 	return &v
 }
 
-// nodeProbes pings every GRE peer once (bounded, in parallel).
+// nodeProbes sends every GRE peer one short burst of pings (bounded, in parallel).
 func (m *Manager) nodeProbes(ctx context.Context) ProbeReport {
 	t := m.telemetry.Sample()
 	r := ProbeReport{Time: time.Now().UTC(), Tunnels: []ProbeTunnel{},
@@ -127,7 +136,7 @@ func (m *Manager) nodeProbes(ctx context.Context) ProbeReport {
 		targets[i] = health.Target{Key: u.ID, Owner: u.ID, Kind: health.KindICMP, Address: u.Peer}
 	}
 	probe, cancel := context.WithTimeout(ctx, 6*time.Second)
-	results := health.Run(probe, health.NetProber{Timeout: 2 * time.Second}, targets, 8)
+	results := health.Run(probe, health.NetProber{Timeout: 2 * time.Second, Burst: health.BurstPings}, targets, 8)
 	cancel()
 	for _, u := range units {
 		state, _ := os.ReadFile("/sys/class/net/" + u.Iface + "/operstate")
@@ -136,7 +145,10 @@ func (m *Manager) nodeProbes(ctx context.Context) ProbeReport {
 		p := ProbeTunnel{ID: u.ID, Remote: u.Remote, Local: u.Local, Address: u.Address, Peer: u.Peer, Up: exists == nil && strings.TrimSpace(string(state)) != "down", OK: res.OK, Error: res.Error}
 		if res.OK {
 			rtt := res.RTT
-			p.RTT = &rtt
+			p.RTT, p.Jitter = &rtt, res.Jitter
+			if res.Sent > 0 {
+				p.Loss = math.Round(1000*float64(res.Lost)/float64(res.Sent)) / 10
+			}
 		}
 		r.Tunnels = append(r.Tunnels, p)
 	}

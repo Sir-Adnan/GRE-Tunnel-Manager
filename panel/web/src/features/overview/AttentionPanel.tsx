@@ -1,9 +1,10 @@
-import { CircleCheck, CircleAlert, ChevronRight } from "lucide-react";
+import { CircleAlert, ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/lib/i18n";
 import type { AttentionItem } from "@/lib/attention";
+import { issueTone } from "./figures";
 
-/** What an operator should look at first; an empty list is a positive, explicit state. */
+/** What an operator should look at first. With nothing to fix the figure above says so, and there is no card. */
 export function AttentionPanel({
   items,
   navigate,
@@ -19,59 +20,70 @@ export function AttentionPanel({
         ? navigate("components")
         : item.kind === "address"
           ? navigate("addresses", { fix: item.id })
-          : navigate(item.id.startsWith("gre") ? "gre" : "reverse");
+          : item.kind === "health"
+            ? navigate("health", { focus: item.id })
+            : item.kind === "load"
+              ? navigate("health", { tab: "server" })
+              : item.kind === "firewall"
+                ? navigate("firewall")
+                : navigate(item.id.startsWith("gre") ? "gre" : "reverse");
+  if (!items.length) return null;
   return (
-    <Card className="attention-card" data-state={items.length ? "alert" : "ok"}>
+    <Card
+      id="attention"
+      tabIndex={-1}
+      className="attention-card outline-none"
+      data-state="alert"
+    >
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          {items.length ? (
-            <CircleAlert className="size-4 text-warning-text" />
-          ) : (
-            <CircleCheck className="size-4 text-success-text" />
-          )}
+          <CircleAlert className="size-4 text-warning-text" />
           {t("needsAttention")}
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {items.length === 0 ? (
-          <div className="flex flex-col gap-1">
-            <p className="font-medium">{t("allHealthy")}</p>
-            <p className="text-sm leading-6 text-muted-foreground">
-              {t("allHealthyHelp")}
-            </p>
-          </div>
-        ) : (
-          <ul className="flex flex-col gap-1">
-            {items.slice(0, 6).map((item) => (
-              <li key={`${item.kind}-${item.id}`}>
-                <button
-                  type="button"
-                  className="attention-row"
-                  onClick={() => open(item)}
-                >
-                  <span className="status-dot is-alert" aria-hidden />
-                  <span className="min-w-0 flex-1 text-start">
-                    <span className="block truncate font-medium">
-                      {item.kind === "address" ? (
-                        <bdi dir="ltr" className="font-mono">
-                          {item.name}
-                        </bdi>
-                      ) : (
-                        <bdi>{item.name}</bdi>
-                      )}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {item.kind === "engine"
-                        ? t("engineMissing")
-                        : t(item.detail)}
-                    </span>
+        <ul className="flex flex-col gap-1">
+          {items.slice(0, 6).map((item) => (
+            <li key={`${item.kind}-${item.id}`}>
+              <button
+                type="button"
+                className="attention-row"
+                onClick={() => open(item)}
+              >
+                <span
+                  className="attention-mark"
+                  data-tone={issueTone(item)}
+                  aria-hidden
+                />
+                <span className="min-w-0 flex-1 text-start">
+                  <span className="block truncate font-medium">
+                    {item.kind === "address" ? (
+                      <bdi dir="ltr" className="font-mono">
+                        {item.name}
+                      </bdi>
+                    ) : (
+                      <bdi>{item.name}</bdi>
+                    )}
                   </span>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+                  <span className="block text-xs text-muted-foreground">
+                    {item.kind === "engine"
+                      ? t("engineMissing")
+                      : item.kind === "health"
+                        ? t(
+                            item.detail === "down"
+                              ? "attentionDown"
+                              : "attentionDegraded",
+                          )
+                        : item.kind === "load"
+                          ? t("attentionLoad").replace("{p}", item.detail)
+                          : t(item.detail)}
+                  </span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+              </button>
+            </li>
+          ))}
+        </ul>
       </CardContent>
     </Card>
   );

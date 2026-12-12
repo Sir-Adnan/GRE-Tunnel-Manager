@@ -22,14 +22,30 @@ type BackupInput struct {
 	Addresses      map[string]string `json:"addresses,omitempty"`
 	Interfaces     map[string]string `json:"interfaces,omitempty"`
 	Revision       string            `json:"revision,omitempty"`
-	// Snapshot names a local scheduled snapshot to download (backup-snapshot).
+	// Snapshot names a local scheduled snapshot: to download (backup-snapshot),
+	// or to review and restore in place of an uploaded file.
 	Snapshot string `json:"snapshot,omitempty"`
+	// IncludeSettings restores the panel's monitoring, alerts and plans too.
+	IncludeSettings bool `json:"include_settings,omitempty"`
+	// Activate turns on, in stages, everything that was on in the source.
+	Activate bool `json:"activate,omitempty"`
 }
 type BackupResource struct {
 	Name    string   `json:"name,omitempty"`
 	GRE     *GRE     `json:"gre,omitempty"`
 	Reverse *Reverse `json:"reverse,omitempty"`
+	// Active records that the tunnel ran or started at boot (version 2).
+	Active *bool `json:"active,omitempty"`
 }
+
+// on reports whether the tunnel was on. Version 1 backups did not record it;
+// a tunnel someone kept in their setup is taken as one they use.
+func (r BackupResource) on() bool { return r.Active == nil || *r.Active }
+
+// recoveryVersion is the newest document this release writes and reads.
+// Version 2 added the on/off state of tunnels and the panel settings.
+const recoveryVersion = 2
+
 type recoveryDocument struct {
 	Version        int                `json:"version"`
 	Created        time.Time          `json:"created"`
@@ -40,10 +56,14 @@ type recoveryDocument struct {
 	Resources      []BackupResource   `json:"resources"`
 	Traffic        *MetricsView       `json:"traffic,omitempty"`
 	DNSPolicies    []DNSPolicy        `json:"dns_policies,omitempty"`
+	Settings       *recoverySettings  `json:"settings,omitempty"`
 }
 type BackupItem struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Kind is gre, reverse or forward; On is the state in the source.
+	Kind    string `json:"kind"`
+	On      bool   `json:"on"`
 	Engine  string `json:"engine"`
 	Summary string `json:"summary"`
 }
@@ -59,6 +79,13 @@ type BackupReview struct {
 	Traffic      bool         `json:"traffic"`
 	DNSPolicies  int          `json:"dns_policies,omitempty"`
 	Blockers     []string     `json:"blockers"`
+	// Settings reports panel settings in the file (version 2).
+	Settings bool `json:"settings"`
+	// Local and LocalInterfaces are what the source bound itself to, with
+	// this server's equivalent; Engines are needed here but not installed.
+	Local           []BackupLocal `json:"local"`
+	LocalInterfaces []BackupLocal `json:"local_interfaces"`
+	Engines         []string      `json:"engines"`
 }
 type BackupDownload struct {
 	Filename string `json:"filename"`
@@ -66,7 +93,7 @@ type BackupDownload struct {
 }
 
 func (m *Manager) recoverySnapshot(ctx context.Context, traffic bool) (recoveryDocument, error) {
-	d := recoveryDocument{Version: 1, Created: time.Now().UTC(), Connections: []model.Connection{}, Resources: []BackupResource{}}
+	d := recoveryDocument{Version: recoveryVersion, Created: time.Now().UTC(), Connections: []model.Connection{}, Resources: []BackupResource{}}
 	i, e := m.Inventory(ctx)
 	if e != nil {
 		return d, e
@@ -109,7 +136,8 @@ func (m *Manager) recoverySnapshot(ctx context.Context, traffic bool) (recoveryD
 		if e != nil {
 			return d, e
 		}
-		r := BackupResource{Name: resource.Name}
+		active := resource.Boot == "enabled" || oneOf(resource.Status, "active", "activating")
+		r := BackupResource{Name: resource.Name, Active: &active}
 		if !resourceNameValid(r.Name) {
 			r.Name = ""
 		} // keep the native default name instead of inventing invalid metadata
@@ -120,7 +148,7 @@ func (m *Manager) recoverySnapshot(ctx context.Context, traffic bool) (recoveryD
 			}
 			r.GRE = &g
 		} else {
-			raw, e := boundedConfig(m.ConfigDir, resource.ID+".toml")
+			raw, e := boundedConfig(m.ConfigDir, reverseConfigName(resource.ID))
 			if e != nil {
 				return d, e
 			}
@@ -135,6 +163,11 @@ func (m *Manager) recoverySnapshot(ctx context.Context, traffic bool) (recoveryD
 			if e != nil {
 				return d, fmt.Errorf("%s: %w", resource.ID, e)
 			}
+			if reverse.Engine == "rathole" && model.RatholeTLS(reverse.Transport) {
+				if e = m.ratholeTLSFiles(resource.ID, &reverse); e != nil {
+					return d, fmt.Errorf("%s: %w", resource.ID, e)
+				}
+			}
 			input, e := reverse.Input()
 			if e != nil {
 				return d, e
@@ -146,7 +179,7 @@ func (m *Manager) recoverySnapshot(ctx context.Context, traffic bool) (recoveryD
 			if normalizeNative(rendered) != normalizeNative(raw) {
 				return d, fmt.Errorf("%s has custom or unsupported settings; export stopped to avoid an incomplete backup", resource.ID)
 			}
-			if e = reverseRecoveryUnit(unit, filepath.Join(m.ConfigDir, resource.ID+".toml"), reverse, false); e != nil {
+			if e = reverseRecoveryUnit(unit, filepath.Join(m.ConfigDir, reverseConfigName(resource.ID)), reverse, false); e != nil {
 				return d, e
 			}
 			if gateway != "" {
@@ -169,6 +202,7 @@ func (m *Manager) recoverySnapshot(ctx context.Context, traffic bool) (recoveryD
 		}
 		d.Resources = append(d.Resources, r)
 	}
+	d.Settings = m.recoverySettings()
 	if traffic && m.Metrics != nil {
 		v := m.Metrics.View()
 		d.Traffic = &v
@@ -206,13 +240,45 @@ func prepareRecovery(in BackupInput) (recoveryDocument, BackupReview, error) {
 	}
 	return validateRecovery(d, in)
 }
+
+// CheckBackup opens a recovery file without a server, so a wrong password is
+// reported before anything is installed.
+func CheckBackup(archive, password string) (BackupReview, error) {
+	_, v, e := prepareRecovery(BackupInput{Archive: archive, Password: password})
+	return v, e
+}
+
+// openRecovery reads an uploaded file or, by name, a snapshot on this server.
+func (m *Manager) openRecovery(in BackupInput) (recoveryDocument, BackupReview, error) {
+	if in.Snapshot == "" {
+		return prepareRecovery(in)
+	}
+	if m.Ops == nil || m.Ops.Snapshots == nil {
+		return recoveryDocument{}, BackupReview{}, errors.New("scheduled backups are unavailable on this broker")
+	}
+	d, e := m.Ops.Snapshots.read(in.Snapshot)
+	if e != nil {
+		return d, BackupReview{}, e
+	}
+	return validateRecovery(d, in)
+}
 func validateRecovery(d recoveryDocument, in BackupInput) (recoveryDocument, BackupReview, error) {
-	v := BackupReview{Items: []BackupItem{}, Addresses: []string{}, Interfaces: []string{}, Certificates: []string{}, Blockers: []string{}}
-	if d.Version != 1 || d.Created.IsZero() || d.Counter < 0 || d.Counter > 999999 || len(d.Connections) > 128 || len(d.Resources) > 512 || len(d.DNSPolicies) > 128 || len(d.ManagerVersion) > 32 || len(d.Host) > 255 {
+	v := BackupReview{Items: []BackupItem{}, Addresses: []string{}, Interfaces: []string{}, Certificates: []string{}, Blockers: []string{}, Local: []BackupLocal{}, LocalInterfaces: []BackupLocal{}, Engines: []string{}}
+	if d.Version < 1 || d.Version > recoveryVersion || d.Created.IsZero() || d.Counter < 0 || d.Counter > 999999 || len(d.Connections) > 128 || len(d.Resources) > 512 || len(d.DNSPolicies) > 128 || len(d.ManagerVersion) > 32 || len(d.Host) > 255 {
 		return d, v, errors.New("unsupported recovery schema or resource count")
 	}
 	v.Created, v.Host, v.Version, v.Traffic = d.Created, d.Host, d.ManagerVersion, d.Traffic != nil
-	v.DNSPolicies = len(d.DNSPolicies)
+	v.DNSPolicies, v.Settings = len(d.DNSPolicies), d.Settings != nil
+	if d.Settings != nil {
+		if e := d.Settings.validate(); e != nil {
+			return d, v, fmt.Errorf("invalid panel settings in backup: %w", e)
+		}
+	}
+	// Read before any replacement: these are the source's own names.
+	v.LocalInterfaces = ownInterfaces(d)
+	for _, value := range ownAddresses(d) {
+		v.Local = append(v.Local, BackupLocal{Value: value})
+	}
 	addresses, interfaces, certificates := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	if len(in.Addresses) > 1024 || len(in.Interfaces) > 128 {
 		return d, v, errors.New("too many migration mappings")
@@ -246,12 +312,12 @@ func validateRecovery(d recoveryDocument, in BackupInput) (recoveryDocument, Bac
 		return ip
 	}
 	ids := map[string]bool{}
-	add := func(id, name, engine, summary string) error {
+	add := func(id, name, kind, engine, summary string, on bool) error {
 		if ids[id] {
 			return errors.New("duplicate recovery resource")
 		}
 		ids[id] = true
-		v.Items = append(v.Items, BackupItem{id, name, engine, summary})
+		v.Items = append(v.Items, BackupItem{ID: id, Name: name, Kind: kind, On: on, Engine: engine, Summary: summary})
 		return nil
 	}
 	var rows []string
@@ -284,7 +350,7 @@ func validateRecovery(d recoveryDocument, in BackupInput) (recoveryDocument, Bac
 		for _, target := range c.Targets {
 			targets = append(targets, target.Endpoint())
 		}
-		if e = add(c.ID, c.Name, c.Engine, c.Protocol+" "+recoveryEndpoint(c.Bind, c.Ports)+" â†’ "+strings.Join(targets, ", ")); e != nil {
+		if e = add(c.ID, c.Name, "forward", c.Engine, c.Protocol+" "+recoveryEndpoint(c.Bind, c.Ports)+" → "+strings.Join(targets, ", "), c.Enabled); e != nil {
 			return d, v, e
 		}
 	}
@@ -307,14 +373,17 @@ func validateRecovery(d recoveryDocument, in BackupInput) (recoveryDocument, Bac
 			g.Remote = mapIP(g.Remote)
 			a, e := netip.ParseAddr(g.Bind)
 			b, e2 := netip.ParseAddr(g.Remote)
-			if g.ID < 1 || g.ID > 250 || !oneOf(g.Role, "iran", "kharej") || e != nil || e2 != nil || a.Zone() != "" || b.Zone() != "" || a.Is4() != b.Is4() || a.IsUnspecified() || b.IsUnspecified() || a.IsMulticast() || b.IsMulticast() || g.MTU < 1280 || g.MTU > 1472 || (!a.Is4() && g.MTU > 1452) {
+			if g.ID < 1 || g.ID > 250 || !oneOf(g.Role, "iran", "kharej") || e != nil || e2 != nil || a.Zone() != "" || b.Zone() != "" || a.Is4() != b.Is4() || a.IsUnspecified() || b.IsUnspecified() || a.IsMulticast() || b.IsMulticast() || g.MTU < 1280 || g.MTU > 1472 || (!a.Is4() && g.MTU > 1452) || !greInnerValid(g.Inner) {
 				return d, v, errors.New("invalid GRE recovery data")
+			}
+			if g.FOUPort != 0 && (g.FOUPort < 1024 || g.FOUPort > 65535 || !a.Is4() || g.MTU > FOUMaxMTU) {
+				return d, v, errors.New("invalid GRE recovery options")
 			}
 			name := r.Name
 			if name == "" {
 				name = fmt.Sprintf("gre-tun-%d", g.ID)
 			}
-			if e = add(fmt.Sprintf("gre-tun-%d", g.ID), name, "gre", g.Bind+" â†’ "+g.Remote); e != nil {
+			if e = add(fmt.Sprintf("gre-tun-%d", g.ID), name, "gre", "gre", g.Bind+" → "+g.Remote, r.on()); e != nil {
 				return d, v, e
 			}
 		} else {
@@ -323,13 +392,14 @@ func validateRecovery(d recoveryDocument, in BackupInput) (recoveryDocument, Bac
 			if _, e := r.Reverse.Input(); e != nil {
 				return d, v, e
 			}
-			if r.Reverse.Engine == "rathole" && !noiseKey.MatchString(r.Reverse.Key) {
+			if r.Reverse.Engine == "rathole" && r.Reverse.Transport == "noise" && !noiseKey.MatchString(r.Reverse.Key) {
 				return d, v, errors.New("missing rathole recovery key")
 			}
-			if r.Reverse.Certificate != "" && r.Reverse.Certificate != "-" {
+			// rathole TLS carries its certificate itself; FRP names a local file.
+			if r.Reverse.Engine == "frp" && r.Reverse.Certificate != "" && r.Reverse.Certificate != "-" {
 				certificates[r.Reverse.Certificate] = true
 			}
-			summary := recoveryEndpoint(r.Reverse.Host, strconv.Itoa(r.Reverse.Control)) + " â†’ " + recoveryEndpoint(r.Reverse.LocalIP, strconv.Itoa(r.Reverse.LocalPort))
+			summary := recoveryEndpoint(r.Reverse.Host, strconv.Itoa(r.Reverse.Control)) + " → " + recoveryEndpoint(r.Reverse.LocalIP, strconv.Itoa(r.Reverse.LocalPort))
 			if r.Reverse.Role == "entrance" {
 				summary = recoveryEndpoint(r.Reverse.Host, strconv.Itoa(r.Reverse.Control)) + " / " + recoveryEndpoint(r.Reverse.Host, strconv.Itoa(r.Reverse.Public))
 			}
@@ -337,7 +407,7 @@ func validateRecovery(d recoveryDocument, in BackupInput) (recoveryDocument, Bac
 			if name == "" {
 				name = r.Reverse.Name
 			}
-			if e := add("gtm-"+r.Reverse.Engine+"-"+r.Reverse.Role+"-"+r.Reverse.Name, name, r.Reverse.Engine, summary); e != nil {
+			if e := add("gtm-"+r.Reverse.Engine+"-"+r.Reverse.Role+"-"+r.Reverse.Name, name, "reverse", r.Reverse.Engine, summary, r.on()); e != nil {
 				return d, v, e
 			}
 		}
@@ -406,7 +476,7 @@ func validateRecovery(d recoveryDocument, in BackupInput) (recoveryDocument, Bac
 }
 
 func (m *Manager) ReviewBackup(ctx context.Context, in BackupInput) (recoveryDocument, BackupReview, error) {
-	d, v, e := prepareRecovery(in)
+	d, v, e := m.openRecovery(in)
 	if e != nil {
 		return d, v, e
 	}
@@ -425,12 +495,16 @@ func (m *Manager) ReviewBackup(ctx context.Context, in BackupInput) (recoveryDoc
 	if len(inventory.Connections) > 0 || len(inventory.Resources) > 0 {
 		v.Blockers = append(v.Blockers, "recoveryExisting")
 	}
+	v.Engines = missingEngines(recoveryEngines(d), inventory.Components)
+	host, uplink, names := hostNetwork()
+	v.Local = localAddressPlan(v.Local, host)
+	v.LocalInterfaces = localInterfacePlan(v.LocalInterfaces, names, uplink)
 	entries, e := os.ReadDir(m.ConfigDir)
 	if e != nil {
 		return d, v, e
 	}
 	for _, entry := range entries {
-		if (strings.HasPrefix(entry.Name(), "gtm-frp-") || strings.HasPrefix(entry.Name(), "gtm-rathole-")) && strings.HasSuffix(entry.Name(), ".toml") {
+		if reverseConfig.MatchString(entry.Name()) {
 			if len(v.Blockers) == 0 {
 				v.Blockers = append(v.Blockers, "recoveryExisting")
 			}
@@ -479,7 +553,18 @@ func recoveryPayload(d recoveryDocument, revision string) (string, error) {
 		id := ""
 		if g := r.GRE; g != nil {
 			id = fmt.Sprintf("gre-tun-%d", g.ID)
-			fmt.Fprintf(&b, "G\t%d\t%s\t%s\t%s\t%d\n", g.ID, g.Role, g.Remote, g.Bind, g.MTU)
+			fmt.Fprintf(&b, "G\t%d\t%s\t%s\t%s\t%d", g.ID, g.Role, g.Remote, g.Bind, g.MTU)
+			if g.Inner != "" {
+				b.WriteString("\t" + g.Inner)
+			}
+			b.WriteString("\n")
+			if g.ReturnRoute || g.FOUPort != 0 {
+				flag := 0
+				if g.ReturnRoute {
+					flag = 1
+				}
+				fmt.Fprintf(&b, "O\t%d\t%d\t%d\n", g.ID, flag, g.FOUPort)
+			}
 		} else {
 			input, e := r.Reverse.Input()
 			if e != nil {
@@ -512,44 +597,84 @@ func (m *Manager) RestoreBackup(ctx context.Context, in BackupInput) (any, error
 	if e != nil {
 		return nil, e
 	}
+	run := &m.restore
+	run.mu.Lock()
+	run.run, run.settings, run.pauses, run.collect = newRestoreRun(d, v, in, time.Now().UTC()), nil, nil, nil
+	if in.IncludeSettings {
+		run.settings = d.Settings
+	}
+	run.mu.Unlock()
 	if _, e = m.call(ctx, "recovery-import", payload); e != nil {
+		run.mu.Lock()
+		run.run = nil
+		run.mu.Unlock()
 		return nil, e
 	}
-	result := map[string]any{"ok": true, "restored": len(v.Items), "paused": true}
+	run.set("save", "save", stepOK, "", "")
+	result := map[string]any{"ok": true, "restored": len(v.Items), "paused": !in.Activate}
 	if in.IncludeTraffic && d.Traffic != nil {
-		if m.Metrics == nil {
-			result["warning"] = "recoveryTrafficUnavailable"
-			return result, nil
-		}
-		m.Metrics.mu.Lock()
-		defer m.Metrics.mu.Unlock()
-		old := cloneMetrics(m.Metrics.view)
-		next := cloneMetrics(*d.Traffic)
-		next.Settings.Enabled = false
-		next.Blocked = nil
-		// Recovery never activates a traffic blocker on a different host.
-		for id, p := range next.Policies {
-			p.StopOnLimit = false
-			next.Policies[id] = p
-		}
-		next.Error = ""
-		next.Revision = old.Revision + 1
-		for id, c := range next.Counters {
-			c.LastReceived = 0
-			c.LastSent = 0
-			next.Counters[id] = c
-		}
-		m.Metrics.view = next
-		m.Metrics.signature = ""
-		m.Metrics.nftActive = false
-		if e = m.Metrics.save(); e != nil {
-			m.Metrics.view = old
-			result["warning"] = "recoveryTrafficSaveFailed"
+		if warning := m.restoreLedger(*d.Traffic); warning != "" {
+			result["warning"] = warning
+			run.set("traffic", "traffic", stepFailed, warning, "")
 		} else {
 			result["traffic_restored"] = true
 		}
 	}
+	// Services start only after the import and the accounting are on disk.
+	if in.Activate {
+		m.activateRestore(ctx)
+	} else {
+		if run.settings != nil {
+			if e := m.restoreSettings(run.settings, false, time.Now().UTC()); e != nil {
+				run.set("settings", "settings", stepFailed, "", e.Error())
+			}
+		}
+		run.finish()
+	}
+	view := run.view()
+	result["run"] = view
 	return result, nil
+}
+
+// restoreLedger publishes saved totals with collection and automatic pauses
+// off; the activation stage turns them back on when it was asked to. It
+// returns a warning code, or "" when the totals were saved.
+func (m *Manager) restoreLedger(saved MetricsView) string {
+	if m.Metrics == nil {
+		return "recoveryTrafficUnavailable"
+	}
+	m.Metrics.mu.Lock()
+	defer m.Metrics.mu.Unlock()
+	old, next := cloneMetrics(m.Metrics.view), cloneMetrics(saved)
+	collect := next.Settings
+	pauses := []string{}
+	next.Settings.Enabled = false
+	next.Blocked = nil
+	for id, p := range next.Policies {
+		if p.StopOnLimit {
+			pauses = append(pauses, id)
+		}
+		p.StopOnLimit = false
+		next.Policies[id] = p
+	}
+	next.Error = ""
+	next.Revision = old.Revision + 1
+	for id, c := range next.Counters {
+		c.LastReceived = 0
+		c.LastSent = 0
+		next.Counters[id] = c
+	}
+	m.Metrics.view = next
+	m.Metrics.signature = ""
+	m.Metrics.nftActive = false
+	if e := m.Metrics.save(); e != nil {
+		m.Metrics.view = old
+		return "recoveryTrafficSaveFailed"
+	}
+	m.restore.mu.Lock()
+	m.restore.collect, m.restore.pauses = &collect, pauses
+	m.restore.mu.Unlock()
+	return ""
 }
 
 func (m *Manager) backup(ctx context.Context, action string, in BackupInput) (any, error) {

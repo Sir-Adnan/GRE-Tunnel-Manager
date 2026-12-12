@@ -97,6 +97,69 @@ func (s *Server) nodeRoutes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if r.URL.Path == "/api/nodes/lab" {
+		if r.Method == "POST" {
+			var in nodes.LabRequest
+			if !decode(w, r, &in) {
+				return
+			}
+			out, e := s.Nodes.StartLab(in)
+			if e != nil {
+				failure(w, 409, e.Error())
+				return
+			}
+			reply(w, 202, out)
+			return
+		}
+		out, e := s.Nodes.LabView(r.URL.Query().Get("id"))
+		if e != nil {
+			failure(w, 404, e.Error())
+			return
+		}
+		reply(w, 200, out)
+		return
+	}
+	if r.URL.Path == "/api/nodes/lab/cancel" && r.Method == "POST" {
+		var in struct {
+			ID string `json:"id"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		out, e := s.Nodes.CancelLab(in.ID)
+		if e != nil {
+			failure(w, 409, e.Error())
+			return
+		}
+		reply(w, 200, out)
+		return
+	}
+	if r.URL.Path == "/api/nodes/batch" && r.Method == "POST" {
+		var in nodes.BatchRequest
+		if !decode(w, r, &in) {
+			return
+		}
+		out, e := s.Nodes.CreateBatch(in)
+		if e != nil {
+			failure(w, 409, e.Error())
+			return
+		}
+		reply(w, 202, out)
+		return
+	}
+	if r.URL.Path == "/api/nodes/mtu" && r.Method == "POST" {
+		var in nodes.MTURequest
+		if !decode(w, r, &in) {
+			return
+		}
+		out, e := s.Nodes.CreateMTU(in)
+		if e != nil {
+			failure(w, 409, e.Error())
+			return
+		}
+		reply(w, 202, out)
+		return
+	}
 	if r.URL.Path == "/api/nodes/readdress" && r.Method == "POST" {
 		var in nodes.ReaddressRequest
 		if !decode(w, r, &in) {
@@ -130,11 +193,12 @@ func (s *Server) nodeRoutes(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/nodes/invitations" && r.Method == "POST" {
 		var in struct {
 			Name string `json:"name"`
+			Uses int    `json:"uses"`
 		}
 		if !decode(w, r, &in) {
 			return
 		}
-		out, e := s.Nodes.Invite(in.Name)
+		out, e := s.Nodes.Invite(in.Name, in.Uses)
 		if e != nil {
 			failure(w, 409, e.Error())
 			return

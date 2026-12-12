@@ -110,7 +110,7 @@ export const common = {
   confirm: ["Confirm", "تأیید"],
   mobileNavigation: ["Mobile navigation", "ناوبری موبایل"],
   moreNavigation: ["More", "بیشتر"],
-  morePages: ["All pages", "همه‌ی صفحه‌ها"],
+  morePages: ["All pages", "همهٔ صفحه‌ها"],
   quickActions: ["Quick actions", "دسترسی سریع"],
   turnOn: ["Turn on", "روشن"],
   turnOff: ["Turn off", "خاموش"],
@@ -118,13 +118,13 @@ export const common = {
   nextPage: ["Next", "بعدی"],
   feature_source_affinity: [
     "Bounded client-IP affinity",
-    "چسبندگی IP با حافظهٔ محدود",
+    "چسبندگی آی‌پی با حافظهٔ محدود",
   ],
   feature_incremental_balancing: [
     "Incremental flow distribution",
     "تقسیم نوبتی اتصال‌ها",
   ],
-  feature_source_hash: ["Stable source-IP hash", "نگاشت پایدار IP مبدا"],
+  feature_source_hash: ["Stable source-IP hash", "نگاشت پایدار آی‌پی مبدأ"],
 
   usageCycles: ["Usage & cycles", "مصرف و دوره‌ها"],
   feature_sni_routing: ["Exact SNI routing", "مسیر‌دهی دقیق SNI"],
@@ -206,8 +206,16 @@ export const common = {
     "نسخهٔ انتخاب‌شده FRP 0.71.1 است. کلاینت و سرور باید هم‌نسخه باشند و بررسی موتور را بگذرانند.",
   ],
   versionPolicy_rathole: [
-    "Pinned to rathole 0.5.0 with Noise NK over TCP.",
-    "نسخهٔ انتخاب‌شده rathole 0.5.0 با Noise NK روی TCP است.",
+    "Pinned to rathole 0.5.0 with Noise NK over TCP, or plain TCP or WebSocket for already-encrypted traffic.",
+    "نسخهٔ انتخاب‌شده rathole 0.5.0 با Noise NK روی TCP، یا TCP ساده یا WebSocket برای ترافیکی که خودش رمزنگاری‌شده است.",
+  ],
+  versionPolicy_backhaul: [
+    "Pinned to Backhaul 0.7.2 (AGPL-3.0, official binary run unmodified). Host-wide tuning and its web port stay off.",
+    "نسخهٔ انتخاب‌شده Backhaul 0.7.2 است (مجوز AGPL-3.0، فایل رسمی بدون تغییر اجرا می‌شود). تنظیم سراسری سرور و پورت وب آن خاموش می‌مانند.",
+  ],
+  versionPolicy_gost: [
+    "Pinned to GOST 3.3.3 (MIT). A relay with BIND on the entrance; the destination opens the public port through it. API, metrics and profiling stay off.",
+    "نسخهٔ انتخاب‌شده GOST 3.3.3 است (مجوز MIT). روی ورودی یک رله با قابلیت BIND اجرا می‌شود و مقصد پورت عمومی را از طریق آن باز می‌کند. API، متریک‌ها و پروفایلینگ خاموش می‌مانند.",
   ],
   feature_tcp_passthrough: ["TCP passthrough", "عبور مستقیم TCP"],
   feature_tcp_udp: ["TCP / UDP", "پروتکل TCP و UDP"],
@@ -237,6 +245,13 @@ export const common = {
     "راه‌اندازی دو نود با مهلت تأیید",
   ],
   feature_noise_nk: ["Noise NK", "رمزنگاری Noise NK"],
+  feature_plain_tcp: ["Plain TCP", "TCP ساده"],
+  feature_tcp_mux: ["TCP mux", "TCP mux"],
+  feature_ws_wss: ["WebSocket / WSS", "WebSocket و WSS"],
+  feature_udp_transport: ["UDP transport", "ترنسپورت UDP"],
+  feature_grpc_h2: ["gRPC / HTTP/2", "gRPC و HTTP/2"],
+  feature_kcp_quic: ["KCP / QUIC", "KCP و QUIC"],
+  feature_relay_mux: ["Mux transports", "ترنسپورت‌های mux"],
   limit_no_udp: [
     "This adapter does not forward UDP.",
     "این بخش فوروارد UDP ندارد.",
@@ -265,9 +280,17 @@ export const common = {
     "Two-node setup supports TCP, WS and QUIC; WSS stays a local setup.",
     "راه‌اندازی دو نود از TCP و WS و QUIC پشتیبانی می‌کند؛ WSS فعلاً محلی تنظیم می‌شود.",
   ],
+  limit_ipv4_target: [
+    "The destination service address must be IPv4; the tunnel itself can use IPv6.",
+    "آدرس سرویس مقصد باید IPv4 باشد؛ خود تونل می‌تواند IPv6 باشد.",
+  ],
+  limit_relay_token: [
+    "The shared token lets the destination open ports on the entrance through the relay; keep it secret.",
+    "توکن مشترک به مقصد اجازه می‌دهد از طریق رله روی ورودی پورت باز کند؛ آن را محرمانه نگه دارید.",
+  ],
   limit_no_other_transports: [
-    "Only the managed Noise NK/TCP preset is supported.",
-    "فقط تنظیم آمادهٔ Noise NK روی TCP پشتیبانی می‌شود.",
+    "Noise NK/TCP, plain TCP and plain WebSocket (x86_64 build only) are supported; TLS and WSS are not yet.",
+    "ترنسپورت‌های Noise NK روی TCP، TCP ساده و WebSocket ساده (فقط نسخهٔ x86_64) پشتیبانی می‌شوند؛ TLS و WSS هنوز نه.",
   ],
   pairCode_preflight_changed: [
     "The server changed or is no longer ready. Creation was refused before network changes.",
@@ -417,6 +440,8 @@ export const common = {
   gre: ["GRE tunnels", "تونل‌های GRE"],
   reverse: ["Reverse tunnels", "تونل معکوس"],
   traffic: ["Traffic usage", "مصرف ترافیک"],
+  // The phone bottom bar has room for one short word per page.
+  trafficShort: ["Traffic", "ترافیک"],
   settings: ["Settings", "تنظیمات"],
   components: ["Tunnel engines", "موتورهای تونل"],
   workspace: ["Workspace", "فضای مدیریت"],
@@ -501,12 +526,19 @@ export const common = {
     "اتصال رمزگذاری‌شده · مدیریت اختصاصی",
   ],
   accessSecurity: ["Panel connection", "اتصال به پنل"],
+  accessHttps: ["HTTPS · encrypted", "HTTPS · رمزگذاری‌شده"],
+  accessHttp: ["HTTP · not encrypted", "HTTP · بدون رمزگذاری"],
+  accessHttpHelp: [
+    "Passwords and changes travel unencrypted on this connection.",
+    "رمز عبور و تغییرات در این اتصال بدون رمزگذاری منتقل می‌شوند.",
+  ],
+  accessSetup: ["Set up HTTPS", "راه‌اندازی HTTPS"],
   httpHelp: [
     "This panel uses HTTP. Passwords and management traffic travel unencrypted. Use HTTPS for encrypted access.",
     "این پنل با HTTP باز شده است. رمز عبور و ترافیک مدیریت بدون رمزگذاری منتقل می‌شوند. برای اتصال رمزگذاری‌شده از HTTPS استفاده کنید.",
   ],
   demo: [
-    "DEMO · Changes are simulated. No server is modified.",
+    "Demo · Changes are simulated. No server is modified.",
     "نسخهٔ نمایشی؛ تغییرات شبیه‌سازی می‌شوند و روی سرور اعمال نمی‌شوند.",
   ],
   defaultTheme: ["Default", "پیش‌فرض"],
@@ -539,7 +571,7 @@ export const common = {
   density: ["Density", "تراکم"],
   densityHelp: [
     "Compact fits more rows on the screen; text size stays the same.",
-    "حالت فشرده ردیف‌های بیشتری را در صفحه جا می‌دهد؛ اندازه‌ی متن تغییر نمی‌کند.",
+    "حالت فشرده ردیف‌های بیشتری را در صفحه جا می‌دهد؛ اندازهٔ متن تغییر نمی‌کند.",
   ],
   comfortable: ["Comfortable", "راحت"],
   compact: ["Compact", "فشرده"],
@@ -573,4 +605,5 @@ export const common = {
     "فایلی انتخاب نشده · یا اینجا رها کنید",
   ],
   replaceFile: ["Replace", "تغییر فایل"],
+  stepDone: ["done", "انجام شد"],
 } satisfies Messages;

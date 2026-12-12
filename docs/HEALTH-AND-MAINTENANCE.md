@@ -13,18 +13,62 @@ Turn it on with the switch on **Health**. Each round checks, from this server:
 | HAProxy connection | Its systemd unit state; destinations use HAProxy's own health check (status, check time, sessions, backup) read from its stats socket, or one TCP connection when checks are off |
 | Realm connection | Its systemd unit state |
 | GRE link | Its unit state and one ping to the peer's inner address, read from the owned unit (`10.0.ID.1`/`.2`; legacy units are read the same way) |
-| FRP / rathole instance | Its unit state |
+| FRP, rathole, Backhaul or GOST tunnel | Its unit state, and the tunnel's own TCP connection to the other server: connected or not, the peer's address and the round trip the kernel measured (`ss`), plus pings to that address for jitter and loss. QUIC, KCP and UDP transports have no TCP connection to read and show only the unit state |
 
 Defaults: every 30 seconds, down after 3 consecutive failures, up again after 2 successes, degraded above 300 ms, 30 days of history. All of these are in **Settings** (10–300 s, 1–10 checks, 0 or 20–5000 ms, 1–90 days). Service units have no packet loss to smooth, so one failed state marks them down at once.
 
 A tunnel with several destinations is **down** when all of them are down and **degraded** when some are. An outage starts at the first failed check of the streak that crossed the threshold and ends when the target recovers, is removed from the configuration or monitoring is turned off. Uptime counts checks whose resulting status was not down, so a single lost probe does not cost uptime.
 
-The page shows:
+The page opens with one sentence about the whole server, the time of the last check, the average quality and uptime. Below it:
 
-- **Status**: one row per tunnel with current status, latency sparkline, 24 hourly cells and 24 h / 7 d / 30 d uptime. Expanding a row shows each check, its last error, the share of failed checks in 24 hours (packet loss for pings), who checked it (this panel or HAProxy) and 30 daily cells. nftables forwards with several destinations also show **new connections per destination**, and GRE links a **path MTU test** (both below).
+- **Fix these first**: every path that is down, degraded, stopped by the firewall, waiting for its other server or of weak quality, with its [likely cause](#likely-causes) and a button to the place that fixes it.
+- **Status**: one row per path with its status, [quality](#quality), ping and uptime, on one time axis for the whole list: 24 hourly cells or 30 daily ones. The outlined last cell is the current hour or day. Expanding a row shows 24 h / 7 d / 30 d uptime, latency history, [busy hours](#busy-hours), each check, its last error, the share of failed checks in 24 hours (packet loss for pings) and who checked it (this panel or HAProxy). `#/health?focus=ID` opens the page with that row expanded. nftables forwards with several destinations also show **new connections per destination**, and GRE links a **path MTU test** (both below).
 - **Outages**: newest first, with an ongoing-only filter.
 - **Weekly report**: calendar weeks in the maintenance time zone, starting Saturday in Persian and Monday in English. It shows uptime, outages (overlapping destinations are merged, not summed), downtime, latency average, peak and jitter, server load and conntrack peak, maintenance runs and, when [traffic accounting](TRAFFIC-ACCOUNTING.md) history exists, per-tunnel traffic. Export it as CSV or print it. Hourly rollups are UTC hours, so a week boundary in a half-hour time zone is accurate to 30 minutes.
-- **Server**: conntrack usage, hash buckets, idle-TCP timeout and drops since the previous check, plus CPU, steal, softirq and I/O wait shares, all read from `/proc` and `/sys`.
+- **Server**: conntrack usage, hash buckets, idle-TCP timeout and drops since the previous check, plus CPU, steal, softirq and I/O wait shares and memory and disk use, all read from the kernel without a command.
+
+### Server load warning
+
+Each round also compares CPU, memory (what programs cannot get back) and the disk that holds `/` with a limit: 90 percent for each by default. A resource counts as busy when its **average over five minutes** reaches the limit, so a short spike does not warn, and as normal again when that average falls 5 points below it. While it is busy, **Needs attention** on the Overview lists it; the change each way is one [notification](MONITORING.md#notification-center).
+
+**Settings → Server load warning** sets the three limits (50–99, or 0 for off) and the time (2–60 minutes). The check runs only while health monitoring is on and adds no process. Its readings are in memory: after a panel restart it needs a full period again, and can repeat a warning that is still true.
+
+### Likely causes
+
+The cause is worked out in the browser from data the page already has: the checks, the inventory, the firewall review and, when the Controller is on, the Nodes' reports. It starts no probe. From first to last:
+
+| Cause | Evidence |
+| --- | --- |
+| Engine not installed, service stopped | The inventory and the unit state |
+| This server's firewall | The firewall review reports the listener or the forward as blocked |
+| This server's network | Three or more paths are checked and none answers |
+| The tunnel it uses is down | The forward's destination is inside a GRE tunnel that is down |
+| Waiting for the other server | A reverse tunnel nobody has connected to yet |
+| The other server disconnected | A reverse tunnel's connection is gone |
+| Path probably blocked | The destination does not answer, but its Node reports to this panel as online |
+| GRE does not pass | The tunnel's peer does not answer, but the same server answers another way |
+| Far server down | Nothing on that address answers |
+| Port closed | The server refused the connection |
+| Some destinations down, slow, jitter, loss | The checks themselves |
+
+These are likely causes, not proof: an online Node shows that the server can reach this panel, not that every port is open. **Diagnose** runs the step-by-step check.
+
+### Quality
+
+Ping, jitter and packet loss come from the last hour of checks, and the worst of the three decides the grade:
+
+| Grade | Ping | Jitter | Loss |
+| --- | --- | --- | --- |
+| Excellent | up to 80 ms | up to 8 ms | up to 0.3% |
+| Good | up to 160 ms | up to 20 ms | up to 1.5% |
+| Fair | up to 280 ms | up to 45 ms | up to 5% |
+| Weak | more | more | more |
+
+A ping check sends a short burst, so its jitter and loss are within one check. TCP checks have one round trip each; their jitter is the change from one check to the next. A destination that is down counts as an outage, not as loss. Jitter is left out when the other server ignores pings.
+
+### Busy hours
+
+An expanded row averages each hour of the day over the last seven days and names the longest stretch that is clearly slower or loses more than the rest of the day. It appears after about a day of checks and reads the stored hourly history; nothing extra is probed.
 
 ### Choices in the forms
 

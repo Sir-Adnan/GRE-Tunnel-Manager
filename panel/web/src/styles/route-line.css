@@ -1,0 +1,608 @@
+/* A connection's route (features/connections/RouteLine): the entrance port, a
+   wire that carries the connection's state, and its destinations. The line
+   measures its own space and has two layouts. Stacked, the two addresses stand
+   one under the other beside a vertical line, and the live speed hangs from
+   the line in a capsule. In a row, the line lies between them and the capsule
+   sits on it. A line with speed needs more room before it lies in a row.
+   Moving packets mean measured traffic, nothing else. */
+@custom-variant route-stacked {
+  @container route (width < 26rem) {
+    @slot;
+  }
+  @container route-speed (width < 38rem) {
+    @slot;
+  }
+}
+@custom-variant route-row {
+  @container route (width >= 26rem) {
+    @slot;
+  }
+  @container route-speed (width >= 38rem) {
+    @slot;
+  }
+}
+
+@layer components {
+  .route-line {
+    container: route / inline-size;
+    @apply w-full min-w-0;
+    /* Packets leave the wire's end invisibly; they must not widen a scroller. */
+    overflow-x: clip;
+    overflow-clip-margin: 4px;
+    --wire: var(--tone, var(--muted-foreground));
+  }
+  .route-line[data-speed] {
+    container-name: route-speed;
+  }
+  .route-line[data-tone="ok"] {
+    --tone: var(--success-text);
+  }
+  .route-line[data-tone="warn"] {
+    --tone: var(--warning-text);
+  }
+  .route-line[data-tone="problem"] {
+    --tone: var(--destructive-text);
+  }
+
+  /* Both layouts */
+  .route-track {
+    @apply relative min-w-0;
+  }
+  .route-stop {
+    @apply relative flex min-w-0 text-start;
+  }
+  button.route-stop {
+    @apply cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring;
+    transition:
+      background-color var(--motion-fast) ease,
+      scale var(--motion-fast) var(--ease-out);
+  }
+  button.route-stop:is(:hover, [data-state="open"]) {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+  button.route-stop:active {
+    scale: 0.985;
+  }
+  .route-stop.is-target {
+    isolation: isolate;
+  }
+  /* Round ends in the state's color, solid enough to cover the wire. */
+  .route-end {
+    @apply relative grid shrink-0 place-items-center rounded-full;
+    z-index: 1;
+    color: var(--wire);
+    background: color-mix(in srgb, var(--wire) 12%, var(--card));
+    box-shadow: inset 0 0 0 1.5px
+      color-mix(in srgb, var(--wire) 38%, transparent);
+    transition:
+      color var(--motion-base) ease,
+      background-color var(--motion-base) ease;
+  }
+  /* Several destinations: a second server behind the first. */
+  .route-end[data-many]::before {
+    content: "";
+    @apply absolute inset-0 rounded-full;
+    z-index: -1;
+    translate: 0 3px;
+    scale: 0.86;
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--wire) 34%, transparent);
+  }
+  .route-text {
+    @apply flex min-w-0;
+  }
+  .route-address {
+    @apply max-w-full min-w-0 font-mono leading-5 font-medium text-foreground tabular-nums;
+    font-size: max(0.8125rem, 12.5px);
+    overflow-wrap: anywhere;
+  }
+  .route-protocol {
+    @apply shrink-0 text-[11px] font-semibold text-muted-foreground;
+  }
+  .route-meta {
+    @apply flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-5 text-muted-foreground empty:hidden;
+  }
+  .route-hint {
+    @apply size-3.5 shrink-0 text-muted-foreground opacity-60 transition-[opacity,rotate];
+  }
+  button:is(:hover, :focus-visible) > .route-hint {
+    @apply opacity-100;
+  }
+  button[data-state="open"] > .route-hint {
+    rotate: 180deg;
+  }
+  .route-hint.is-done {
+    color: var(--success-text);
+    @apply opacity-100;
+  }
+  .route-rail {
+    position: absolute;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--wire) 45%, transparent);
+    transition: background-color var(--motion-base) ease;
+  }
+  .route-line:is(
+      [data-tone="off"],
+      [data-tone="pending"],
+      [data-tone="problem"]
+    )
+    .route-rail {
+    background: repeating-linear-gradient(
+      var(--dash-angle, 180deg),
+      color-mix(in srgb, var(--wire) 60%, transparent) 0 3px,
+      transparent 3px 7px
+    );
+  }
+  /* The speed capsule (rate-capsule.css) takes the line's color. */
+  .route-capsule {
+    --capsule: var(--wire);
+    @apply h-8 min-w-0;
+  }
+  .route-capsule > span {
+    @apply text-[13px];
+  }
+  .route-answer small {
+    @apply text-[11px] font-normal text-muted-foreground;
+  }
+  .route-answer {
+    @apply inline-flex items-center gap-1.5 leading-4 font-medium whitespace-nowrap tabular-nums;
+  }
+  .route-answer svg {
+    @apply size-3.5;
+  }
+  /* Green answers well, orange is slow, red does not answer. */
+  .route-answer[data-ping="ok"] {
+    --ping: var(--success-text);
+  }
+  .route-answer[data-ping="slow"] {
+    --ping: var(--warning-text);
+  }
+  .route-answer[data-ping="down"] {
+    --ping: var(--destructive-text);
+    @apply gap-1 font-semibold;
+  }
+  .route-line .route-answer {
+    color: var(--ping);
+  }
+  .route-answer > .quality-pill {
+    --grade: var(--ping);
+    --grade-text: var(--ping);
+  }
+  .route-answer.is-under {
+    display: none;
+  }
+  .route-cut {
+    @apply absolute size-3.5 rounded-full p-px;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    stroke-width: 3;
+    color: var(--wire);
+    background: var(--card);
+  }
+
+  /* A packet is as long as the wire and carries one light at its start, so a
+     move of 100 % crosses the wire whatever its length. */
+  .route-packet {
+    @apply absolute inset-0;
+    --to-x: 0%;
+    --to-y: 100%;
+  }
+  .route-packet::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px 0 0 -2.5px;
+    border-radius: 999px;
+    background: var(--packet);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--packet) 70%, transparent);
+  }
+  /* Nothing passes: the line steps back with its capsule. */
+  .route-line[data-tone="ok"]:has(.route-capsule[data-idle]) .route-rail {
+    background: color-mix(in srgb, var(--wire) 26%, transparent);
+  }
+  .route-packet[data-way="in"] {
+    --packet: var(--success-text);
+  }
+  .route-packet[data-way="out"] {
+    --packet: var(--primary-text);
+  }
+
+  /* Destinations: one dot each, and the full list */
+  .target-dots {
+    @apply inline-flex items-center gap-[3px];
+  }
+  .target-dots > i,
+  .target-dot {
+    @apply inline-block size-1.5 shrink-0 rounded-full;
+    background: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+  }
+  :is(.target-dots > i, .target-dot)[data-status="up"] {
+    background: var(--success);
+  }
+  :is(.target-dots > i, .target-dot)[data-status="degraded"] {
+    background: var(--warning);
+  }
+  :is(.target-dots > i, .target-dot)[data-status="down"] {
+    background: var(--destructive);
+  }
+  :is(.route-meta, .target-facts) [data-status="up"] {
+    color: var(--success-text);
+  }
+  :is(.route-meta, .target-facts) [data-status="degraded"] {
+    color: var(--warning-text);
+  }
+  :is(.route-meta, .target-facts) [data-status="down"] {
+    color: var(--destructive-text);
+  }
+  .target-sheet {
+    @apply flex w-88 max-w-[calc(100vw-1.5rem)] flex-col gap-2 p-3;
+  }
+  .target-sheet ul {
+    @apply -mx-1.5 flex max-h-72 flex-col overflow-y-auto overscroll-contain;
+  }
+  .target-sheet li > button {
+    @apply grid min-h-11 w-full cursor-pointer items-center gap-x-2.5 rounded-lg px-2 py-1.5 text-start outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .target-dot {
+    @apply size-2;
+  }
+  .target-facts {
+    @apply flex flex-wrap gap-x-3 text-xs leading-5 text-muted-foreground tabular-nums;
+    grid-column: 2 / -1;
+  }
+}
+
+/* Stacked: the line stands under the card's status chip and the addresses
+   under its name; the capsule starts where the addresses start, and the
+   answer time ends where the protocol and the copy icon end. */
+@layer components {
+  .route-track {
+    @variant route-stacked {
+      --lead: 2.25rem;
+      --gap: var(--route-gap, 0.75rem);
+      @apply flex flex-col;
+    }
+  }
+  .route-stop {
+    @variant route-stacked {
+      @apply min-h-9 w-full items-start rounded-lg;
+      column-gap: var(--gap);
+    }
+  }
+  .route-end {
+    @variant route-stacked {
+      @apply size-7.5 [&_svg]:size-[0.9375rem];
+      margin: 3px calc((var(--lead) - 1.875rem) / 2);
+    }
+  }
+  /* A long list of ports: the line goes on from the icon to the last one. */
+  .route-stop:first-child::before {
+    @variant route-stacked {
+      content: "";
+      @apply absolute w-0.5;
+      inset-block: 2rem 0;
+      inset-inline-start: calc(var(--lead) / 2 - 1px);
+      background: color-mix(in srgb, var(--wire) 45%, transparent);
+    }
+  }
+  /* When both do not fit, the protocol goes under a whole address. */
+  .route-text {
+    @variant route-stacked {
+      @apply flex-1 flex-wrap items-start justify-between gap-x-2 py-2;
+    }
+  }
+  .is-target > .route-text {
+    @variant route-stacked {
+      @apply flex-col flex-nowrap justify-start;
+    }
+  }
+  .route-protocol {
+    @variant route-stacked {
+      @apply leading-5;
+    }
+  }
+  .route-hint {
+    @variant route-stacked {
+      @apply mt-2.75;
+    }
+  }
+  .route-wire {
+    @variant route-stacked {
+      @apply relative flex min-h-4 items-center justify-between;
+      padding-inline-start: calc(var(--lead) + var(--gap));
+      column-gap: 0.625rem;
+    }
+  }
+  .route-wire:has(> :is(.route-capsule, .route-answer)) {
+    @variant route-stacked {
+      @apply min-h-11.5;
+    }
+  }
+  .route-rail {
+    @variant route-stacked {
+      inset-inline-start: calc(var(--lead) / 2 - 1px);
+      inset-block: -0.25rem;
+      width: 2px;
+    }
+  }
+  .route-capsule {
+    @variant route-stacked {
+      @apply max-w-60 flex-1;
+    }
+  }
+  /* The branch from the line to what it carries, with a joint on the line. */
+  :is(.route-capsule, .route-rail + .route-answer)::before {
+    @variant route-stacked {
+      content: "";
+      @apply absolute;
+      inset-inline-end: 100%;
+      top: calc(50% - 1px);
+      width: calc(var(--lead) / 2 + var(--gap));
+      height: 2px;
+      background: color-mix(in srgb, var(--wire) 34%, transparent);
+      transform-origin: left;
+    }
+  }
+  [dir="rtl"] :is(.route-capsule, .route-rail + .route-answer)::before {
+    @variant route-stacked {
+      transform-origin: right;
+    }
+  }
+  .route-line:not([data-tone="problem"])
+    :is(.route-capsule, .route-rail + .route-answer)::after {
+    @variant route-stacked {
+      content: "";
+      @apply absolute size-2 rounded-full;
+      inset-inline-end: calc(100% + var(--lead) / 2 + var(--gap) - 0.25rem);
+      top: calc(50% - 0.25rem);
+      background: color-mix(in srgb, var(--wire) 70%, var(--card));
+      box-shadow: 0 0 0 2px var(--card);
+    }
+  }
+  .route-capsule[data-idle]::before {
+    @variant route-stacked {
+      @apply opacity-60;
+    }
+  }
+  .route-answer {
+    @variant route-stacked {
+      @apply shrink-0 text-[13px] font-semibold;
+    }
+  }
+  /* Without a measured speed the answer time hangs from the line itself. */
+  .route-rail + .route-answer {
+    @variant route-stacked {
+      @apply relative h-8 rounded-full px-3;
+      background: color-mix(in srgb, var(--wire) 5%, var(--card));
+      box-shadow: inset 0 0 0 1.5px
+        color-mix(in srgb, var(--wire) 34%, transparent);
+    }
+  }
+  /* Phones up to 360 px (the root size shrinks with them): closer together. */
+  .route-track {
+    @container route-speed (width < 22rem) {
+      --gap: 0.5rem;
+    }
+  }
+  :is(.route-capsule > span, .route-answer) {
+    @container route-speed (width < 22rem) {
+      @apply gap-0.5 px-1 text-xs [&_small]:text-[10px];
+    }
+  }
+
+  /* 320 px: two long speeds need the room of the signal bars. */
+  .route-answer > .quality-pill {
+    @container route-speed (width < 21rem) {
+      display: none;
+    }
+  }
+
+  /* In a row: the entrance, a wire as long as the space left, the destination. */
+  .route-track {
+    @variant route-row {
+      @apply grid items-center gap-x-1.5;
+      grid-template-columns: auto minmax(3.5rem, 1fr) minmax(0, auto);
+    }
+  }
+  .route-stop {
+    @variant route-row {
+      @apply min-h-10 items-center gap-2 py-1;
+    }
+  }
+  .route-stop.is-target {
+    @variant route-row {
+      @apply rounded-full pe-1.5;
+    }
+  }
+  .route-end {
+    @variant route-row {
+      @apply size-6.5 [&_svg]:size-3.5;
+    }
+  }
+  .route-text {
+    @variant route-row {
+      @apply flex-1 flex-col items-start justify-center;
+    }
+  }
+  .route-address {
+    @variant route-row {
+      font-size: 0.78125rem;
+    }
+  }
+  .route-protocol {
+    @variant route-row {
+      @apply leading-4;
+    }
+  }
+  .route-wire {
+    @variant route-row {
+      @apply relative flex items-center justify-center self-stretch;
+    }
+  }
+  .route-rail {
+    @variant route-row {
+      --dash-angle: 90deg;
+      inset-inline: 0;
+      top: calc(50% - 1px);
+      height: 2px;
+    }
+  }
+  .route-packet {
+    @variant route-row {
+      --to-x: 100%;
+      --to-y: 0%;
+    }
+  }
+  [dir="rtl"] .route-packet {
+    @variant route-row {
+      --to-x: -100%;
+    }
+  }
+  .route-packet::before {
+    @variant route-row {
+      top: 50%;
+      left: 0;
+    }
+  }
+  [dir="rtl"] .route-packet::before {
+    @variant route-row {
+      left: 100%;
+    }
+  }
+  /* Above the wire, or under the address where the capsule has the wire. */
+  .route-wire > .route-answer {
+    @variant route-row {
+      @apply absolute text-[11px];
+      left: 50%;
+      translate: -50% 0;
+      bottom: calc(50% + 2px);
+    }
+  }
+  .route-line[data-speed] .route-wire > .route-answer {
+    @variant route-row {
+      display: none;
+    }
+  }
+  .route-capsule {
+    @variant route-row {
+      @apply min-w-46;
+    }
+  }
+  .route-answer.is-under {
+    @variant route-row {
+      @apply inline-flex text-xs;
+    }
+  }
+  .route-line[data-speed] .route-track {
+    @variant route-row {
+      grid-template-columns: 11rem minmax(0, 1fr) 13.25rem;
+    }
+  }
+  .route-line[data-speed] .route-end {
+    @variant route-row {
+      @apply size-7.5 [&_svg]:size-[0.9375rem];
+    }
+  }
+  /* With real room the stops of a table keep fixed columns, so wires and
+     destinations line up from one row to the next. */
+  @container route (width >= 38rem) {
+    .route-track {
+      max-width: 52rem;
+      grid-template-columns: 11.5rem minmax(3rem, 1fr) 16rem;
+    }
+    .route-stop {
+      @apply gap-2.5;
+    }
+    .route-stop.is-target {
+      @apply pe-2.5;
+    }
+    .route-end {
+      @apply size-7.5 [&_svg]:size-[0.9375rem];
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .route-packet {
+    animation: route-packet var(--flow, 2.2s) linear infinite;
+  }
+  .route-packet[data-way="out"] {
+    animation-direction: reverse;
+  }
+  /* The route draws itself once: the entrance, the wire, the destination. */
+  .route-end {
+    animation: route-end 320ms var(--ease-out) backwards;
+  }
+  .route-stop.is-target .route-end {
+    animation-delay: 160ms;
+  }
+  .route-rail {
+    animation: panel-fade 260ms ease 100ms backwards;
+  }
+  /* Then the branch grows out of the line and the capsule opens from it. */
+  .route-capsule::before {
+    animation: route-branch 240ms var(--ease-out) 180ms backwards;
+  }
+  .route-capsule {
+    animation: route-capsule 320ms var(--ease-out) 200ms backwards;
+  }
+  .route-answer {
+    animation: panel-fade 320ms ease 320ms backwards;
+  }
+  .route-hint.is-done {
+    animation: route-end 220ms var(--ease-out);
+  }
+  .route-line[data-tone="pending"] .route-rail,
+  .route-line[data-tone="problem"] .route-cut {
+    animation: route-wait 1.8s ease-in-out infinite alternate;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-packet {
+    display: none;
+  }
+}
+@keyframes route-packet {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  18%,
+  82% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--to-x) var(--to-y);
+    opacity: 0;
+  }
+}
+@keyframes route-end {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@keyframes route-branch {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes route-capsule {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes route-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+@keyframes panel-fade {
+  from {
+    opacity: 0;
+  }
+}

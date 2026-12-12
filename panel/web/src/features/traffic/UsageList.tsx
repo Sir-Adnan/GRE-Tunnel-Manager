@@ -1,8 +1,13 @@
+// The usage list: a toolbar (search, kind filter, CSV), then one section per
+// kind (forwards, GRE tunnels, reverse tunnels) with its own cycle total.
+// Removed items stay behind a toggle at the end. GRE interfaces carry the
+// bytes of the forwards over them, so their section never adds to a total.
+// Route view instead shows each GRE tunnel (its own bytes) above the forwards
+// that ride on it, then the direct items.
 import { useContext, useState } from "react";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowDown, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FieldGroup } from "@/components/ui/field";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableHeader,
@@ -11,24 +16,49 @@ import {
   TableRow,
   TableCell,
 } from "@/components/ui/table";
-import { TextField, Choice } from "@/components/shared";
-import { ActionButton, HelpTip } from "@/components/help";
-import type { Inventory, Metrics, TrafficPolicy } from "@/lib/api";
+import { Segmented } from "@/components/Segmented";
+import { ListGroup } from "@/components/ListGroup";
+import { RouteSection } from "@/components/RouteSection";
+import { GroupViewSwitch } from "@/components/GroupView";
+import { useGroupView } from "@/lib/group-view";
+import { routeGroups } from "@/lib/route-groups";
+import { groupIcons } from "@/components/group-icons";
+import { HelpTip } from "@/components/help";
+import type { Inventory, Metrics } from "@/lib/api";
+import {
+  connectionGroups,
+  groupCounts,
+  groupItems,
+  type ConnectionGroup,
+} from "@/lib/connection-groups";
 import { LocaleContext, useT } from "@/lib/i18n";
-import { engineName, trafficBytes } from "@/lib/format";
-import { cycleUsage } from "./accounting";
+import { number, trafficBytes } from "@/lib/format";
+import { quotaUsage } from "./accounting";
+import { UsageCycle, UsageIdentity } from "./UsageCells";
+import { cycleTotal, rowName, type UsageRow } from "./usage-row";
 import { QuotaStatus } from "./QuotaStatus";
 import { LiveRateBadge } from "./live";
 import { TrafficActions } from "./TrafficActions";
 
-type UsageRow = {
-  id: string;
-  resource?: { name: string; engine: string; port: string };
-  counter?: Metrics["counters"][string];
-  policy?: TrafficPolicy;
+export type UsageKind = "all" | Exclude<ConnectionGroup, "archived">;
+
+/** Rows shown per section before "Show all". */
+const sectionSize = 20;
+
+const engineOf = (row: UsageRow) => row.resource?.engine;
+
+type SortKey = "name" | "usage" | "quota";
+
+const order: Record<SortKey, (a: UsageRow, b: UsageRow) => number> = {
+  name: (a, b) => rowName(a).localeCompare(rowName(b), "en", { numeric: true }),
+  usage: (a, b) => cycleTotal(b) - cycleTotal(a),
+  quota: (a, b) =>
+    quotaUsage(b.counter, b.policy).percent -
+    quotaUsage(a.counter, a.policy).percent,
 };
 
 export function UsageList(p: {
+  /** Rows after the search; the kind filter is applied here. */
   rows: UsageRow[];
   inventory: Inventory;
   metrics?: Metrics;
@@ -37,92 +67,79 @@ export function UsageList(p: {
   refresh: () => Promise<void>;
   query: string;
   onQuery: (v: string) => void;
-  engine: string;
-  onEngine: (v: string) => void;
+  kind: UsageKind;
+  onKind: (v: UsageKind) => void;
   onDetails: (id: string) => void;
   onExport: () => void;
 }) {
   const t = useT(),
     locale = useContext(LocaleContext);
-  const [page, setPage] = useState(0);
-  const pageSize = 20;
-  const pages = Math.max(1, Math.ceil(p.rows.length / pageSize));
-  const current = Math.min(page, pages - 1);
-  const visible = p.rows.slice(current * pageSize, (current + 1) * pageSize);
-  const bytes = (row: UsageRow, direction: "received" | "sent" | "total") => {
-    if (!row.counter) return "—";
-    const v = cycleUsage(row.counter);
-    return trafficBytes(
-      direction === "total" ? v.received + v.sent : v[direction],
-      locale,
-    );
-  };
-  const actions = (row: UsageRow) => (
-    <div className="flex items-center justify-end gap-1">
-      <ActionButton
-        label={`${t("viewUsage")} ${row.resource?.name || row.id}`}
-        variant="ghost"
-        size="icon"
-        onClick={() => p.onDetails(row.id)}
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [view, setView] = useGroupView("traffic");
+  const hasGRE = p.inventory.resources.some((r) => r.engine === "gre");
+  const routes =
+    view === "route" && hasGRE
+      ? routeGroups(
+          p.rows.filter((row) => row.resource),
+          (row) => row.id,
+          p.inventory.resources,
+          p.inventory.connections,
+        )
+      : undefined;
+  const [sort, setSort] = useState<SortKey>("usage");
+  const sortHead = (key: SortKey, label: string) => (
+    <TableHead
+      aria-sort={
+        sort === key ? (key === "name" ? "ascending" : "descending") : undefined
+      }
+    >
+      <button
+        type="button"
+        className="usage-sort"
+        data-active={sort === key || undefined}
+        onClick={() => setSort(key)}
       >
-        <ArrowUpRight />
-      </ActionButton>
-      <TrafficActions
-        compact
-        id={row.id}
-        name={row.resource?.name || row.id}
-        removed={!row.resource}
-        connection={p.inventory.connections.find((c) => c.id === row.id)}
-        policy={row.policy}
-        revision={p.metrics?.revision}
-        disabled={p.busy}
-        run={p.run}
-        refresh={p.refresh}
-        canAutoPause={Boolean(
-          p.metrics?.settings.enabled &&
-          (!p.metrics.settings.ids.length ||
-            p.metrics.settings.ids.includes(row.id)),
-        )}
-      />
-    </div>
+        {label}
+        <ArrowDown aria-hidden />
+      </button>
+    </TableHead>
+  );
+  const [showRemoved, setShowRemoved] = useState(false);
+  const counts = groupCounts(p.rows, engineOf);
+  const kinds = connectionGroups.filter(
+    (g): g is Exclude<ConnectionGroup, "archived"> =>
+      g !== "archived" && counts[g] > 0,
+  );
+  const sections = groupItems(p.rows, engineOf).filter(
+    ({ group }) =>
+      (group === "archived" && p.kind === "all" && showRemoved) ||
+      (group !== "archived" && (p.kind === "all" || p.kind === group)),
+  );
+  // Each row's share of the busiest row in its section, as a quiet bar.
+  const largest = (rows: UsageRow[]) =>
+    Math.max(1, ...rows.map((r) => cycleTotal(r)));
+  const actions = (row: UsageRow) => (
+    <TrafficActions
+      compact
+      id={row.id}
+      name={rowName(row)}
+      removed={!row.resource}
+      connection={p.inventory.connections.find((c) => c.id === row.id)}
+      policy={row.policy}
+      revision={p.metrics?.revision}
+      disabled={p.busy}
+      run={p.run}
+      refresh={p.refresh}
+      canAutoPause={Boolean(
+        p.metrics?.settings.enabled &&
+        (!p.metrics.settings.ids.length ||
+          p.metrics.settings.ids.includes(row.id)),
+      )}
+    />
   );
   const identity = (row: UsageRow) => (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="break-words font-medium">
-        {row.resource?.name || row.id}
-      </span>
-      <span className="text-xs text-muted-foreground">
-        <bdi>{engineName(row.resource?.engine || "archived")}</bdi>
-        {row.resource?.port && (
-          <>
-            {" "}
-            · <bdi dir="ltr">{row.resource.port}</bdi>
-          </>
-        )}
-        {row.policy?.label && <> · {row.policy.label}</>}
-      </span>
-      <LiveRateBadge id={row.id} />
-    </div>
+    <UsageIdentity row={row} onOpen={() => p.onDetails(row.id)} />
   );
-  // Each row's share of the busiest row's cycle total, as a quiet bar.
-  const totals = p.rows.map((r) => {
-    const v = r.counter ? cycleUsage(r.counter) : { received: 0, sent: 0 };
-    return v.received + v.sent;
-  });
-  const largest = Math.max(1, ...totals);
-  const share = (row: UsageRow) => {
-    const v = row.counter ? cycleUsage(row.counter) : undefined;
-    if (!v) return null;
-    return (
-      <span className="usage-share" aria-hidden>
-        <span
-          style={{
-            inlineSize: `${(100 * (v.received + v.sent)) / largest}%`,
-          }}
-        />
-      </span>
-    );
-  };
   const quota = (row: UsageRow) => (
     <QuotaStatus
       counter={row.counter}
@@ -130,143 +147,247 @@ export function UsageList(p: {
       blocked={p.metrics?.blocked?.[row.id]}
     />
   );
-  return (
-    <Card className="@container min-w-0">
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            <CardTitle>{t("allUsage")}</CardTitle>
-            <HelpTip>{t("usageListHelp")}</HelpTip>
-          </div>
-          <Button
-            variant="outline"
-            onClick={p.onExport}
-            disabled={!p.rows.length}
-          >
-            <Download data-icon="inline-start" />
-            {t("exportCSV")}
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        <FieldGroup columns className="max-w-2xl">
-          <TextField
-            id="usage-search"
-            label={t("search")}
-            placeholder={t("usageSearch")}
-            value={p.query}
-            onChange={(e) => {
-              p.onQuery(e.target.value);
-              setPage(0);
-            }}
-          />
-          <Choice
-            id="usage-engine"
-            label={t("method")}
-            value={p.engine}
-            onChange={(v) => {
-              p.onEngine(v);
-              setPage(0);
-            }}
-            choices={[
-              { value: "all", label: t("allMethods") },
-              ...[
-                "haproxy",
-                "realm",
-                "nftables",
-                "iptables",
-                "gre",
-                "frp",
-                "rathole",
-              ].map((e) => ({ value: e, label: engineName(e) })),
-            ]}
-          />
-        </FieldGroup>
+  const totalStat = (total: number) => (
+    <span className="list-group-stat">
+      {t("groupTotal")}{" "}
+      <bdi dir="ltr" className="font-semibold text-foreground">
+        {trafficBytes(total, locale)}
+      </bdi>
+    </span>
+  );
+  // Every section has the same columns, so only the first one names them.
+  const section = (
+    group: ConnectionGroup,
+    rows: UsageRow[],
+    first: boolean,
+  ) => {
+    const total = rows.reduce((sum, r) => sum + cycleTotal(r), 0);
+    return (
+      <ListGroup
+        key={group}
+        group={group}
+        count={rows.length}
+        meta={
+          group !== "archived" &&
+          rows.some((r) => r.counter) &&
+          totalStat(total)
+        }
+      >
+        {body(group, rows, false, first)}
+      </ListGroup>
+    );
+  };
+  /** A GRE tunnel and its riders: the total is the tunnel's own bytes, which already include theirs. */
+  const route = (
+    key: string,
+    tunnel: Inventory["resources"][number] | undefined,
+    head: UsageRow | undefined,
+    items: UsageRow[],
+    first: boolean,
+  ) => {
+    const rows = head ? [head, ...items] : items;
+    const total = tunnel
+      ? head
+        ? cycleTotal(head)
+        : 0
+      : items.reduce((sum, r) => sum + cycleTotal(r), 0);
+    return (
+      <RouteSection
+        key={key}
+        tunnel={tunnel}
+        riders={items.length}
+        meta={rows.some((r) => r.counter) && totalStat(total)}
+      >
+        {body(key, rows, Boolean(head), first)}
+      </RouteSection>
+    );
+  };
+  const body = (
+    key: string,
+    rows: UsageRow[],
+    pinned = false,
+    labelled = true,
+  ) => {
+    const open = expanded.has(key);
+    // A route's tunnel stays above the forwards that ride on it.
+    const head = rows[0] && pinned ? [rows[0]] : [];
+    const sorted = [...head, ...rows.slice(head.length).sort(order[sort])];
+    const visible = open ? sorted : sorted.slice(0, sectionSize);
+    const max = largest(rows);
+    return (
+      <div className="usage-section @container">
         <div className="hidden @3xl:block">
-          <Table className="table-fixed">
-            <TableHeader>
+          <Table className="usage-table table-fixed">
+            <colgroup>
+              <col className="w-[28%]" />
+              <col className="w-[16%]" />
+              <col />
+              <col />
+              <col className="w-16" />
+            </colgroup>
+            <TableHeader className={labelled ? undefined : "sr-only"}>
               <TableRow>
-                <TableHead className="w-[30%]">{t("name")}</TableHead>
-                <TableHead>{t("received")}</TableHead>
-                <TableHead>{t("sent")}</TableHead>
-                <TableHead>{t("total")}</TableHead>
-                <TableHead>{t("cycleQuota")}</TableHead>
-                <TableHead className="w-24">{t("actions")}</TableHead>
+                {sortHead("name", t("name"))}
+                <TableHead>{t("pulseSpeed")}</TableHead>
+                {sortHead("usage", t("cycleTotals"))}
+                {sortHead("quota", t("cycleQuota"))}
+                <TableHead>
+                  <span className="sr-only">{t("actions")}</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {visible.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow key={row.id} className="usage-row">
                   <TableCell>{identity(row)}</TableCell>
-                  {(["received", "sent", "total"] as const).map((k) => (
-                    <TableCell key={k}>
-                      <bdi className="tabular-nums">{bytes(row, k)}</bdi>
-                      {k === "total" && share(row)}
-                    </TableCell>
-                  ))}
+                  <TableCell>
+                    <LiveRateBadge
+                      id={row.id}
+                      name={rowName(row)}
+                      className="is-column"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <UsageCycle row={row} max={max} />
+                  </TableCell>
                   <TableCell>{quota(row)}</TableCell>
-                  <TableCell>{actions(row)}</TableCell>
+                  <TableCell className="text-end">{actions(row)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
-        <div className="flex flex-col divide-y @3xl:hidden">
+        <div className="usage-cards @3xl:hidden">
           {visible.map((row) => (
-            <article
-              key={row.id}
-              className="flex flex-col gap-3 py-4 first:pt-0"
-            >
-              <div className="flex items-start justify-between gap-2">
+            <article key={row.id} className="usage-row">
+              <header>
                 {identity(row)}
                 {actions(row)}
+              </header>
+              <div className="usage-field">
+                <span>{t("pulseSpeed")}</span>
+                <LiveRateBadge id={row.id} name={rowName(row)} />
               </div>
-              <dl className="grid grid-cols-3 gap-2">
-                {(["received", "sent", "total"] as const).map((k) => (
-                  <div key={k} className="min-w-0">
-                    <dt className="text-xs text-muted-foreground">{t(k)}</dt>
-                    <dd className="mt-1 break-words tabular-nums">
-                      <bdi>{bytes(row, k)}</bdi>
-                      {k === "total" && share(row)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              {quota(row)}
+              <div className="usage-field is-wide">
+                <span>{t("cycleTotals")}</span>
+                <UsageCycle row={row} max={max} />
+              </div>
+              {row.policy?.limit ? (
+                <div className="usage-field is-wide">
+                  <span>{t("cycleQuota")}</span>
+                  {quota(row)}
+                </div>
+              ) : null}
             </article>
           ))}
         </div>
-        {!p.rows.length && (
-          <p className="py-6 text-center text-sm text-muted-foreground">
+        {rows.length > sectionSize && (
+          <div className="usage-more">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setExpanded((s) => {
+                  const next = new Set(s);
+                  if (open) next.delete(key);
+                  else next.add(key);
+                  return next;
+                })
+              }
+            >
+              {open
+                ? t("showLess")
+                : t("showAllN").replace("{n}", number(rows.length, locale))}
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  };
+  return (
+    <section className="usage-board" aria-labelledby="usage-board-title">
+      <header className="usage-board-head">
+        <div className="flex items-center gap-1">
+          <h2 id="usage-board-title" className="text-base font-semibold">
+            {t("allUsage")}
+          </h2>
+          <HelpTip>{t("usageListHelp")}</HelpTip>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={p.onExport}
+          disabled={!p.rows.length}
+        >
+          <Download data-icon="inline-start" />
+          {t("exportCSV")}
+        </Button>
+      </header>
+      <div className="health-toolbar">
+        {hasGRE && <GroupViewSwitch value={view} onChange={setView} />}
+        {!routes && kinds.length > 1 && (
+          <Segmented
+            label={t("groupKindLabel")}
+            value={p.kind}
+            onChange={(v) => p.onKind(v as UsageKind)}
+            options={[
+              {
+                value: "all",
+                label: t("groupAll"),
+                count: number(p.rows.length - counts.archived, locale),
+              },
+              ...kinds.map((g) => {
+                const Icon = groupIcons[g];
+                return {
+                  value: g,
+                  label: t(`group_${g}`),
+                  icon: <Icon aria-hidden />,
+                  count: number(counts[g], locale),
+                };
+              }),
+            ]}
+          />
+        )}
+        <div className="connection-search health-search">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            id="usage-search"
+            aria-label={t("search")}
+            placeholder={t("usageSearch")}
+            value={p.query}
+            onChange={(e) => p.onQuery(e.target.value)}
+            className="ps-9"
+          />
+        </div>
+      </div>
+      {routes
+        ? routes.map(({ tunnel, head, items }, i) =>
+            route(tunnel?.id ?? "direct", tunnel, head, items, i === 0),
+          )
+        : sections.map(({ group, items }, i) => section(group, items, i === 0))}
+      {!(routes ? routes.length : sections.length) &&
+        !(counts.archived && p.kind === "all") && (
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
             {t("noTrackableResources")}
           </p>
         )}
-        {pages > 1 && (
-          <div className="flex items-center justify-between gap-2">
-            <bdi>
-              {current + 1} / {pages}
-            </bdi>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!current}
-                onClick={() => setPage(current - 1)}
-              >
-                {t("previousPage")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={current + 1 === pages}
-                onClick={() => setPage(current + 1)}
-              >
-                {t("nextPage")}
-              </Button>
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      {counts.archived > 0 && p.kind === "all" && (
+        <div className="usage-more">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowRemoved((v) => !v)}
+            aria-expanded={showRemoved}
+          >
+            {showRemoved
+              ? t("groupHideRemoved")
+              : t("groupShowRemoved").replace(
+                  "{n}",
+                  number(counts.archived, locale),
+                )}
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }

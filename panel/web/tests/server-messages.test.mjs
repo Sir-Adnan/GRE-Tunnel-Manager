@@ -9,6 +9,7 @@ import {
 } from "../src/lib/server-messages.ts";
 import { server } from "../src/lib/i18n/messages/server.ts";
 import { access } from "../src/lib/i18n/messages/access.ts";
+import { lab } from "../src/lib/i18n/messages/lab.ts";
 
 const goRoot = new URL("../../", import.meta.url).pathname.replace(
   /^\/([A-Za-z]:)/,
@@ -35,7 +36,7 @@ test("every catalogued sentence is still a server string", () => {
 });
 
 test("every catalogue key has both languages", () => {
-  const known = { ...server, ...access };
+  const known = { ...server, ...access, ...lab };
   for (const key of new Set(Object.values(exactMessages))) {
     assert.ok(known[key], `missing message ${key}`);
     assert.ok(known[key][0] && known[key][1], key);

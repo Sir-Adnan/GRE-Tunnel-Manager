@@ -90,7 +90,7 @@ func Applies(action, engine string) bool {
 	case ActionRefresh:
 		return engine == "nftables" || engine == "iptables" || engine == "haproxy"
 	case ActionRestart:
-		return slices.Contains([]string{"nftables", "iptables", "haproxy", "realm", "gre", "frp", "rathole"}, engine)
+		return slices.Contains([]string{"nftables", "iptables", "haproxy", "realm", "gre", "frp", "rathole", "backhaul", "gost"}, engine)
 	}
 	return false
 }

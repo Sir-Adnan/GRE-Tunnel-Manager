@@ -21,7 +21,10 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/help";
 import { useT } from "@/lib/i18n";
@@ -153,23 +156,34 @@ export function NotificationSettings({
                   type="url"
                   inputMode="url"
                   autoComplete="off"
-                  placeholder={s.webhook.url_set ? t("ntfSavedAt").replace("{host}", s.webhook.host ?? "") : "https://hooks.example.com/…"}
+                  placeholder={
+                    s.webhook.url_set
+                      ? t("ntfSavedAt").replace("{host}", s.webhook.host ?? "")
+                      : "https://hooks.example.com/…"
+                  }
                   value={draft.url}
                   onChange={(e) => set({ url: e.target.value })}
                   disabled={busy}
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="ntf-secret" className="flex items-center gap-2">
+                <FieldLabel
+                  htmlFor="ntf-secret"
+                  className="flex items-center gap-2"
+                >
                   {t("ntfWebhookSecret")}
-                  <HelpTip label={t("ntfWebhookSecret")}>{t("ntfWebhookSecretHelp")}</HelpTip>
+                  <HelpTip label={t("ntfWebhookSecret")}>
+                    {t("ntfWebhookSecretHelp")}
+                  </HelpTip>
                 </FieldLabel>
                 <Input
                   id="ntf-secret"
                   dir="ltr"
                   type="password"
                   autoComplete="new-password"
-                  placeholder={s.webhook.secret_set ? t("ntfSaved") : t("optional")}
+                  placeholder={
+                    s.webhook.secret_set ? t("ntfSaved") : t("optional")
+                  }
                   value={draft.secret}
                   onChange={(e) => set({ secret: e.target.value })}
                   disabled={busy}
@@ -199,7 +213,9 @@ export function NotificationSettings({
                   dir="ltr"
                   type="password"
                   autoComplete="off"
-                  placeholder={s.telegram.token_set ? t("ntfSaved") : "123456:ABC…"}
+                  placeholder={
+                    s.telegram.token_set ? t("ntfSaved") : "123456:ABC…"
+                  }
                   value={draft.token}
                   onChange={(e) => set({ token: e.target.value })}
                   disabled={busy}
@@ -218,7 +234,10 @@ export function NotificationSettings({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="ntf-api" className="flex items-center gap-2">
+                <FieldLabel
+                  htmlFor="ntf-api"
+                  className="flex items-center gap-2"
+                >
                   {t("ntfApi")}
                   <HelpTip label={t("ntfApi")}>{t("ntfApiHelp")}</HelpTip>
                 </FieldLabel>
@@ -234,11 +253,15 @@ export function NotificationSettings({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="ntf-language">{t("ntfLanguage")}</FieldLabel>
+                <FieldLabel htmlFor="ntf-language">
+                  {t("ntfLanguage")}
+                </FieldLabel>
                 <NativeSelect
                   id="ntf-language"
                   value={draft.language}
-                  onChange={(e) => set({ language: e.target.value as "en" | "fa" })}
+                  onChange={(e) =>
+                    set({ language: e.target.value as "en" | "fa" })
+                  }
                   disabled={busy}
                 >
                   <NativeSelectOption value="en">English</NativeSelectOption>
@@ -266,7 +289,10 @@ export function NotificationSettings({
                     }
                   />
                   <FieldContent>
-                    <FieldLabel htmlFor={`ntf-kind-${kind}`} className="font-normal">
+                    <FieldLabel
+                      htmlFor={`ntf-kind-${kind}`}
+                      className="font-normal"
+                    >
                       {t(`ntfKind_${kind}`)}
                     </FieldLabel>
                   </FieldContent>
@@ -276,12 +302,24 @@ export function NotificationSettings({
           </FieldSet>
           <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
             {s.webhook.url_set && (
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void save("webhook")}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => void save("webhook")}
+              >
                 {t("ntfForgetWebhook")}
               </Button>
             )}
             {s.telegram.token_set && (
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void save("telegram")}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => void save("telegram")}
+              >
                 {t("ntfForgetTelegram")}
               </Button>
             )}
@@ -296,14 +334,18 @@ export function NotificationSettings({
               {t("ntfTest")}
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy && <Loader2 className="animate-spin" data-icon="inline-start" />}
+              {busy && (
+                <Loader2 className="animate-spin" data-icon="inline-start" />
+              )}
               {t("ntfSave")}
             </Button>
           </div>
         </form>
       </CardContent>
       <CardFooter>
-        <p className="text-xs leading-6 text-muted-foreground">{t("ntfPrivacy")}</p>
+        <p className="text-xs leading-6 text-muted-foreground">
+          {t("ntfPrivacy")}
+        </p>
       </CardFooter>
     </Card>
   );

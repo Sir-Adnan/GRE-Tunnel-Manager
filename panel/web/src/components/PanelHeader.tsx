@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { ChevronRight, Globe2, RefreshCw, Search, Server } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,7 @@ export function PanelHeader({
 }) {
   const t = useT(),
     locale = useContext(LocaleContext);
+  const [serverOpen, setServerOpen] = useState(false);
   const addresses = [
     ...new Set(
       [inventory?.host.public_ip, ...(inventory?.host.addresses || [])].filter(
@@ -58,13 +59,14 @@ export function PanelHeader({
         <ActionButton
           variant="ghost"
           size="icon"
-          className="md:hidden"
+          // The narrowest phones keep it in the More sheet, for the title.
+          className="max-[359px]:hidden md:hidden"
           label={t("commandPalette")}
           onClick={openPalette}
         >
           <Search />
         </ActionButton>
-        <Popover>
+        <Popover open={serverOpen} onOpenChange={setServerOpen}>
           <PopoverTrigger asChild>
             <Button variant="ghost" size="sm" aria-label={t("currentServer")}>
               <Server data-icon="inline-start" />
@@ -95,7 +97,12 @@ export function PanelHeader({
                   <Address key={ip}>{ip}</Address>
                 ))}
               </div>
-              <AccessStatus />
+              <AccessStatus
+                onSetup={() => {
+                  setServerOpen(false);
+                  navigate("settings");
+                }}
+              />
             </div>
           </PopoverContent>
         </Popover>

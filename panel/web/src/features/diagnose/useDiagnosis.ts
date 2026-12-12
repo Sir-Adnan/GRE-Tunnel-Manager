@@ -21,8 +21,7 @@ export function useDiagnosis(owner?: string) {
         setReport(next);
         setError("");
       } catch (e) {
-        if (!signal?.aborted)
-          setError(errorMessage(e));
+        if (!signal?.aborted) setError(errorMessage(e));
       } finally {
         if (!signal?.aborted) setBusy(false);
       }
@@ -38,8 +37,7 @@ export function useDiagnosis(owner?: string) {
     api<DiagnoseReport>(url, undefined, controller.signal)
       .then(setReport)
       .catch((e) => {
-        if (!controller.signal.aborted)
-          setError(errorMessage(e));
+        if (!controller.signal.aborted) setError(errorMessage(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);

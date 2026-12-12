@@ -56,7 +56,7 @@ export const levels: OptimizeLevel[] = [
   "balanced",
   "aggressive",
 ];
-export const goals: OptimizeGoal[] = ["general", "users", "latency"];
+export const goals: OptimizeGoal[] = ["general", "users", "latency", "relay"];
 
 export function sameProfile(a: OptimizeProfile, b: OptimizeProfile): boolean {
   return a.level === b.level && a.goal === b.goal;
@@ -72,6 +72,7 @@ export const keyLabel: Record<string, string> = {
   "net.netfilter.nf_conntrack_tcp_timeout_close_wait": "optKeyCloseWait",
   "net.netfilter.nf_conntrack_udp_timeout": "optKeyUdp",
   "net.netfilter.nf_conntrack_udp_timeout_stream": "optKeyUdpStream",
+  "net.netfilter.nf_conntrack_tcp_be_liberal": "optKeyLiberalTcp",
   "net.core.netdev_max_backlog": "optKeyBacklog",
   "net.core.netdev_budget": "optKeyBudget",
   "net.core.netdev_budget_usecs": "optKeyBudgetTime",
@@ -134,6 +135,7 @@ const stateKeys: Record<string, Record<string, string>> = {
   "net.ipv4.tcp_tw_reuse": { "0": "off", "1": "on", "2": "loopback" },
   "net.ipv4.tcp_mtu_probing": { "0": "off", "1": "on", "2": "always" },
   "net.ipv4.tcp_slow_start_after_idle": { "0": "off", "1": "on" },
+  "net.netfilter.nf_conntrack_tcp_be_liberal": { "0": "off", "1": "on" },
   "net.ipv4.conf.all.send_redirects": { "0": "off", "1": "on" },
   "net.ipv4.conf.default.send_redirects": { "0": "off", "1": "on" },
   "net.ipv4.conf.all.accept_redirects": { "0": "off", "1": "on" },
@@ -197,8 +199,9 @@ export function serverFit(
     fit.add("conntrack");
   if (
     enabled.some((c) => c.engine === "haproxy" || c.engine === "realm") ||
-    inventory.resources.some(
-      (r) => r.engine === "frp" || r.engine === "rathole",
+    // Reverse engines (lib/connection-groups REVERSE_ENGINES); this module has no runtime imports.
+    inventory.resources.some((r) =>
+      ["frp", "rathole", "backhaul", "gost"].includes(r.engine),
     )
   )
     fit.add("relay");

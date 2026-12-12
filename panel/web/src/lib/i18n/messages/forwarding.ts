@@ -108,10 +108,15 @@ export const forwarding = {
   dnsResolves: ["Resolves to {n}:", "به {n} آدرس می‌رسد:"],
   dnsRefresh: ["Check the domain", "بررسی دوبارهٔ دامنه"],
   dnsRefreshHelp: [
-    "The server looks the domain up again on this schedule and updates the rules only when an address changes. If a lookup fails, the last addresses keep working.",
-    "سرور در این فاصله دامنه را دوباره بررسی می‌کند و فقط وقتی آدرس عوض شود قوانین را به‌روز می‌کند. اگر بررسی ناموفق باشد، آخرین آدرس‌ها کار می‌کنند.",
+    "The server looks the domain up again on this schedule and updates the rules only when an address changes. Following the TTL checks when the domain's answer expires (1–15 minutes; 5 while the TTL is unknown). If a lookup fails, the last addresses keep working.",
+    "سرور در این فاصله دامنه را دوباره بررسی می‌کند و فقط وقتی آدرس عوض شود قوانین را به‌روز می‌کند. با گزینهٔ TTL، بررسی وقتی انجام می‌شود که اعتبار جواب دامنه تمام شود (1 تا 15 دقیقه؛ تا وقتی TTL معلوم نیست، 5 دقیقه). اگر بررسی ناموفق باشد، آخرین آدرس‌ها کار می‌کنند.",
   ],
   dnsEvery: ["Every {n} min", "هر {n} دقیقه"],
+  dnsEveryAuto: ["Follow the TTL", "بر اساس TTL"],
+  dnsEveryAutoNow: [
+    "Follow the TTL (now every {n} min)",
+    "بر اساس TTL (الان هر {n} دقیقه)",
+  ],
   dnsMode: ["With several addresses", "با چند آدرس"],
   dnsModeHelp: [
     "All: every address receives traffic (balancing and failover apply). First: one stable address.",
@@ -184,13 +189,12 @@ export const forwarding = {
   dragHandle: ["Move", "جابه‌جایی"],
   dragInstructions: [
     "Drag the handle with the mouse or a finger, or press and hold a row on a touch screen. With the keyboard, focus the handle and use the arrow keys to move one place.",
-    "دستگیره را با ماوس یا انگشت بکشید، یا در صفحه‌ی لمسی انگشت را روی ردیف نگه دارید. با صفحه‌کلید روی دستگیره فوکوس کنید و با کلیدهای جهت یک جایگاه جابه‌جا کنید.",
+    "دستگیره را با ماوس یا انگشت بکشید، یا در صفحهٔ لمسی انگشت را روی ردیف نگه دارید. با صفحه‌کلید روی دستگیره فوکوس کنید و با کلیدهای جهت یک جایگاه جابه‌جا کنید.",
   ],
   dragPicked: ["Picked up item {n}.", "مورد {n} برداشته شد."],
   dragOver: ["Over position {n}.", "روی جایگاه {n}."],
   dragDropped: ["Dropped at position {n}.", "در جایگاه {n} رها شد."],
   dragCancelled: ["Move cancelled.", "جابه‌جایی لغو شد."],
-  overviewBlockKpi: ["Server figures", "آمار سرور"],
   overviewBlockStatus: [
     "Live status and attention",
     "وضعیت زنده و موارد نیازمند توجه",
@@ -203,7 +207,7 @@ export const forwarding = {
   ],
   // Connection form sections, method cards and field errors.
   nextStep: ["Next: {step}", "بعدی: {step}"],
-  stepOf: ["Step {n} of {total}", "مرحله‌ی {n} از {total}"],
+  stepOf: ["Step {n} of {total}", "مرحلهٔ {n} از {total}"],
   sectionMethod: ["Method", "روش انتقال"],
   sectionMethodHelp: [
     "What carries the traffic on this server.",
@@ -223,7 +227,7 @@ export const forwarding = {
   ],
   engineBlurb_realm: [
     "Light relay for TCP and UDP.",
-    "رله‌ی سبک برای TCP و UDP.",
+    "رلهٔ سبک برای TCP و UDP.",
   ],
   sectionEntranceHelp: [
     "The ports clients connect to on this server.",
@@ -254,7 +258,7 @@ export const forwarding = {
   ],
   tmplPick: [
     "Pick one to fill the method, ports and destination shape; every field stays editable.",
-    "یکی را انتخاب کنید تا روش، پورت‌ها و شکل مقصد پر شوند؛ همه‌ی فیلدها قابل ویرایش می‌مانند.",
+    "یکی را انتخاب کنید تا روش، پورت‌ها و شکل مقصد پر شوند؛ همهٔ فیلدها قابل ویرایش می‌مانند.",
   ],
   routeNoPorts: ["No port yet", "هنوز پورتی وارد نشده"],
   destinationsCount: ["Destinations: {n}", "{n} مقصد"],
@@ -264,12 +268,6 @@ export const forwarding = {
     "Enter a number from {min} to {max}.",
     "عددی از {min} تا {max} وارد کنید.",
   ],
-  fieldTooLong: [
-    "Use at most {n} characters.",
-    "حداکثر {n} نویسه وارد کنید.",
-  ],
-  fieldsToFix: [
-    "{n} fields need a fix:",
-    "{n} فیلد نیاز به اصلاح دارد:",
-  ],
+  fieldTooLong: ["Use at most {n} characters.", "حداکثر {n} نویسه وارد کنید."],
+  fieldsToFix: ["{n} fields need a fix:", "{n} فیلد نیاز به اصلاح دارد:"],
 } satisfies Messages;

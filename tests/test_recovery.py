@@ -55,6 +55,29 @@ class RecoveryTests(unittest.TestCase):
             self.assertIn('fd00:3::2/64', (root/'units/gre-tun-3.service').read_text())
             self.assertIn('local_private_key = "'+'A'*43+'="', (root/'config/gtm-rathole-entrance-vpn.toml').read_text())
 
+    def test_gre_options_row_restores_return_route_and_fou(self):
+        with tempfile.TemporaryDirectory(dir=ROOT/'.work') as directory:
+            rows = 'I\t1\nG\t3\tkharej\t198.51.100.1\t192.0.2.1\t1400\nO\t3\t1\t5503\nN\tgre-tun-3\tExit\n'
+            result = self.restore(directory, rows)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            unit = (Path(directory)/'units/gre-tun-3.service').read_text()
+            self.assertIn('ExecStart=/sbin/ip rule add from 10.0.3.1 lookup 5203 pref 5203\n', unit)
+            self.assertIn('ExecStart=/sbin/ip link set dev gre3 type gre encap fou encap-sport auto encap-dport 5503\n', unit)
+            # The display name is bound to the unit with its options.
+            self.assertIn('gre-tun-3\t', (Path(directory)/'config/resource-names.tsv').read_text())
+        # Options for an unknown tunnel, twice, after the name, or FOU with a
+        # too-large MTU or IPv6 are refused before anything is written.
+        for rows in ['I\t1\nO\t3\t1\t0\n',
+                     'I\t1\nG\t3\tkharej\t198.51.100.1\t192.0.2.1\t1400\nO\t3\t1\t0\nO\t3\t1\t0\n',
+                     'I\t1\nG\t3\tkharej\t198.51.100.1\t192.0.2.1\t1400\nN\tgre-tun-3\tExit\nO\t3\t1\t0\n',
+                     'I\t1\nG\t3\tkharej\t198.51.100.1\t192.0.2.1\t1472\nO\t3\t0\t5503\n',
+                     'I\t1\nG\t3\tkharej\t2001:db8::1\t2001:db8::2\t1400\nO\t3\t0\t5503\n',
+                     'I\t1\nG\t3\tkharej\t198.51.100.1\t192.0.2.1\t1400\nO\t3\t1\t$(id)\n']:
+            with self.subTest(rows=rows), tempfile.TemporaryDirectory(dir=ROOT/'.work') as directory:
+                result = self.restore(directory, rows)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((Path(directory)/'units/gre-tun-3.service').exists())
+
     def test_enabled_rows_and_injection_never_write(self):
         for rows in ['C\t'+record(enabled='1')+'\n', 'G\t3\tiran\t$(touch /tmp/gtm-recovery-bad)\t192.0.2.1\t1430\n', 'X\t/etc/shadow\n']:
             with self.subTest(rows=rows), tempfile.TemporaryDirectory(dir=ROOT/'.work') as directory:

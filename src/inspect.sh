@@ -217,7 +217,7 @@ gtm_doctor() {
     printf 'No packets are sent and no settings are changed.\n\n'
     if [[ -e $GTM_STATE || -L $GTM_STATE ]]; then gtm_inspect_state || errors=1
     else GTM_RECORDS=(); printf 'No managed forwarding state yet.\n'; fi
-    for tool in ip ss iptables nft realm haproxy socat frpc frps rathole systemctl; do
+    for tool in ip ss iptables nft realm haproxy socat frpc frps rathole backhaul gost systemctl; do
         if command -v "$tool" >/dev/null 2>&1; then printf '  %-12s %s\n' "$tool" "$(command -v "$tool")"
         else printf '  %-12s unavailable (may be optional)\n' "$tool"; fi
     done
@@ -242,7 +242,7 @@ gtm_doctor() {
             state=$(systemctl is-active "gtm-$R_ID" 2>/dev/null) || :
             printf '  %s  enabled=%s  service=%s\n' "$R_ID" "$R_ENABLED" "${state:-unknown}"
         done
-        systemctl list-units 'gtm-frp-*' 'gtm-rathole-*' 'gtm-gateway-*' 'gre-manager-forwarding*' --all --no-pager 2>/dev/null || :
+        systemctl list-units 'gtm-frp-*' 'gtm-rathole-*' 'gtm-backhaul-*' 'gtm-gost-*' 'gtm-gateway-*' 'gre-manager-forwarding*' --all --no-pager 2>/dev/null || :
     fi
     printf '\nFor packet drops: check UFW/Docker base-chain policies and return routes.\nFor stalls: inspect path MTU/ICMP; this report does not measure throughput or jitter.\n'
     return "$errors"
@@ -250,11 +250,12 @@ gtm_doctor() {
 
 # Protect known GRE address/interface dependencies, including disabled records.
 gtm_link_dependents() {
-    local tid=$1 line target key prefix reason
+    local tid=$1 line target key prefix reason inner
     local -a targets=()
     GTM_DEPENDENTS=()
     gtm_uint "$tid" 1 250 || return 1
-    tid=$((10#$tid))
+    tid=$((10#$tid)); inner="10.0.$tid.0"
+    if [[ -f $GTM_SERVICE_DIR/gre-tun-$tid.service ]] && gtm_gre_inner "$tid" 2>/dev/null; then inner=$G_INNER; fi
     gtm_load_records || return 1
     prefix=$(gtm_ip_key "fd00:$tid::") || return 1
     prefix=${prefix:0:16}
@@ -268,7 +269,7 @@ gtm_link_dependents() {
             gtm_target "$target" || return 1
             ((EP_HOST == 0)) || continue
             key=$(gtm_ip_key "$EP_IP") || return 1
-            if [[ $key == "10.0.$tid."[0-3] || ( $EP_IP == *:* && ${key:0:16} == "$prefix" ) ]]; then reason=address; fi
+            if [[ ( $EP_IP != *:* && $(gtm_gre_network "$EP_IP") == "$inner" ) || ( $EP_IP == *:* && ${key:0:16} == "$prefix" ) ]]; then reason=address; fi
         done
         [[ -z $reason ]] || GTM_DEPENDENTS+=("$R_ID / $R_NAME / $reason")
     done

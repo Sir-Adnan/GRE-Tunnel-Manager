@@ -1,13 +1,19 @@
-// Live per-connection throughput. One poll per page (the provider), every
-// 2 seconds while the page is visible; the server reads the counters usage
+// Live per-connection throughput. One poll per page (the provider), at the
+// shared live pace while the page is visible; the server reads the counters usage
 // collection already keeps, so nothing runs when no one is looking. Trends
-// live in memory for this page view only.
-import { createContext, useContext, useMemo, useState } from "react";
+// live in memory only and survive a quick change of page.
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { api, type TrafficLive } from "@/lib/api";
-import { pushSample } from "@/lib/sparkline";
+import { minuteSamples, pushSample } from "@/lib/sparkline";
 import { usePoll } from "@/lib/use-poll";
+import { refreshSeconds, useRefresh } from "@/lib/refresh";
 
 export type LiveRate = { received: number; sent: number };
+/** Recent readings of both directions, newest last. */
+export type LiveHistory = {
+  received: readonly number[];
+  sent: readonly number[];
+};
 export type LiveTraffic = {
   /** Usage collection is on, so rates can exist. Undefined until the first answer. */
   enabled?: boolean;
@@ -16,7 +22,9 @@ export type LiveTraffic = {
   error: boolean;
   rates: Record<string, LiveRate>;
   /** Combined rate of every collected connection, newest last. */
-  total: { received: readonly number[]; sent: readonly number[] };
+  total: LiveHistory;
+  /** The last minute per connection, for its chart. */
+  history: Record<string, LiveHistory>;
   /** Received + sent per connection, newest last. */
   trends: Record<string, readonly number[]>;
 };
@@ -26,8 +34,17 @@ const idle: LiveTraffic = {
   error: false,
   rates: {},
   total: { received: [], sent: [] },
+  history: {},
   trends: {},
 };
+
+// The minute on screen stays when the person moves between the dashboard,
+// Connections and Traffic; after a longer pause it would show a gap as if it
+// were steady, so it starts over.
+const keepFor = 15_000;
+let last: { at: number; state: LiveTraffic } | undefined;
+const recent = () =>
+  last && Date.now() - last.at < keepFor ? last.state : idle;
 
 const none: ReadonlySet<string> = new Set();
 
@@ -38,6 +55,7 @@ function accept(
   current: LiveTraffic,
   sample: TrafficLive,
   uncounted: ReadonlySet<string>,
+  keep: number,
 ): LiveTraffic {
   if (!sample.enabled) return { ...idle, enabled: false };
   const rates: Record<string, LiveRate> = {};
@@ -51,28 +69,41 @@ function accept(
   }
   const ready = sample.window_seconds > 0;
   if (!ready) return { ...current, enabled: true, ready, error: false, rates };
+  const history: Record<string, LiveHistory> = {};
   const trends: Record<string, readonly number[]> = {};
-  for (const [id, r] of Object.entries(rates))
-    trends[id] = pushSample(current.trends[id] ?? [], r.received + r.sent);
+  for (const [id, r] of Object.entries(rates)) {
+    const before = current.history[id];
+    const received = pushSample(before?.received ?? [], r.received, keep);
+    const sent = pushSample(before?.sent ?? [], r.sent, keep);
+    history[id] = { received, sent };
+    trends[id] = received.map((value, i) => value + sent[i]);
+  }
   return {
     enabled: true,
     ready,
     error: Boolean(sample.error),
     rates,
+    history,
     trends,
     total: {
-      received: pushSample(current.total.received, received),
-      sent: pushSample(current.total.sent, sent),
+      received: pushSample(current.total.received, received, keep),
+      sent: pushSample(current.total.sent, sent, keep),
     },
   };
 }
 
-/** Polls metrics/live; slows to 30 s while usage collection is off. */
+/** Polls metrics/live at the shared live pace (lib/refresh); slows to 30 s while usage collection is off. */
 export function useLiveTraffic(
   enabled = true,
   uncounted: ReadonlySet<string> = none,
 ): LiveTraffic {
-  const [state, setState] = useState<LiveTraffic>(idle);
+  const [state, setState] = useState<LiveTraffic>(recent);
+  useEffect(() => {
+    if (state.ready) last = { at: Date.now(), state };
+  }, [state]);
+  const { choice, nonce } = useRefresh("live");
+  const paused = choice === "off";
+  const keep = minuteSamples(refreshSeconds(choice));
   usePoll(
     async (signal) => {
       try {
@@ -81,29 +112,45 @@ export function useLiveTraffic(
           undefined,
           signal,
         );
-        if (!signal.aborted) setState((s) => accept(s, sample, uncounted));
+        if (!signal.aborted)
+          setState((s) => accept(s, sample, uncounted, keep));
       } catch {
         if (!signal.aborted && !document.hidden)
           setState((s) => ({ ...s, error: true }));
       }
     },
-    { seconds: state.enabled === false ? 30 : 2, enabled },
+    {
+      seconds: state.enabled === false ? 30 : refreshSeconds(choice),
+      // Off freezes the rates; Refresh now still takes one sample.
+      enabled: enabled && (!paused || nonce > 0),
+      manual: paused,
+      restartOn: nonce,
+    },
   );
   return state;
 }
 
 export const useLive = () => useContext(LiveContext);
 
-/** The busiest connections right now, highest combined rate first. */
+/** A rate over the last ten seconds or so, for ranking. */
+const steady = (trend: readonly number[]) => {
+  const recent = trend.slice(-8);
+  return recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length);
+};
+
+/**
+ * The busiest connections right now. They rank by their last few samples, so
+ * two that are close do not swap places with every reading.
+ */
 export function useBusiest(limit: number) {
-  const { rates } = useLive();
+  const { rates, trends } = useLive();
   return useMemo(
     () =>
       Object.entries(rates)
         .map(([id, r]) => ({ id, ...r, total: r.received + r.sent }))
         .filter((r) => r.total > 0)
-        .sort((a, b) => b.total - a.total)
+        .sort((a, b) => steady(trends[b.id] ?? []) - steady(trends[a.id] ?? []))
         .slice(0, limit),
-    [rates, limit],
+    [rates, trends, limit],
   );
 }

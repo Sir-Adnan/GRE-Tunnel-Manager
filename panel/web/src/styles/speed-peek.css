@@ -1,0 +1,57 @@
+/* One connection's last minute, opened from its live speed
+   (features/traffic/SpeedPeek): two figures over the live chart. A popover on
+   larger screens, a bottom sheet on phones. */
+@layer components {
+  .speed-peek {
+    @apply gap-4;
+  }
+  .speed-peek[data-slot="popover-content"] {
+    @apply w-104 max-w-[calc(100vw-2rem)] rounded-xl p-4;
+  }
+  .speed-peek > header {
+    @apply flex items-center justify-between gap-3;
+  }
+  .speed-figures {
+    @apply m-0 grid grid-cols-2;
+  }
+  .speed-figures > div {
+    @apply grid min-w-0 gap-y-1;
+  }
+  .speed-figures > div + div {
+    @apply ps-4;
+    border-inline-start: 1px solid var(--surface-line);
+  }
+  .speed-figures dt {
+    @apply flex items-center gap-1 text-xs leading-4 text-muted-foreground [&_svg]:size-3.5;
+  }
+  .speed-figures dt svg {
+    color: var(--dir);
+  }
+  .speed-figures dd {
+    @apply m-0 text-xl leading-7 font-semibold tracking-tight whitespace-nowrap tabular-nums;
+  }
+  .speed-figures dd small {
+    @apply text-xs font-normal tracking-normal text-muted-foreground;
+  }
+  .speed-figures dd.speed-facts {
+    @apply flex flex-col text-xs leading-5 font-normal tracking-normal text-muted-foreground;
+  }
+  .speed-facts bdi {
+    @apply text-foreground;
+  }
+  .speed-peek .live-chart {
+    @apply h-44 min-h-0 flex-none pt-1;
+  }
+
+  /* A speed in a table column is a button too, with a target of its own. */
+  button.live-rate {
+    @apply relative cursor-pointer rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  button.live-rate::before {
+    content: "";
+    @apply absolute -inset-x-2 -inset-y-1 rounded-lg transition-colors;
+  }
+  button.live-rate:is(:hover, [data-state="open"])::before {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+}

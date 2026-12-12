@@ -10,6 +10,8 @@ export type PollOptions = {
   timeoutMs?: number;
   /** Restart (and run at once) when this value changes, e.g. the id of the record being polled. */
   restartOn?: unknown;
+  /** Refresh is off: run once on start (and on each restart) only, with no timer and no reload on return. */
+  manual?: boolean;
 };
 
 /**
@@ -25,6 +27,7 @@ export function usePoll(
     immediate = true,
     timeoutMs = 12000,
     restartOn,
+    manual = false,
   }: PollOptions,
 ) {
   const latest = useRef(task);
@@ -32,7 +35,7 @@ export function usePoll(
     latest.current = task;
   });
   useEffect(() => {
-    if (!enabled || !(seconds > 0)) return;
+    if (!enabled || (!manual && !(seconds > 0))) return;
     let disposed = false,
       running = false;
     let request: AbortController | undefined;
@@ -52,10 +55,12 @@ export function usePoll(
     }
     const visible = () => {
       if (document.hidden) request?.abort();
-      else if (immediate) void run();
+      else if (immediate && !manual) void run();
     };
-    if (immediate) void run();
-    const timer = window.setInterval(() => void run(), seconds * 1000);
+    if (immediate || manual) void run();
+    const timer = manual
+      ? undefined
+      : window.setInterval(() => void run(), seconds * 1000);
     document.addEventListener("visibilitychange", visible);
     return () => {
       disposed = true;
@@ -63,5 +68,5 @@ export function usePoll(
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [enabled, seconds, immediate, timeoutMs, restartOn]);
+  }, [enabled, seconds, immediate, timeoutMs, restartOn, manual]);
 }

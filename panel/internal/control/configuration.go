@@ -107,18 +107,24 @@ func (m *Manager) Configuration(ctx context.Context, in ConfigInput) (ConfigView
 	parts := strings.SplitN(strings.TrimPrefix(in.ID, "gtm-"), "-", 3)
 	v.Engine = parts[0]
 	// Only known generated units may select their fixed companion config.
-	if !strings.Contains(unit, "Description=Traffic Manager") || !strings.Contains(unit, filepath.Join(m.ConfigDir, in.ID+".toml")) {
+	name := reverseConfigName(in.ID)
+	if !strings.Contains(unit, "Description=Traffic Manager") || !strings.Contains(unit, filepath.Join(m.ConfigDir, name)) {
 		return v, errors.New("unrecognized manager unit")
 	}
-	raw, e := boundedConfig(m.ConfigDir, in.ID+".toml")
+	raw, e := boundedConfig(m.ConfigDir, name)
 	if e != nil {
 		return v, e
 	}
-	text, e := redactReverse(raw)
+	var text string
+	if v.Engine == "gost" {
+		_, text, e = readGost(raw, parts[1])
+	} else {
+		text, e = redactReverse(raw)
+	}
 	if e != nil {
 		return v, e
 	}
-	v.Files = append(v.Files, ConfigFile{Name: in.ID + ".toml", Path: filepath.Join(m.ConfigDir, in.ID+".toml"), Text: text, Kind: "redacted"})
+	v.Files = append(v.Files, ConfigFile{Name: name, Path: filepath.Join(m.ConfigDir, name), Text: text, Kind: "redacted"})
 	return v, nil
 }
 func (m *Manager) connectionView(ctx context.Context, c model.Connection) (ConfigView, error) {
@@ -257,12 +263,12 @@ func boundedConfig(dir, name string) (string, error) {
 }
 
 var assignment = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9_.]*)\s*=\s*(.+)$`)
-var scalar = regexp.MustCompile(`^("[a-zA-Z0-9_ .:/\[\]+=\-]*"|true|false|[0-9]+|\[\{ single = [0-9]+ \}\])$`)
-var tableName = regexp.MustCompile(`^\[(server|client)(\.(transport(\.(tcp|noise))?|services\."[a-zA-Z0-9_-]+"))?\]$`)
+var scalar = regexp.MustCompile(`^("[a-zA-Z0-9_ .:/\[\]+=\-]*"|true|false|[0-9]+|\[\{ single = [0-9]+ \}\]|\["[0-9a-fA-F.:\[\]]+=[0-9.]+:[0-9]+"\])$`)
+var tableName = regexp.MustCompile(`^\[(server|client)(\.(transport(\.(tcp|noise|websocket|tls))?|services\."[a-zA-Z0-9_-]+"))?\]$`)
 
 func redactReverse(raw string) (string, error) {
-	allowed := strings.Fields("log.to bindAddr bindPort quicBindPort kcpBindPort proxyBindAddr allowPorts auth.method auth.token transport.tls.force transport.tcpMux serverAddr serverPort transport.protocol transport.tls.enable transport.tls.trustedCaFile name type localIP localPort remotePort loadBalancer.group loadBalancer.groupKey healthCheck.type healthCheck.timeoutSeconds healthCheck.maxFailed healthCheck.intervalSeconds bind_addr remote_addr retry_interval nodelay keepalive_secs keepalive_interval pattern local_private_key remote_public_key token local_addr")
-	secret := map[string]bool{"auth.token": true, "loadBalancer.groupKey": true, "token": true, "local_private_key": true}
+	allowed := strings.Fields("log.to bindAddr bindPort quicBindPort kcpBindPort proxyBindAddr allowPorts auth.method auth.token transport.tls.force transport.tcpMux serverAddr serverPort transport.protocol transport.tls.enable transport.tls.trustedCaFile name type localIP localPort remotePort loadBalancer.group loadBalancer.groupKey healthCheck.type healthCheck.timeoutSeconds healthCheck.maxFailed healthCheck.intervalSeconds bind_addr remote_addr retry_interval nodelay keepalive_secs keepalive_interval pattern local_private_key remote_public_key token local_addr transport accept_udp keepalive_period heartbeat channel_size mux_con mux_version mux_framesize mux_recievebuffer mux_streambuffer sniffer web_port skip_optz log_level tls_cert tls_key ports connection_pool aggressive_pool dial_timeout tls pkcs12 pkcs12_password trusted_root hostname")
+	secret := map[string]bool{"auth.token": true, "loadBalancer.groupKey": true, "token": true, "local_private_key": true, "pkcs12_password": true}
 	var lines []string
 	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
@@ -295,7 +301,12 @@ func greConfigProjection(raw string) (string, error) {
 	var lines []string
 	for _, line := range strings.Split(raw, "\n") {
 		if strings.HasPrefix(line, "Exec") {
-			if !(strings.HasPrefix(line, "ExecStart=/sbin/ip ") || strings.HasPrefix(line, "ExecStop=/sbin/ip ") || strings.HasPrefix(line, "ExecStopPost=-/sbin/ip ")) || strings.ContainsAny(line, ";$`%\\") {
+			// GRE over UDP loads its kernel module before ip fou add.
+			if line == "ExecStartPre=-/sbin/modprobe fou" {
+				lines = append(lines, line)
+				continue
+			}
+			if !(strings.HasPrefix(line, "ExecStart=/sbin/ip ") || strings.HasPrefix(line, "ExecStartPre=-/sbin/ip ") || strings.HasPrefix(line, "ExecStop=/sbin/ip ") || strings.HasPrefix(line, "ExecStopPost=-/sbin/ip ")) || strings.ContainsAny(line, ";$`%\\") {
 				return "", errors.New("custom GRE commands cannot be previewed")
 			}
 			lines = append(lines, line)

@@ -12,9 +12,10 @@
   --text-body--line-height: 1.375rem;
   --text-sub: 1rem;
   --text-sub--line-height: 1.5rem;
-  --text-title: 1.25rem;
+  /* Headings ease down on phones instead of jumping at a breakpoint. */
+  --text-title: clamp(1.125rem, 0.95rem + 0.75vw, 1.25rem);
   --text-title--line-height: 1.75rem;
-  --text-display: 1.75rem;
+  --text-display: clamp(1.375rem, 1.05rem + 1.4vw, 1.75rem);
   --text-display--line-height: 2.25rem;
 }
 
@@ -95,5 +96,25 @@
   .bidi-name {
     unicode-bidi: plaintext;
     text-align: start;
+  }
+  /* A cut name loses its end, not its start, and still sits on the Persian side of its row. */
+  :where([dir="rtl"]) .truncate:has(> bdi:only-child) {
+    unicode-bidi: plaintext;
+    text-align: start;
+    width: fit-content;
+    max-width: 100%;
+  }
+  :where([dir="rtl"]) bdi.truncate {
+    text-align: right;
+  }
+  /* A left-to-right value (IP, path, command, "a → b") as its own line or flex row: it keeps its
+     order but lines up with the Persian text around it instead of the left edge. */
+  .ltr-value {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+  :where([dir="rtl"]) .ltr-value {
+    text-align: right;
+    justify-content: flex-end;
   }
 }

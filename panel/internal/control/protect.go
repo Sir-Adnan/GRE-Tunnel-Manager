@@ -138,6 +138,10 @@ func (m *Manager) executeGuarded(ctx context.Context, r Request) (any, error) {
 			if r.GRE.ID > 0 {
 				owners = append(owners, greOwner(r.GRE.ID))
 			}
+		case "gre-create-many":
+			for _, g := range r.GREs {
+				owners = append(owners, greOwner(g.ID))
+			}
 		default:
 			for _, s := range r.Selected {
 				owners = append(owners, s.ID)

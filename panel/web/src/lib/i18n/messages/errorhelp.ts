@@ -8,7 +8,7 @@ export const errorhelp = {
   ehUnknown: ["The operation failed", "عملیات انجام نشد"],
   ehUnknownFix: [
     "Nothing was changed by the failed step. Read the details below; if it repeats, run the connection's check or the server review under Maintenance.",
-    "مرحله‌ی ناموفق چیزی را تغییر نداد. جزئیات پایین را بخوانید؛ اگر تکرار شد، بررسی اتصال یا بازبینی سرور در بخش نگهداری را اجرا کنید.",
+    "مرحلهٔ ناموفق چیزی را تغییر نداد. جزئیات پایین را بخوانید؛ اگر تکرار شد، بررسی اتصال یا بازبینی سرور در بخش نگهداری را اجرا کنید.",
   ],
   ehReload: ["Reload and try again", "بارگذاری دوباره"],
   ehOpen_firewall: ["Open Firewall", "باز کردن فایروال"],
@@ -19,7 +19,7 @@ export const errorhelp = {
   eh_portInUse: ["This port is already in use", "این پورت در حال استفاده است"],
   ehFix_portInUse: [
     "Another connection or program on this server listens on it. Choose a different entrance port, or remove or stop what uses it first.",
-    "اتصال یا برنامه‌ی دیگری روی این سرور به آن گوش می‌دهد. پورت ورودی دیگری انتخاب کنید یا اول آن را حذف یا متوقف کنید.",
+    "اتصال یا برنامهٔ دیگری روی این سرور به آن گوش می‌دهد. پورت ورودی دیگری انتخاب کنید یا اول آن را حذف یا متوقف کنید.",
   ],
   eh_legacyPort: [
     "An old installation uses this port",
@@ -27,7 +27,7 @@ export const errorhelp = {
   ],
   ehFix_legacyPort: [
     "A forward from an older version still holds it. Import it, or retire the old installation from Maintenance, then try again.",
-    "یک فوروارد از نسخه‌ی قدیمی هنوز آن را نگه داشته است. آن را وارد کنید یا نصب قدیمی را از بخش نگهداری بازنشسته کنید و دوباره امتحان کنید.",
+    "یک فوروارد از نسخهٔ قدیمی هنوز آن را نگه داشته است. آن را وارد کنید یا نصب قدیمی را از بخش نگهداری بازنشسته کنید و دوباره امتحان کنید.",
   ],
   eh_loop: [
     "The destination points back to this connection",
@@ -43,7 +43,7 @@ export const errorhelp = {
   ],
   ehFix_stale: [
     "Someone, another tab or an automatic task saved a newer version. Reload to see it, then make your change again.",
-    "کسی، تب دیگری یا یک کار خودکار نسخه‌ی جدیدتری ذخیره کرده است. بارگذاری دوباره کنید و تغییرتان را دوباره انجام دهید.",
+    "کسی، تب دیگری یا یک کار خودکار نسخهٔ جدیدتری ذخیره کرده است. بارگذاری دوباره کنید و تغییرتان را دوباره انجام دهید.",
   ],
   eh_serverDNS: [
     "The server's DNS change did not take effect",
@@ -59,7 +59,7 @@ export const errorhelp = {
   ],
   ehFix_nameResolve: [
     "Check the spelling and that the name has an address of the connection's IP version, or enter the destination's IP instead.",
-    "املای نام را بررسی کنید و مطمئن شوید آدرسی با نسخه‌ی IP همین اتصال دارد، یا به‌جای آن IP مقصد را وارد کنید.",
+    "املای نام را بررسی کنید و مطمئن شوید آدرسی با نسخهٔ IP همین اتصال دارد، یا به‌جای آن آی‌پی مقصد را وارد کنید.",
   ],
   eh_firewall: [
     "The firewall change was not completed",
@@ -67,15 +67,15 @@ export const errorhelp = {
   ],
   ehFix_firewall: [
     "The previous firewall rules were kept where possible. Open Firewall to see what blocks traffic and fix it there.",
-    "تا جای ممکن قوانین قبلی فایروال حفظ شد. صفحه‌ی فایروال را باز کنید تا ببینید چه چیزی جلوی ترافیک را می‌گیرد و همان‌جا رفعش کنید.",
+    "تا جای ممکن قوانین قبلی فایروال حفظ شد. صفحهٔ فایروال را باز کنید تا ببینید چه چیزی جلوی ترافیک را می‌گیرد و همان‌جا رفعش کنید.",
   ],
   eh_entranceIP: [
     "This server no longer has that IP",
-    "این سرور دیگر آن IP را ندارد",
+    "این سرور دیگر آن آی‌پی را ندارد",
   ],
   ehFix_entranceIP: [
     "The entrance address is not assigned here (the server's IP may have changed). Set the entrance to all addresses, or pick one of the server's current IPs.",
-    "آدرس ورودی روی این سرور نیست (شاید IP سرور عوض شده باشد). ورودی را روی همه‌ی آدرس‌ها بگذارید یا یکی از IPهای فعلی سرور را انتخاب کنید.",
+    "آدرس ورودی روی این سرور نیست (شاید آی‌پی سرور عوض شده باشد). ورودی را روی همهٔ آدرس‌ها بگذارید یا یکی از آی‌پی‌های فعلی سرور را انتخاب کنید.",
   ],
   eh_mixedFamily: [
     "IPv4 and IPv6 destinations are mixed",
@@ -83,16 +83,16 @@ export const errorhelp = {
   ],
   ehFix_mixedFamily: [
     "A kernel forward uses one IP version. Keep destinations of one version, or make a second connection for the other.",
-    "فوروارد کرنل فقط یک نسخه‌ی IP دارد. مقصدها را از یک نسخه نگه دارید یا برای نسخه‌ی دیگر اتصال جداگانه بسازید.",
+    "فوروارد کرنل فقط یک نسخهٔ IP دارد. مقصدها را از یک نسخه نگه دارید یا برای نسخهٔ دیگر اتصال جداگانه بسازید.",
   ],
   eh_ipv6Forwarding: ["IPv6 forwarding is off", "فوروارد IPv6 خاموش است"],
   ehFix_ipv6Forwarding: [
     "Turning it on can change how this server gets its IPv6 address, so the manager does not do it. Enable IPv6 forwarding with Router Advertisements set up, or use an IPv4 destination.",
-    "روشن کردن آن ممکن است نحوه‌ی گرفتن آدرس IPv6 سرور را تغییر دهد، پس برنامه این کار را انجام نمی‌دهد. فوروارد IPv6 را همراه با تنظیم Router Advertisement روشن کنید یا از مقصد IPv4 استفاده کنید.",
+    "روشن کردن آن ممکن است نحوهٔ گرفتن آدرس IPv6 سرور را تغییر دهد، پس برنامه این کار را انجام نمی‌دهد. فوروارد IPv6 را همراه با تنظیم Router Advertisement روشن کنید یا از مقصد IPv4 استفاده کنید.",
   ],
   eh_missingTool: [
     "A required program is not installed",
-    "برنامه‌ی لازم نصب نیست",
+    "برنامهٔ لازم نصب نیست",
   ],
   ehFix_missingTool: [
     "Install the engine this connection uses from Components, then save again.",

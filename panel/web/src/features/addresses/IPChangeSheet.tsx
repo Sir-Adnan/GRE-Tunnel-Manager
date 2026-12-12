@@ -227,7 +227,7 @@ function Form({
       <div className="flex min-h-0 flex-1 flex-col">
         {head}
         <div className="fw-sheet-body">
-          <p className="ip-move" dir="ltr">
+          <p className="ip-move ltr-value" dir="ltr">
             <bdi className="font-mono">{old}</bdi>
             <ArrowRight className="size-4 shrink-0" aria-hidden />
             <bdi className="font-mono">{next}</bdi>

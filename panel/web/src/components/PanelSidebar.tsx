@@ -15,7 +15,6 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { AccessStatus } from "@/components/AccessStatus";
 import { Logo } from "@/components/shared";
 import { navGroups } from "@/components/nav-items";
 import { LocaleContext, useT } from "@/lib/i18n";
@@ -187,9 +186,6 @@ export function PanelSidebar({
               </button>
             )}
           </div>
-          <span className="group-data-[collapsible=icon]:hidden">
-            <AccessStatus />
-          </span>
         </div>
       </SidebarFooter>
     </Sidebar>

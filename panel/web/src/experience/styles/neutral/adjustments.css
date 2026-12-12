@@ -16,8 +16,8 @@
     --success
   ); /* derived: success already reads 4.5:1 on background, card */
   --warning-text: oklch(
-    0.57 0.12 75
-  ); /* derived from warning (oklch(0.8 0.15 75)): lightness moved to read 4.5:1 on background, card (lightness −0.23, chroma −20%) */
+    0.55 0.12 75
+  ); /* derived from warning (oklch(0.8 0.15 75)): lightness moved to read 4.5:1 on background, card and a warning tint (lightness −0.25, chroma −20%) */
 }
 
 [data-style="neutral"][data-mode="dark"] {

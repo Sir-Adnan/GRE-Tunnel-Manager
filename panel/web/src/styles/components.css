@@ -7,6 +7,65 @@
   .page-title {
     @apply text-title font-bold tracking-tight sm:text-display;
   }
+  .page-head {
+    @apply flex flex-wrap items-end justify-between gap-x-6 gap-y-4;
+  }
+  /* On a phone the actions fill their row, so the main one never sits alone
+     and short on a second line. */
+  @media (max-width: 39.99rem) {
+    .page-head > :not(.page-head-text):has([data-button]),
+    .overview-header > :last-child {
+      @apply w-full;
+    }
+    :is(.page-head, .overview-header)
+      > :not(.page-head-text)
+      > [data-button][data-variant="default"] {
+      /* Its own words set the least width: it moves to the next line before it
+         is cut. */
+      flex: 1 0 auto;
+    }
+  }
+  /* Cards take as many columns as the space beside the menu holds, so none is
+     squeezed on a tablet. Set --card-min for smaller cards. */
+  .card-grid {
+    @apply grid min-w-0 items-start gap-4;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, var(--card-min, 19rem)), 1fr)
+    );
+  }
+  /* Several buttons that wrap on a phone share each line instead of leaving a
+     ragged edge. */
+  @media (max-width: 39.99rem) {
+    .fill-actions > [data-button] {
+      flex: 1 1 auto;
+    }
+  }
+  .page-head-text {
+    @apply flex min-w-0 flex-1 basis-80 flex-col gap-1.5;
+  }
+  /* The page's purpose in one or two muted lines under the title (tablets and up). */
+  .page-lede {
+    @apply hidden max-w-[80ch] text-body text-muted-foreground sm:block;
+  }
+
+  /* Primary actions: the preset's color with a soft top highlight and a shadow tinted by it, so the main
+     action on a page stands out without a new color. */
+  [data-button][data-variant="default"] {
+    background-image: linear-gradient(
+      180deg,
+      color-mix(in srgb, #fff 8%, transparent),
+      transparent 70%
+    );
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent),
+      0 1px 2px color-mix(in srgb, var(--primary) 35%, transparent),
+      0 4px 12px -4px color-mix(in srgb, var(--primary) 45%, transparent);
+  }
+  /* Column headings read as labels, not content. */
+  [data-slot="table-head"] {
+    @apply text-xs font-medium text-muted-foreground;
+  }
 
   /* Cards: a hairline border, quiet elevation and, in styles that define one, a faint accent glow. */
   [data-slot="card"] {
@@ -31,8 +90,10 @@
     @apply flex flex-wrap items-end justify-between gap-4;
   }
   .host-meta {
-    @apply flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground;
+    @apply flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground lg:gap-x-2;
   }
+  /* Every tile has the same four lines; the drawing keeps to the foot, so
+     the tiles of a row end on one line whatever their texts. */
   .kpi-grid {
     @apply grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4;
   }
@@ -59,12 +120,21 @@
   .sparkline.is-wide {
     @apply m-0 h-6 w-full;
   }
-  .sparkline path {
+  .spark-line {
     fill: none;
-    stroke: var(--primary-text);
+    stroke: var(--spark, var(--primary-text));
     stroke-width: 1.5;
     stroke-linejoin: round;
     stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .spark-area {
+    fill: color-mix(in srgb, var(--spark, var(--primary)) 14%, transparent);
+    stroke: none;
+  }
+  .spark-track {
+    stroke: var(--surface-line);
+    stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
   .kpi-label {
@@ -74,8 +144,14 @@
     @apply max-w-full text-title font-semibold tracking-tight tabular-nums sm:text-display;
     overflow-wrap: anywhere;
   }
+  .kpi-value small {
+    @apply text-[0.6em] font-medium text-muted-foreground;
+  }
   .kpi-detail {
     @apply max-w-full truncate text-xs text-muted-foreground;
+  }
+  .kpi-visual {
+    @apply mt-auto flex h-8 w-full items-end pt-2;
   }
   .kpi.is-alert {
     box-shadow:
@@ -90,24 +166,11 @@
   .kpi.is-ok .kpi-label svg {
     color: var(--success-text);
   }
-  .overview-grid {
-    @apply grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)];
-  }
   .attention-card[data-state="alert"] {
     border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
   }
   .attention-row {
     @apply flex w-full items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted;
-  }
-  .overview-metrics {
-    @apply grid min-w-0 grid-cols-3 overflow-hidden rounded-xl border bg-card;
-  }
-  .overview-metric {
-    @apply flex min-w-0 flex-col gap-2 p-3 sm:p-5;
-    border-inline-end: 1px solid var(--border);
-  }
-  .overview-metric:last-child {
-    border-inline-end: 0;
   }
   .stats-grid {
     @apply grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4;
@@ -131,6 +194,17 @@
     @apply relative inline-block size-2 shrink-0 rounded-full bg-success;
   }
 
+  /* The pace of live readings on their card (components/LivePace). */
+  .live-pace {
+    @apply shrink-0 tabular-nums;
+  }
+  .live-pace .live-dot {
+    @apply me-0.5;
+  }
+  .live-pace:not([data-live]) .live-dot {
+    @apply bg-muted-foreground after:hidden;
+  }
+
   /* Status in connection lists: a tinted icon chip, and the runtime badge colored by the same tone. */
   .status-chip {
     @apply grid size-9 shrink-0 place-items-center text-muted-foreground;
@@ -143,71 +217,24 @@
   .status-chip svg {
     @apply size-4;
   }
-  :is(.status-chip, .status-badge, .route-chain)[data-tone="ok"] {
+  :is(.status-chip, .status-badge)[data-tone="ok"] {
     --tone: var(--success-text);
   }
-  :is(.status-chip, .status-badge, .route-chain)[data-tone="warn"] {
+  :is(.status-chip, .status-badge)[data-tone="warn"] {
     --tone: var(--warning-text);
   }
-  :is(.status-chip, .status-badge, .route-chain)[data-tone="problem"] {
+  :is(.status-chip, .status-badge)[data-tone="problem"] {
     --tone: var(--destructive-text);
   }
   .status-chip:is([data-tone="ok"], [data-tone="warn"], [data-tone="problem"]) {
     color: var(--tone);
   }
+  /* Plain words where a pill would be one more box on a card. */
+  .status-badge.is-plain {
+    @apply inline-flex items-center gap-1.5 ps-1 font-medium text-foreground;
+  }
   .status-badge[data-tone] .status-dot {
     background: var(--tone, var(--muted-foreground));
-  }
-
-  /* Route chain: entrance ports, a wire that carries the tone, destinations. The arrowhead points to the
-     inline end, so it reads right-to-left in Persian. */
-  /* One row that never wraps: the wire only takes the room that is left (up
-     to 4rem), so it is never stranded at the end of a line, and a destination
-     that does not fit wraps inside its own chip, between address and port. */
-  .route-chain {
-    @apply flex min-w-0 max-w-full flex-nowrap items-center gap-x-1.5;
-  }
-  .route-chain > .chain-node {
-    @apply shrink-0;
-  }
-  .route-chain > .chain-node.is-target {
-    flex: 0 1 auto;
-  }
-  .chain-node {
-    @apply inline-flex min-w-0 max-w-full items-center rounded-md px-1.5 py-0.5 font-mono text-xs;
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  }
-  .chain-node.is-target {
-    @apply px-1.5 py-0;
-  }
-  .chain-ports {
-    overflow-wrap: break-word;
-  }
-  .chain-protocol {
-    @apply font-sans text-[11px] font-semibold text-muted-foreground;
-  }
-  .chain-wire {
-    @apply relative h-0.5 me-1 max-w-16 min-w-3 grow basis-0;
-    color: var(--tone, var(--muted-foreground));
-    background: repeating-linear-gradient(
-      90deg,
-      currentColor 0 4px,
-      transparent 4px 8px
-    );
-    opacity: 0.85;
-  }
-  .chain-wire::after {
-    content: "";
-    position: absolute;
-    inset-inline-end: -3px;
-    top: 50%;
-    translate: 0 -50%;
-    border-block: 4px solid transparent;
-    border-inline-start: 6px solid currentColor;
-  }
-  .route-chain[data-tone="off"] .chain-wire,
-  .route-chain[data-tone="pending"] .chain-wire {
-    opacity: 0.5;
   }
 
   /* Connection lists */
@@ -248,6 +275,19 @@
   .segmented > button[data-state="on"] {
     @apply bg-background font-medium text-foreground;
     box-shadow: var(--elevation-1);
+  }
+  /* Auto-refresh (components/RefreshMenu): a trigger that states the pace, a popover per scope. */
+  .refresh-trigger {
+    @apply max-w-full;
+  }
+  .refresh-trigger[data-off] {
+    @apply text-muted-foreground;
+  }
+  .refresh-menu {
+    @apply flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-4 p-4;
+  }
+  .refresh-row {
+    @apply flex min-w-0 flex-col gap-2 border-t pt-3;
   }
   .segmented-count {
     @apply rounded-full bg-muted px-1.5 text-[11px] leading-5 tabular-nums text-muted-foreground;
@@ -345,7 +385,7 @@
     @apply block h-1.5 w-5 rounded-full;
   }
   .theme-default {
-    @apply shrink-0 rounded-full border px-1.5 text-[10px] leading-4 text-muted-foreground;
+    @apply shrink-0 rounded-full border px-1.5 text-[11px] leading-4 text-muted-foreground;
   }
   .style-row {
     @apply flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted;
@@ -414,58 +454,6 @@
     width: 24px;
     height: 24px;
   }
-
-  /* Sign-in */
-  .login-shell {
-    @apply flex min-h-dvh flex-col px-5 sm:px-12;
-    background:
-      radial-gradient(
-        ellipse at 20% 45%,
-        color-mix(in srgb, var(--primary) 7%, transparent),
-        transparent 55%
-      ),
-      var(--background);
-  }
-  .login-top {
-    @apply flex h-24 items-center justify-between;
-  }
-  .login-center {
-    @apply mx-auto grid w-full max-w-5xl flex-1 items-center justify-items-center gap-12 py-10 lg:grid-cols-2 lg:gap-24;
-  }
-  .login-intro {
-    @apply hidden flex-col items-start gap-6 lg:flex;
-  }
-  .login-intro h1 {
-    @apply text-5xl font-semibold leading-[1.25] tracking-tight;
-  }
-  [lang="fa"] .login-intro h1 {
-    line-height: 1.5;
-  }
-  .login-intro p {
-    @apply max-w-sm text-sm leading-7 text-muted-foreground;
-  }
-  .connection-art {
-    @apply mt-6 flex w-full items-center;
-  }
-  .connection-art span {
-    @apply flex size-16 shrink-0 items-center justify-center rounded-2xl border border-border bg-card text-muted-foreground;
-  }
-  .connection-art .connection-art-center {
-    @apply size-20 border-primary/30 bg-primary/10 text-primary-text;
-  }
-  .connection-art i {
-    @apply h-px flex-1;
-    background: linear-gradient(
-      90deg,
-      var(--border),
-      color-mix(in srgb, var(--primary) 60%, var(--border)),
-      var(--border)
-    );
-    background-size: 200% 100%;
-  }
-  .login-bottom {
-    @apply flex items-center justify-between gap-4 border-t border-border py-6 text-[10px] tracking-widest text-muted-foreground;
-  }
 }
 @media (max-width: 639px) {
   [data-slot="dropdown-menu-item"] {
@@ -475,11 +463,16 @@
   .segmented > button {
     min-height: 40px;
   }
-  [data-slot="button"][data-size="sm"] {
+  /* A button whose label hides on phones is as narrow as its icon. */
+  [data-button] {
+    min-width: 36px;
+  }
+  [data-button][data-size="sm"],
+  [data-slot="tabs-trigger"] {
     min-height: 36px;
   }
-  [data-slot="button"][data-size="icon-sm"],
-  [data-slot="button"][data-size="icon-xs"] {
+  [data-button][data-size="icon-sm"],
+  [data-button][data-size="icon-xs"] {
     min-width: 36px;
     min-height: 36px;
   }
@@ -524,6 +517,38 @@
   .connection-search {
     @apply relative min-w-0 flex-1 basis-full sm:max-w-80 sm:basis-48;
   }
+  /* Phones: search, then the list options and the menu in one row. */
+  .connection-toolbar.is-phone {
+    @apply flex-nowrap;
+  }
+  .connection-toolbar.is-phone .connection-search {
+    @apply max-w-none basis-auto;
+  }
+  .connection-toolbar [data-active] {
+    color: var(--primary-text);
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  }
+  .filter-count {
+    @apply pointer-events-none absolute end-1 top-1 grid size-4 place-items-center rounded-full text-[10px] leading-none font-semibold tabular-nums;
+    background: var(--primary);
+    color: var(--button-primary-foreground, var(--primary-foreground));
+  }
+  .filter-sheet {
+    @apply gap-5;
+  }
+  .filter-sheet section {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .filter-sheet h3 {
+    @apply text-xs font-medium text-muted-foreground;
+  }
+  /* Every choice in view: two equal columns instead of a scrolling row. */
+  .segmented.is-grid {
+    @apply grid w-full grid-cols-2 self-stretch overflow-visible;
+  }
+  .segmented.is-grid > button {
+    @apply w-full justify-center;
+  }
   .connection-filter {
     @apply min-w-0 flex-1 sm:w-44 sm:flex-none;
   }
@@ -531,7 +556,7 @@
     @apply flex min-w-0 basis-full items-center gap-2 sm:ms-auto sm:basis-auto;
   }
   .connection-cards {
-    @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-3;
+    @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-3;
   }
   .connection-card-header {
     @apply flex min-w-0 items-center gap-3;
@@ -539,51 +564,17 @@
   .connection-card-identity {
     @apply flex min-w-0 flex-1 flex-col items-start;
   }
+  .connection-card-facts {
+    @apply flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground;
+  }
+  /* The switch keeps its touch padding, its edge meets the card's end edge. */
+  .connection-card-header > :last-child:not(.connection-card-identity) {
+    margin-inline-end: -0.375rem;
+  }
   .connection-card {
     @apply surface flex min-w-0 flex-col rounded-xl transition-[box-shadow,background-color];
     gap: var(--list-gap);
     padding: var(--card-pad);
-  }
-  /* A route host (connection card, dashboard row) sizes its own route: below
-     26rem the route stacks (listener,
-     a short wire pointing down, destination), so an address always has the
-     card's full width and never splits. */
-  .route-host,
-  .connection-card {
-    container-type: inline-size;
-  }
-  @container (max-width: 26rem) {
-    :is(.route-host, .connection-card) .route-chain {
-      @apply flex-col items-start gap-y-1;
-    }
-    :is(.route-host, .connection-card) .route-chain > .chain-node.is-target {
-      @apply max-w-full;
-    }
-    :is(.route-host, .connection-card) .chain-wire {
-      flex: none;
-      width: 2px;
-      height: 0.75rem;
-      min-width: 0;
-      max-width: none;
-      margin: 0;
-      margin-inline-start: 1rem;
-      background: repeating-linear-gradient(
-        180deg,
-        currentColor 0 3px,
-        transparent 3px 6px
-      );
-      animation: none;
-    }
-    :is(.route-host, .connection-card) .chain-wire::after {
-      inset-inline-end: auto;
-      left: 50%;
-      top: auto;
-      bottom: -3px;
-      translate: -50% 0;
-      border-block: 0;
-      border-inline: 4px solid transparent;
-      border-top: 5px solid currentColor;
-    }
   }
   /* While selecting, a tap toggles the card, so text is not selected. */
   .connection-card[data-selecting] {
@@ -659,12 +650,15 @@
       order: 9;
     }
   }
-  .connection-card-footer {
-    @apply -mb-1 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-2;
+  /* The card's foot: two named actions share the width, the menu closes it. */
+  .card-actions {
+    @apply flex min-w-0 items-center gap-1 border-t;
+    margin: 0 calc(var(--card-pad) * -0.5) calc(var(--card-pad) * -0.5);
+    padding-top: calc(var(--card-pad) * 0.375);
     border-color: var(--surface-line);
   }
-  .connection-card-state {
-    @apply flex min-w-0 items-center gap-2;
+  .card-actions > [data-button]:not([data-size="icon"]) {
+    @apply min-w-0 flex-1 text-muted-foreground;
   }
   /* An IPv4 address and a port each stay whole; only the gap between them
      (a <wbr>) may break. IPv6 can be longer than a phone, so it may break. */
@@ -677,21 +671,6 @@
   .endpoint-value[data-v6] > span:first-child {
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-  /* A destination is a button: tap copies it (one address) or lists them. */
-  .endpoint-copy {
-    @apply inline-flex min-w-0 max-w-full cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm py-0.5 text-start font-mono text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring;
-    color: inherit;
-  }
-  .endpoint-copy:hover {
-    color: var(--primary-text, var(--primary));
-  }
-  .endpoint-copy-icon {
-    @apply size-3 shrink-0 text-muted-foreground opacity-60 transition-opacity;
-  }
-  .endpoint-copy:hover .endpoint-copy-icon,
-  .endpoint-copy:focus-visible .endpoint-copy-icon {
-    @apply opacity-100;
   }
   /* Live speed beside a connection: down and up, quiet when idle. */
   .live-rate {
@@ -706,14 +685,14 @@
   .live-rate-dir {
     @apply inline-flex items-center gap-0.5 whitespace-nowrap [&_svg]:size-3;
   }
-  .live-rate-dir:first-child svg {
+  .live-rate-dir[data-way="in"] svg {
     color: var(--success-text, var(--primary));
   }
-  .live-rate-dir:last-child svg {
+  .live-rate-dir[data-way="out"] svg {
     color: var(--primary-text, var(--primary));
   }
-  .live-rate[data-idle] {
-    @apply opacity-60;
+  .live-rate:not([data-idle]) {
+    @apply text-foreground;
   }
   .settings-workspace {
     @apply min-w-0 gap-5;
@@ -726,5 +705,81 @@
   }
   .settings-panel[data-state="inactive"] {
     display: none;
+  }
+}
+
+/* Setup steps: a numbered rail; done steps check off, the current one is
+   highlighted. Logical properties keep RTL and LTR alike. */
+@layer components {
+  .steps {
+    @apply flex min-w-0 flex-col;
+  }
+  .step {
+    @apply relative flex min-w-0 gap-3 pb-5 last:pb-0;
+  }
+  /* The rail between two marks. */
+  .step:not(:last-child)::before {
+    content: "";
+    @apply absolute top-8 bottom-1 w-px;
+    inset-inline-start: calc(0.875rem - 0.5px);
+    background: var(--surface-line);
+  }
+  .step[data-state="done"]:not(:last-child)::before {
+    background: color-mix(in srgb, var(--primary) 45%, transparent);
+  }
+  .step-mark {
+    @apply grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums;
+    color: var(--muted-foreground);
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  .step-mark svg {
+    @apply size-3.5;
+  }
+  .step[data-state="current"] .step-mark {
+    color: var(--button-primary-foreground, var(--primary-foreground));
+    background: var(--primary);
+    box-shadow: none;
+  }
+  .step[data-state="done"] .step-mark {
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    box-shadow: none;
+  }
+  .step-body {
+    @apply flex min-w-0 flex-1 flex-col gap-2 pt-0.5;
+  }
+  .step-title {
+    @apply text-sm leading-6 font-semibold;
+  }
+  .step[data-state="done"] .step-title {
+    @apply text-muted-foreground;
+  }
+  .step-help {
+    @apply text-sm leading-7 text-muted-foreground;
+  }
+  .step-body > button,
+  .step-body > a {
+    @apply self-start;
+  }
+}
+
+/* The panel connection, in the server menu only. */
+@layer components {
+  .access-status {
+    @apply flex w-full min-w-0 items-start gap-2.5 rounded-lg p-2.5 text-xs leading-5;
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  .access-status-icon {
+    @apply mt-0.5 size-4 shrink-0;
+    color: var(--warning-text);
+  }
+  .access-status[data-secure] .access-status-icon {
+    color: var(--success-text);
+  }
+  .access-status-title {
+    @apply font-medium text-foreground;
+  }
+  .access-status-help {
+    @apply text-muted-foreground;
   }
 }

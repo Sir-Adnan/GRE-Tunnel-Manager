@@ -1,7 +1,8 @@
-// A connection's destinations in its route: one address (tap to copy) or the
-// first with a count that opens the full list, each address copyable there.
-import { useState } from "react";
-import { ChevronDown, Copy, Server } from "lucide-react";
+// The destination stop of a route line: one address (tap to copy) or the
+// first with a count that opens the full list, each with its state and
+// copyable there.
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Copy, Server } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,17 +12,19 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { HelpTip } from "@/components/help";
+import { milliseconds } from "@/features/health/format";
 import { copyText } from "@/lib/clipboard";
-import { endpointText } from "@/lib/format";
-
+import { endpointText, number } from "@/lib/format";
 import type { Connection } from "@/lib/api";
-import { useT } from "@/lib/i18n";
+import { focusContainer } from "@/lib/focus";
+import { LocaleContext, useT } from "@/lib/i18n";
+import { isOut, type TargetState } from "./route-line";
 
 /**
  * An address never breaks inside an IPv4 address or a port: the only break
  * is between the two. Long IPv6 addresses may still break at any point.
  */
-export function Endpoint({ ip, port }: { ip: string; port: number }) {
+function Endpoint({ ip, port }: { ip: string; port: number }) {
   const v6 = ip.includes(":");
   return (
     <bdi dir="ltr" className="endpoint-value" data-v6={v6 || undefined}>
@@ -32,121 +35,209 @@ export function Endpoint({ ip, port }: { ip: string; port: number }) {
   );
 }
 
-function useCopy() {
+/** Copies a value and remembers which one for a moment, so its icon can answer. */
+function useCopied() {
   const t = useT();
-  return async (text: string) => {
-    if (await copyText(text)) toast.success(`${t("copied")}: ${text}`);
-    else toast.error(t("copyFailed"));
+  const [copied, setCopied] = useState<string>();
+  const timer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async (text: string) => {
+    if (!(await copyText(text))) return void toast.error(t("copyFailed"));
+    toast.success(`${t("copied")}: ${text}`);
+    setCopied(text);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(undefined), 1600);
   };
+  return { copied, copy };
 }
 
-export function Destinations({ connection }: { connection: Connection }) {
+const CopyIcon = ({ done }: { done: boolean }) =>
+  done ? (
+    <Check aria-hidden className="route-hint is-done" />
+  ) : (
+    <Copy aria-hidden className="route-hint" />
+  );
+
+/** One dot per destination, colored by its state; eight at most. */
+function TargetDots({ states }: { states: TargetState[] }) {
+  return (
+    <span className="target-dots" aria-hidden>
+      {states.slice(0, 8).map((state, i) => (
+        <i key={i} data-status={isOut(state) ? "down" : state.status} />
+      ))}
+    </span>
+  );
+}
+
+export function Destinations({
+  connection,
+  states,
+  ping,
+}: {
+  connection: Connection;
+  states: TargetState[];
+  /** The answer time under the address, where the line lies in a row. */
+  ping?: ReactNode;
+}) {
   const t = useT(),
-    copy = useCopy(),
-    [open, setOpen] = useState(false);
-  const first = connection.targets[0];
-  if (!first) return <span>—</span>;
-  if (connection.targets.length === 1)
+    locale = useContext(LocaleContext);
+  const { copied, copy } = useCopied();
+  const [open, setOpen] = useState(false);
+  const { targets } = connection;
+  const first = targets[0];
+  if (!first) return <span className="route-stop is-target">—</span>;
+  const stop = (
+    <>
+      <span
+        className="route-end"
+        data-many={targets.length > 1 || undefined}
+        aria-hidden
+      >
+        <Server />
+      </span>
+      <span className="route-text">
+        <span className="route-address">
+          <Endpoint ip={first.ip} port={first.port} />
+        </span>
+        {(targets.length > 1 || ping) && (
+          <span className="route-meta">
+            {ping}
+            {targets.length > 1 && (
+              <>
+                <TargetDots states={states} />
+                <TargetsNote connection={connection} states={states} />
+              </>
+            )}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  if (targets.length === 1) {
+    const text = endpointText(first.ip, first.port);
     return (
       <button
         type="button"
-        className="endpoint-copy"
-        aria-label={`${t("copy")} ${endpointText(first.ip, first.port)}`}
+        className="route-stop is-target"
+        aria-label={`${t("destination")}: ${t("copy")} ${text}`}
         title={t("copy")}
-        onClick={() => void copy(endpointText(first.ip, first.port))}
+        onClick={() => void copy(text)}
       >
-        <Endpoint ip={first.ip} port={first.port} />
-        <Copy aria-hidden className="endpoint-copy-icon" />
+        {stop}
+        <CopyIcon done={copied === text} />
       </button>
     );
-  const list = (limit: number, copyable: boolean) => (
-    <ul
-      className="flex max-h-64 flex-col gap-1 overflow-y-auto"
-      aria-label={t("destinations")}
-    >
-      {connection.targets.slice(0, limit).map((target, i) => (
-        <li key={i} className="flex min-w-0 items-center justify-between gap-3">
-          <span className="inline-flex min-w-0 items-center gap-2 py-1">
-            <Server className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="font-mono text-xs">
-              <Endpoint ip={target.ip} port={target.port} />
-            </span>
-          </span>
-          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-            {t("weight")}: <bdi>{target.weight}</bdi>
-            {copyable && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`${t("copy")} ${endpointText(target.ip, target.port)}`}
-                onClick={() => void copy(endpointText(target.ip, target.port))}
-              >
-                <Copy />
-              </Button>
-            )}
-          </span>
-        </li>
-      ))}
-      {connection.targets.length > limit && (
-        <li className="text-xs text-muted-foreground">
-          {t("clickAllDestinations")}
-        </li>
-      )}
-    </ul>
-  );
+  }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="endpoint-copy"
+          className="route-stop is-target"
           aria-label={`${t("viewDestinations")} · ${connection.name}`}
-          aria-expanded={open}
         >
-          <Endpoint ip={first.ip} port={first.port} />
-          <Badge variant="secondary" className="shrink-0">
-            <bdi>+{connection.targets.length - 1}</bdi>
-          </Badge>
-          <ChevronDown aria-hidden className="endpoint-copy-icon" />
+          {stop}
+          <ChevronDown aria-hidden className="route-hint" />
         </button>
       </PopoverTrigger>
       {/* Focus the list itself, not its first control: that is the weight
           help, whose tooltip would otherwise open on top of the list. */}
       <PopoverContent
-        className="w-88 max-w-[calc(100vw-2rem)] gap-3 p-4"
+        className="target-sheet"
         align="start"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          (event.currentTarget as HTMLElement | null)?.focus?.();
-        }}
+        onOpenAutoFocus={focusContainer}
       >
-        <div className="flex items-center justify-between">
-          <span className="font-medium">{t("destinations")}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2 font-medium">
+            {t("destinations")}
+            <Badge variant="secondary">{t(connection.strategy)}</Badge>
+          </span>
           <HelpTip>{t("weightHelp")}</HelpTip>
         </div>
-        {list(32, true)}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge variant="outline" className="w-fit">
-            {t(connection.strategy)}
-          </Badge>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void copy(
-                connection.targets
-                  .map((x) => endpointText(x.ip, x.port))
-                  .join("\n"),
-              )
-            }
-          >
-            <Copy data-icon="inline-start" />
-            {t("copyAll")}
-          </Button>
-        </div>
+        <ul aria-label={t("destinations")}>
+          {targets.map((target, i) => {
+            const text = endpointText(target.ip, target.port);
+            const state = states[i];
+            const status = isOut(state) ? "down" : state.status;
+            return (
+              <li key={i}>
+                <button
+                  type="button"
+                  aria-label={`${t("copy")} ${text}`}
+                  onClick={() => void copy(text)}
+                >
+                  <i className="target-dot" data-status={status} aria-hidden />
+                  <span className="route-address">
+                    <Endpoint ip={target.ip} port={target.port} />
+                  </span>
+                  <CopyIcon done={copied === text} />
+                  <span className="target-facts">
+                    <span>
+                      {t("weight")}:{" "}
+                      <bdi dir="ltr">{number(target.weight, locale)}</bdi>
+                    </span>
+                    {state.excluded ? (
+                      <span data-status="down">{t("routeSetAside")}</span>
+                    ) : (
+                      status !== "unknown" && (
+                        <span data-status={status}>
+                          {state.ms != null ? (
+                            <bdi dir="ltr">
+                              {milliseconds(state.ms, locale)}
+                            </bdi>
+                          ) : (
+                            t(
+                              `health${status[0].toUpperCase()}${status.slice(1)}`,
+                            )
+                          )}
+                        </span>
+                      )
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            void copy(targets.map((x) => endpointText(x.ip, x.port)).join("\n"))
+          }
+        >
+          <Copy data-icon="inline-start" />
+          {t("copyAll")}
+        </Button>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** "6 destinations · Round robin", or how many of them are out. */
+function TargetsNote({
+  connection,
+  states,
+}: {
+  connection: Connection;
+  states: TargetState[];
+}) {
+  const t = useT(),
+    locale = useContext(LocaleContext);
+  const out = states.filter(isOut).length;
+  const total = number(states.length, locale);
+  if (out)
+    return (
+      <span data-status="down">
+        {t("routeTargetsOut")
+          .replace("{n}", number(out, locale))
+          .replace("{m}", total)}
+      </span>
+    );
+  return (
+    <span>
+      {t("routeTargets").replace("{n}", total)} · {t(connection.strategy)}
+    </span>
   );
 }

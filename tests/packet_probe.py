@@ -1,8 +1,10 @@
 """Tiny TCP/UDP echo probe used only inside isolated test namespaces."""
-import socket
 import os
+import socket
+import struct
 import sys
 import threading
+import time
 
 
 def receive_exact(sock, size):
@@ -67,6 +69,69 @@ if sys.argv[1] == 'mss':
                 assert length >= 2
                 options = options[length:]
             raise AssertionError('No MSS on captured TCP SYN')
+elif sys.argv[1] == 'hold':
+    # One TCP connection: an echo, a pause in which the test injects a stray
+    # segment, then a second echo on the same connection.
+    host, port, pause = sys.argv[2], int(sys.argv[3]), float(sys.argv[4])
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(4)
+        sock.connect((host, port))
+        for round_ in (b'first', b'second'):
+            sock.sendall(len(round_).to_bytes(4, 'big') + round_)
+            assert receive_exact(sock, len(round_)+4) == b'tcp:' + round_
+            if round_ == b'first':
+                time.sleep(pause)
+    print('PASS: a held TCP connection still answered after the pause.')
+elif sys.argv[1] == 'stray':
+    # Waits for the server's next data segment on one interface, then sends a
+    # segment of the same flow one gigabyte beyond its sequence: over the upper
+    # bound of the receiver's window, which connection tracking always marks
+    # INVALID. (A segment below the window is ignored, not marked invalid.)
+    interface, source, sport = sys.argv[2], socket.inet_aton(sys.argv[3]), int(sys.argv[4])
+    with socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0003)) as capture:
+        capture.bind((interface, 0))
+        capture.settimeout(6)
+        while True:
+            packet = capture.recv(65535)
+            if len(packet) < 40 or packet[0] >> 4 != 4:
+                continue
+            ip_size = (packet[0] & 15) * 4
+            if packet[9] != 6 or packet[12:16] != source:
+                continue
+            tcp = packet[ip_size:]
+            if int.from_bytes(tcp[0:2], 'big') != sport:
+                continue
+            length = int.from_bytes(packet[2:4], 'big') - ip_size - (tcp[12] >> 4) * 4
+            if length <= 0:
+                continue
+            destination, dport = packet[16:20], int.from_bytes(tcp[2:4], 'big')
+            seq, ack = int.from_bytes(tcp[4:8], 'big'), int.from_bytes(tcp[8:12], 'big')
+            break
+    payload = b'stray'
+    header = struct.pack('!HHIIBBHHH', sport, dport, (seq + length + (1 << 30)) % (1 << 32), ack,
+                         5 << 4, 0x18, 502, 0, 0) + payload
+    pseudo = source + destination + struct.pack('!BBH', 0, 6, len(header))
+    data = pseudo + header + (b'\0' if len(header) % 2 else b'')
+    total = sum(int.from_bytes(data[i:i+2], 'big') for i in range(0, len(data), 2))
+    while total >> 16:
+        total = (total & 0xffff) + (total >> 16)
+    segment = header[:16] + struct.pack('!H', ~total & 0xffff) + header[18:]
+    with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP) as sock:
+        sock.sendto(segment, (socket.inet_ntoa(destination), 0))
+elif sys.argv[1] == 'whoami':
+    # Answers every TCP connection with the source address it came from.
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(('0.0.0.0', int(sys.argv[2])))
+        sock.listen()
+        while True:
+            conn, peer = sock.accept()
+            with conn:
+                conn.sendall(peer[0].encode())
+elif sys.argv[1] == 'ask':
+    # Prints what a whoami server answers; fails when no answer comes back.
+    with socket.create_connection((sys.argv[2], int(sys.argv[3])), timeout=float(sys.argv[4]) if len(sys.argv) > 4 else 4) as sock:
+        print(sock.recv(256).decode())
 elif sys.argv[1] == 'server':
     def tcp_server(family):
         with socket.socket(family) as sock:

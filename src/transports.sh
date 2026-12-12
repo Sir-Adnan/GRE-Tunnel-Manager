@@ -4,7 +4,7 @@ gtm_frp_validate() {
     [[ $P_ROLE == entrance || $P_ROLE == destination ]] && gtm_name "$P_NAME" && gtm_ip "$P_HOST" && gtm_ip "$P_LOCAL_IP" || return 1
     gtm_port "$P_CONTROL" && gtm_port "$P_PUBLIC" && gtm_port "$P_LOCAL_PORT" || return 1
     (( 10#$P_CONTROL != 10#$P_PUBLIC )) || return 1
-    [[ $P_TRANSPORT =~ ^(tcp|websocket|wss|quic|kcp)$ && $P_PROTO =~ ^(tcp|udp)$ && $P_MUX =~ ^(true|false)$ ]] || return 1
+    [[ $P_TRANSPORT =~ ^(tcp|websocket|wss|quic|kcp)$ && $P_PROTO =~ ^(tcp|udp|both)$ && $P_MUX =~ ^(true|false)$ ]] || return 1
     [[ $P_TOKEN =~ ^[a-zA-Z0-9_-]{24,128}$ && $P_GROUP =~ ^[a-zA-Z0-9_-]{1,32}$ ]] || return 1
     if [[ $P_TRANSPORT == wss ]]; then
         if [[ $P_ROLE == entrance ]]; then
@@ -28,10 +28,17 @@ gtm_frp_render() {
         printf 'serverAddr = "%s"\nserverPort = %d\nauth.method = "token"\nauth.token = "%s"\n' "$P_HOST" "$((10#$P_CONTROL))" "$P_TOKEN"
         printf 'transport.protocol = "%s"\ntransport.tcpMux = %s\ntransport.tls.enable = true\n' "$P_TRANSPORT" "$P_MUX"
         [[ $P_TRANSPORT != wss ]] || printf 'transport.tls.trustedCaFile = "%s"\n' "$P_TLS_CA"
-        printf '\n[[proxies]]\nname = "%s"\ntype = "%s"\nlocalIP = "%s"\nlocalPort = %d\nremotePort = %d\n' "$P_NAME" "$P_PROTO" "$P_LOCAL_IP" "$((10#$P_LOCAL_PORT))" "$((10#$P_PUBLIC))"
-        if [[ $P_PROTO == tcp ]]; then
-            printf 'loadBalancer.group = "%s"\nloadBalancer.groupKey = "%s"\nhealthCheck.type = "tcp"\nhealthCheck.timeoutSeconds = 3\nhealthCheck.maxFailed = 3\nhealthCheck.intervalSeconds = 10\n' "$P_GROUP" "$P_TOKEN"
-        fi
+        # TCP + UDP is two proxies on one public port; the TCP one keeps the
+        # plain name and the destination group, the UDP one is NAME-udp.
+        local proto name
+        for proto in tcp udp; do
+            [[ $P_PROTO == both || $P_PROTO == "$proto" ]] || continue
+            name=$P_NAME; [[ $P_PROTO != both || $proto != udp ]] || name=$P_NAME-udp
+            printf '\n[[proxies]]\nname = "%s"\ntype = "%s"\nlocalIP = "%s"\nlocalPort = %d\nremotePort = %d\n' "$name" "$proto" "$P_LOCAL_IP" "$((10#$P_LOCAL_PORT))" "$((10#$P_PUBLIC))"
+            if [[ $proto == tcp ]]; then
+                printf 'loadBalancer.group = "%s"\nloadBalancer.groupKey = "%s"\nhealthCheck.type = "tcp"\nhealthCheck.timeoutSeconds = 3\nhealthCheck.maxFailed = 3\nhealthCheck.intervalSeconds = 10\n' "$P_GROUP" "$P_TOKEN"
+            fi
+        done
     fi
 }
 

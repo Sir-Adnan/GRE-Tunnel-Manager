@@ -133,8 +133,8 @@
   .swipe-action {
     @apply flex w-[4.5rem] flex-col items-center justify-center gap-1 px-1 text-caption font-medium [&_svg]:size-[1.125rem];
     --swipe-tone: var(--muted-foreground);
-    color: var(--swipe-tone);
-    background: color-mix(in srgb, var(--swipe-tone) 14%, var(--card));
+    color: var(--card);
+    background: var(--swipe-tone);
   }
   .swipe-action[data-tone="primary"] {
     --swipe-tone: var(--primary-text);

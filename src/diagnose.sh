@@ -151,16 +151,19 @@ gtm_diagnose_connection() {
 }
 
 gtm_diagnose_gre() {
-    local tid=$1 unit iface remote source inner peer suffix state address strict policy
+    local tid=$1 unit iface remote source inner state address strict policy
     tid=$((10#$tid)); unit="$GTM_SERVICE_DIR/gre-tun-$tid.service"
     [[ -f $unit && ! -L $unit ]] || { gtm_error 'GRE tunnel not found.'; return 1; }
     iface=$(awk '$1 ~ /ExecStart=\/sbin\/ip/ && /tunnel add/ {for (i=1;i<=NF;i++) if ($i == "add") {print $(i+1); exit}}' "$unit")
     remote=$(awk '/tunnel add/ {for (i=1;i<=NF;i++) if ($i == "remote") {print $(i+1); exit}}' "$unit")
     source=$(awk '/tunnel add/ {for (i=1;i<=NF;i++) if ($i == "local") {print $(i+1); exit}}' "$unit")
     [[ $iface =~ ^gre(-out-)?[0-9]{1,3}$ ]] && gtm_ip "$remote" && gtm_ip "$source" || { gtm_error 'Unrecognized GRE unit.'; return 1; }
-    suffix=1; peer=2
-    [[ $iface != gre-out-* ]] || { suffix=2; peer=1; }
-    inner="10.0.$tid.$peer"
+    # Units without an inner address line are checked against the default.
+    if ! gtm_gre_inner "$tid"; then
+        G_INNER_LOCAL="10.0.$tid.1"; G_INNER_PEER="10.0.$tid.2"
+        [[ $iface != gre-out-* ]] || { G_INNER_LOCAL="10.0.$tid.2"; G_INNER_PEER="10.0.$tid.1"; }
+    fi
+    inner=$G_INNER_PEER
     gtm_diag_service "gre-tun-$tid"
     if [[ -d /sys/class/net/$iface ]]; then
         state=$(cat "/sys/class/net/$iface/operstate" 2>/dev/null)
@@ -173,7 +176,7 @@ gtm_diagnose_gre() {
         if ip -o address show 2>/dev/null | awk '{print $4}' | grep -qx -- "$source/[0-9]*"; then gtm_diag local-address ok "$source"
         else gtm_diag local-address fail "$source"; fi
         address=$(ip -o -4 address show dev "$iface" 2>/dev/null | awk '{print $4; exit}')
-        if [[ $address == "10.0.$tid.$suffix/30" ]]; then gtm_diag inner-address ok "$address"; else gtm_diag inner-address fail "${address:-none}"; fi
+        if [[ $address == "$G_INNER_LOCAL/30" ]]; then gtm_diag inner-address ok "$address"; else gtm_diag inner-address fail "${address:-none}"; fi
     fi
     strict=0
     for state in all "$iface"; do [[ $(cat "/proc/sys/net/ipv4/conf/$state/rp_filter" 2>/dev/null) != 1 ]] || strict=1; done

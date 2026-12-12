@@ -26,7 +26,7 @@ var panelDirectories = []string{
 }
 
 var panelStateFiles = map[string]bool{
-	"metrics.json": true, "health.json": true, "maintenance.json": true, "notifications.json": true,
+	"metrics.json": true, "usage.json": true, "health.json": true, "maintenance.json": true, "notifications.json": true,
 	"snapshots.json": true, "prometheus.json": true, "optimize-watch.json": true, "ui-order.json": true,
 	"safe-change.json": true, "update.json": true, "update-run.json": true, "audit.jsonl": true, "audit.jsonl.1": true,
 }

@@ -1,0 +1,360 @@
+/* The dashboard's network map (features/overview/NetworkMap). Wide screens
+   draw curves from this server to each path row; the row heights below are the
+   constants of network-map.ts. Phones use a rail at the cards' start edge. */
+@layer components {
+  .quality-pill {
+    @apply inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap;
+    color: var(--grade-text);
+  }
+  [data-grade="great"] {
+    --grade: var(--success);
+    --grade-text: var(--success-text);
+    --bars: 4;
+  }
+  [data-grade="good"] {
+    --grade: var(--primary);
+    --grade-text: var(--primary-text);
+    --bars: 3;
+  }
+  [data-grade="fair"] {
+    --grade: var(--warning);
+    --grade-text: var(--warning-text);
+    --bars: 2;
+  }
+  [data-grade="weak"] {
+    --grade: var(--destructive);
+    --grade-text: var(--destructive-text);
+    --bars: 1;
+  }
+  /* Signal bars: how many are lit says the grade without its color. */
+  .quality-pill i {
+    direction: ltr;
+    @apply inline-flex items-end gap-[2px];
+  }
+  .quality-pill b {
+    @apply block w-[3px] rounded-[1px];
+    background: color-mix(in srgb, currentColor 22%, transparent);
+  }
+  .quality-pill b:nth-child(1) {
+    height: 4px;
+    background: var(--grade);
+  }
+  .quality-pill b:nth-child(2) {
+    height: 6px;
+  }
+  .quality-pill b:nth-child(3) {
+    height: 8px;
+  }
+  .quality-pill b:nth-child(4) {
+    height: 10px;
+  }
+  .quality-pill:not([data-grade="weak"]) b:nth-child(2),
+  .quality-pill:is([data-grade="great"], [data-grade="good"]) b:nth-child(3),
+  .quality-pill[data-grade="great"] b:nth-child(4) {
+    background: var(--grade);
+  }
+
+  .net-legend {
+    @apply flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground;
+  }
+  .net-legend span {
+    @apply inline-flex items-center gap-1.5;
+  }
+  .net-legend i {
+    @apply inline-block h-[3px] w-3.5 rounded-full;
+    background: var(--primary);
+  }
+  .net-legend [data-way="in"] i {
+    background: var(--success);
+  }
+  .net-legend [data-way="broken"] {
+    @apply font-medium;
+    color: var(--destructive-text);
+  }
+  .net-legend [data-way="broken"] i {
+    background: repeating-linear-gradient(
+      90deg,
+      var(--destructive) 0 3px,
+      transparent 3px 6px
+    );
+  }
+
+  /* The map follows the card it sits in, not the window beside the menu. */
+  .net-frame {
+    container: net-map / inline-size;
+  }
+  .net-map {
+    @apply grid min-w-0 gap-4;
+  }
+  .net-core {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .net-users,
+  .net-host {
+    @apply flex min-w-0 flex-col items-center gap-0.5 text-center;
+  }
+  .net-core-icon {
+    @apply relative mb-1 grid size-11 place-items-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5;
+  }
+  .net-core-icon.is-host {
+    @apply size-14 [&_svg]:size-6;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+  .net-core-name {
+    @apply max-w-32 truncate text-sm font-semibold;
+  }
+  .net-core-role {
+    @apply text-caption text-muted-foreground;
+  }
+  .net-total {
+    @apply whitespace-nowrap text-sm font-semibold tabular-nums;
+    color: var(--primary-text);
+  }
+  .net-inlet {
+    @apply h-[3px] min-w-4 flex-1 rounded-full;
+    background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  }
+  .net-inlet[data-flow] {
+    background-image: repeating-linear-gradient(
+      90deg,
+      var(--primary) 0 8px,
+      transparent 8px 24px
+    );
+  }
+
+  .net-servers {
+    @apply flex min-w-0 flex-col;
+    gap: 0.75rem;
+  }
+  .net-server {
+    @apply relative min-w-0 overflow-hidden rounded-xl border bg-background/60;
+    padding-bottom: 0.5rem;
+  }
+  .net-server[data-tone="problem"] {
+    border-color: color-mix(in srgb, var(--destructive) 45%, var(--border));
+  }
+  .net-server[data-tone="warn"] {
+    border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+  }
+  .net-server-head {
+    @apply flex min-w-0 items-center gap-2.5 px-3;
+    height: 3rem;
+  }
+  .net-server-icon {
+    @apply grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-3.5;
+  }
+  .net-server-text {
+    @apply flex min-w-0 flex-1 items-baseline gap-2;
+  }
+  .net-server-text strong {
+    @apply truncate text-sm font-semibold;
+  }
+  .net-server-text small {
+    @apply shrink truncate text-[11px] text-muted-foreground;
+  }
+  .net-node {
+    @apply shrink-0 text-[11px] text-muted-foreground before:me-1 before:inline-block before:size-1.5 before:rounded-full before:bg-muted-foreground before:align-middle;
+  }
+  .net-node[data-online="true"]::before {
+    background: var(--success);
+  }
+
+  .net-path {
+    @apply relative flex w-full min-w-0 items-center gap-2.5 px-3 text-start transition-colors;
+    height: 2.75rem;
+    --path: var(--muted-foreground);
+  }
+  .net-path[data-tone="ok"] {
+    --path: var(--success);
+  }
+  .net-path[data-tone="warn"] {
+    --path: var(--warning);
+  }
+  .net-path[data-tone="problem"] {
+    --path: var(--destructive);
+  }
+  .net-path:is(:hover, [data-active]) {
+    background: var(--surface-hover);
+  }
+  .net-path:focus-visible {
+    outline-offset: -2px;
+  }
+  .net-path-icon {
+    @apply relative grid size-7 shrink-0 place-items-center rounded-full [&_svg]:size-3.5;
+    color: color-mix(in srgb, var(--path) 70%, var(--foreground));
+    background: color-mix(in srgb, var(--path) 14%, transparent);
+  }
+  .net-path-text {
+    @apply flex min-w-0 flex-1 flex-col leading-tight;
+  }
+  .net-path-name {
+    @apply truncate text-[13px] font-medium;
+  }
+  .net-path-note {
+    @apply truncate text-[11px] text-muted-foreground;
+  }
+  .net-path[data-tone="problem"] .net-path-note strong {
+    color: var(--destructive-text);
+  }
+  .net-path[data-tone="warn"] .net-path-note strong {
+    color: var(--warning-text);
+  }
+  .net-path-quality {
+    @apply flex shrink-0 flex-col items-end leading-tight tabular-nums;
+  }
+  .net-path-quality > bdi {
+    @apply text-[13px] font-medium;
+  }
+  .net-path-quality .quality-pill {
+    @apply text-[11px];
+  }
+  /* Beside a row: both speeds as two quiet lines. Under it, on a narrow map:
+     the capsule every page uses (rate-capsule.css). */
+  @container net-map (min-width: 37rem) {
+    .net-rate {
+      @apply h-auto w-20 min-w-0 grid-cols-1 rounded-none bg-transparent shadow-none;
+    }
+    .net-rate > span {
+      @apply justify-start border-0 px-0 text-[11px] leading-tight font-medium [&_svg]:size-3;
+    }
+    .net-rate > span > bdi {
+      @apply ms-auto;
+    }
+  }
+  .net-wires {
+    @apply relative hidden min-w-0;
+  }
+  .net-wires > svg {
+    @apply absolute inset-0 h-full w-full overflow-visible;
+  }
+  [dir="rtl"] .net-wires {
+    transform: scaleX(-1);
+  }
+  .net-wire,
+  .net-packets {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+    transition: opacity var(--motion-base) var(--ease-out);
+  }
+  .net-wire {
+    stroke: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
+  }
+  [data-tone="ok"] > .net-wire {
+    stroke: color-mix(in srgb, var(--success) 45%, transparent);
+  }
+  [data-tone="warn"] > .net-wire {
+    stroke: color-mix(in srgb, var(--warning) 70%, transparent);
+  }
+  [data-tone="problem"] > .net-wire {
+    stroke: var(--destructive);
+    stroke-dasharray: 5 7;
+  }
+  .net-packets {
+    stroke: var(--primary);
+    stroke-width: 3;
+    stroke-dasharray: 3 22;
+  }
+  .net-packets[data-way="received"] {
+    stroke: var(--success);
+    stroke-dashoffset: 12;
+  }
+  [data-active] > .net-wire {
+    stroke-width: 3;
+  }
+  [data-dim] > * {
+    opacity: 0.25;
+  }
+
+  /* Narrow: the cards hang from a rail that starts under this server. */
+  @container net-map (max-width: 36.99rem) {
+    .net-servers {
+      @apply relative ps-5;
+    }
+    .net-servers::before {
+      content: "";
+      @apply absolute start-1.5 w-0.5 rounded-full;
+      top: -1rem;
+      bottom: 1.75rem;
+      background: color-mix(in srgb, var(--foreground) 14%, transparent);
+    }
+    .net-server {
+      overflow: visible;
+    }
+    .net-server::before {
+      content: "";
+      @apply absolute h-0.5;
+      inset-inline-start: calc(-0.875rem - 1px);
+      top: 1.5rem;
+      width: 0.875rem;
+      background: color-mix(in srgb, var(--foreground) 14%, transparent);
+    }
+    .net-server[data-tone="problem"]::before {
+      background: repeating-linear-gradient(
+        90deg,
+        var(--destructive) 0 3px,
+        transparent 3px 5px
+      );
+    }
+    .net-core {
+      @apply ps-0;
+    }
+    .net-host {
+      @apply order-first;
+    }
+    .net-users {
+      @apply order-last;
+    }
+    /* Two lines: the path and its quality, then both speeds. No curves end
+       here, so the row height is free. */
+    .net-path {
+      @apply flex-wrap gap-y-2 py-1.5;
+      height: auto;
+    }
+    .net-rate {
+      margin-inline-start: 2.375rem;
+      @apply w-full max-w-60;
+    }
+  }
+  @container net-map (min-width: 37rem) {
+    .net-map {
+      @apply items-stretch gap-0;
+      grid-template-columns: clamp(10.5rem, 24%, 17rem) minmax(3rem, 1fr) min(
+          max(57%, 20rem),
+          30rem
+        );
+    }
+    .net-core {
+      @apply gap-2 pe-1;
+    }
+    .net-path {
+      @apply gap-2 px-2.5;
+    }
+    .net-wires {
+      @apply block;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .net-packets {
+    animation: lab-packets 2s linear infinite;
+  }
+  .net-packets[data-back] {
+    animation-direction: reverse;
+  }
+  .net-inlet[data-flow] {
+    animation: net-inlet 1s linear infinite;
+  }
+  [dir="rtl"] .net-inlet[data-flow] {
+    animation-direction: reverse;
+  }
+}
+@keyframes net-inlet {
+  to {
+    background-position-x: 24px;
+  }
+}

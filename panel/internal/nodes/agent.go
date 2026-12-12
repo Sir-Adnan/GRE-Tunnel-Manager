@@ -193,6 +193,7 @@ func (a Agent) Run(ctx context.Context) error {
 	var pending *control.NodeResult
 	nextReport := time.Time{}
 	speed := &responder{}
+	lab := &labResponder{}
 	for {
 		if delay > 0 {
 			timer := time.NewTimer(delay)
@@ -249,7 +250,8 @@ func (a Agent) Run(ctx context.Context) error {
 			}
 		}
 		if a.Operations && time.Now().Before(nextReport) {
-			e = a.pollWork(ctx, c, id.URL, &pending)
+			var next time.Duration
+			next, e = a.pollWork(ctx, c, id.URL, &pending, lab)
 			if e != nil {
 				if fatal(e) {
 					return e
@@ -270,6 +272,9 @@ func (a Agent) Run(ctx context.Context) error {
 				}
 				lastCode = ""
 				delay = 5*time.Second + jitter(time.Second)
+				if next > 0 {
+					delay = next
+				}
 				failures = 0
 			}
 			continue

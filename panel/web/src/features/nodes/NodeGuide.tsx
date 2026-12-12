@@ -1,68 +1,90 @@
 import { useState } from "react";
+import { Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { TextField } from "@/components/shared";
 import { CommandBlock } from "@/components/CommandBlock";
+import { Steps } from "@/components/Steps";
 import { useT } from "@/lib/i18n";
-import { agentCommand, controllerCommand } from "./setup";
+import { controllerCommand } from "./setup";
 
+/**
+ * Connecting another server, step by step. Steps check off from what the
+ * panel already knows: the Agent listener is on, a server has joined.
+ */
 export function NodeGuide({
   enabled,
+  joined,
   refresh,
+  onAdd,
 }: {
   enabled: boolean;
+  /** Another server has enrolled. */
+  joined: boolean;
   refresh: () => void;
+  onAdd?: () => void;
 }) {
   const t = useT();
   const [host, setHost] = useState(window.location.hostname);
   const command = controllerCommand(host);
   return (
-    <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3">
-        <h3 className="font-semibold">{t("nodeStepController")}</h3>
-        {enabled ? (
-          <p className="text-sm text-muted-foreground">{t("localReady")}</p>
-        ) : (
-          <>
-            <FieldGroup>
-              <TextField
-                id="controller-address"
-                label={t("controllerAddress")}
-                dir="ltr"
-                value={host}
-                onChange={(e) => setHost(e.target.value)}
-                maxLength={253}
-              />
-            </FieldGroup>
-            {command && <CommandBlock text={command} />}
-            <p className="text-sm leading-7 text-muted-foreground">
-              {t("controllerSetupStep")}
-            </p>
-            <Button variant="outline" className="self-start" onClick={refresh}>
-              {t("refresh")}
-            </Button>
-          </>
-        )}
-        <Alert>
-          <AlertDescription>{t("controllerHTTPNote")}</AlertDescription>
-        </Alert>
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="font-semibold">{t("nodeStepInvite")}</h3>
-        <p className="text-sm leading-7 text-muted-foreground">
-          {t("nodeStepInviteHelp")}
-        </p>
-      </section>
-      <section className="flex flex-col gap-3">
-        <h3 className="font-semibold">{t("nodeStepAgent")}</h3>
-        <p className="text-sm leading-7 text-muted-foreground">
-          {t("nodeStepAgentHelp")}
-        </p>
-        <CommandBlock text={agentCommand} />
-      </section>
+    <div className="flex min-w-0 flex-col gap-5">
+      <Steps
+        label={t("nodeGuide")}
+        steps={[
+          {
+            id: "controller",
+            title: t("nodeStepController"),
+            help: enabled
+              ? t("nodeStepControllerDone")
+              : t("controllerSetupStep"),
+            done: enabled,
+            children: !enabled && (
+              <>
+                <FieldGroup>
+                  <TextField
+                    id="controller-address"
+                    label={t("controllerAddress")}
+                    dir="ltr"
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                    maxLength={253}
+                  />
+                </FieldGroup>
+                {command && <CommandBlock text={command} />}
+                <p className="text-xs leading-6 text-muted-foreground">
+                  {t("controllerHTTPNote")}
+                </p>
+                <Button variant="outline" size="sm" onClick={refresh}>
+                  <RefreshCw data-icon="inline-start" />
+                  {t("nodeStepControllerCheck")}
+                </Button>
+              </>
+            ),
+          },
+          {
+            id: "code",
+            title: t("nodeStepInvite"),
+            help: t("nodeStepInviteHelp"),
+            done: joined,
+            children: enabled && onAdd && (
+              <Button size="sm" onClick={onAdd}>
+                <Plus data-icon="inline-start" />
+                {t("addNode")}
+              </Button>
+            ),
+          },
+          {
+            id: "agent",
+            title: t("nodeStepAgent"),
+            help: t("nodeStepAgentHelp"),
+            done: joined,
+          },
+          { id: "use", title: t("nodeStepUse"), help: t("nodeStepUseHelp") },
+        ]}
+      />
       <details className="rounded-lg border p-3">
-        <summary className="cursor-pointer font-medium">
+        <summary className="cursor-pointer text-sm font-medium">
           {t("advanced")}
         </summary>
         <div className="mt-3 flex flex-col gap-3 text-sm leading-7 text-muted-foreground">

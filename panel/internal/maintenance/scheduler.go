@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -259,6 +260,58 @@ func (s *Scheduler) Save(now time.Time, p Plan, revision uint64) (Plan, error) {
 	st := s.planState(p.ID)
 	st.Next, st.Pending, st.Since, st.Note = nil, nil, nil, ""
 	return p, s.commit()
+}
+
+var planID = regexp.MustCompile(`^m-[0-9a-f]{8}$`)
+
+// Backup returns the time zone and every plan, without run states.
+func (s *Scheduler) Backup() (Settings, []Plan) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data.Settings, slices.Clone(s.data.Plans)
+}
+
+// ValidateBackup checks settings and plans read from a backup file.
+func ValidateBackup(settings Settings, plans []Plan) error {
+	if _, e := time.LoadLocation(settings.Timezone); settings.Timezone == "" || e != nil {
+		return errors.New("unknown time zone")
+	}
+	if len(plans) > MaxPlans {
+		return fmt.Errorf("at most %d maintenance plans", MaxPlans)
+	}
+	seen := map[string]bool{}
+	for _, p := range plans {
+		if !planID.MatchString(p.ID) || seen[p.ID] {
+			return errors.New("invalid maintenance plan identity")
+		}
+		seen[p.ID] = true
+		p.normalize()
+		if e := p.Validate(); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+// Restore replaces the time zone and every plan from a reviewed backup. Run
+// history stays; plan states start over, so no past time is caught up.
+func (s *Scheduler) Restore(settings Settings, plans []Plan) error {
+	if e := ValidateBackup(settings, plans); e != nil {
+		return e
+	}
+	loc, e := time.LoadLocation(settings.Timezone)
+	if e != nil {
+		return e
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.Settings, s.loc = settings, loc
+	s.data.Plans = slices.Clone(plans)
+	for i := range s.data.Plans {
+		s.data.Plans[i].normalize()
+	}
+	clear(s.data.States)
+	return s.commit()
 }
 
 func (s *Scheduler) Delete(id string, revision uint64) error {

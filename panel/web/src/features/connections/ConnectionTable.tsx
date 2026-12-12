@@ -1,17 +1,8 @@
-import { useContext, useEffect, useState } from "react";
-import {
-  ArrowUpDown,
-  CheckSquare,
-  MoreHorizontal,
-  Pencil,
-  Power,
-  Search,
-} from "lucide-react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
+import { MoreHorizontal, Pencil, Power } from "lucide-react";
 import { usePanelRoute } from "@/lib/use-panel-route";
-import { Choice } from "@/components/shared";
 import { ConnectionDetails } from "./ConnectionDetails";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -32,9 +23,11 @@ import {
 import { HelpTip } from "@/components/help";
 import { engineName, number } from "@/lib/format";
 import { LocaleContext } from "@/lib/i18n";
-import { Blank, EngineGlyph, Status } from "@/components/shared";
-import { RouteChain, StatusChip } from "./RouteChain";
-import { ConnectionActions } from "./ConnectionActions";
+import { Blank, EngineGlyph, HealthMark, Status } from "@/components/shared";
+import { RouteLine } from "./RouteLine";
+import { StatusChip } from "./StatusChip";
+import { ConnectionActions, ConnectionSwitch } from "./ConnectionActions";
+import { ConnectionToolbar } from "./ConnectionToolbar";
 import { SelectionBar } from "./SelectionBar";
 import {
   connectionSort,
@@ -51,33 +44,18 @@ import { useT } from "@/lib/i18n";
 import { toast } from "sonner";
 import { ReorderList } from "@/components/ReorderList";
 import { ConnectionCard } from "./ConnectionCard";
+import { healthState, useConnectionTone } from "./use-connection-tone";
 import { LiveRateBadge } from "@/features/traffic/live";
 import { applyOrder, mergeOrder, useOrder } from "@/lib/order";
-import { useHealthView, useLoaded } from "@/features/operations/hooks";
 import { ConnectionBadges } from "@/features/check/ConnectionBadges";
-import { connectionBadges, firewallChanged } from "@/features/check/badges";
-import { connectionTone } from "@/lib/connection-tone";
-import type { FirewallStatus } from "@/features/firewall/model";
-import type { HealthStatus } from "@/features/operations/types";
+import { exitGroups, pageOfGroups } from "@/lib/exit-groups";
+import { useGroupView } from "@/lib/group-view";
+import { useFlip } from "@/lib/use-flip";
+import { useHealthView, useLoaded } from "@/features/operations/hooks";
+import type { Listing } from "@/features/nodes/types";
+import { ExitHeading } from "./ExitHeading";
 
-/** A small health dot: up, degraded, down, unknown or not monitored. */
-function HealthDot({ status }: { status?: HealthStatus | "off" }) {
-  const t = useT();
-  const value = status || "off";
-  const label =
-    value === "off"
-      ? t("routeNotMonitored")
-      : t(`health${value[0].toUpperCase()}${value.slice(1)}`);
-  return (
-    <span
-      className="health-dot"
-      data-status={value}
-      role="img"
-      aria-label={label}
-      title={label}
-    />
-  );
-}
+const pageSize = 20;
 
 const sortLabels = {
   custom: "sortCustom",
@@ -104,27 +82,8 @@ export function ConnectionTable({
   const t = useT();
   const order = useOrder("connections");
   const health = useHealthView().value;
-  // Badges only; a host without the firewall report simply shows fewer.
-  const { value: firewall, reload: reloadFirewall } = useLoaded<FirewallStatus>(
-    "firewall",
-    () => 60,
-  );
-  useEffect(() => {
-    const changed = () => void reloadFirewall();
-    window.addEventListener(firewallChanged, changed);
-    return () => window.removeEventListener(firewallChanged, changed);
-  }, [reloadFirewall]);
-  const healthOf = (id: string): HealthStatus | "off" | undefined => {
-    if (!health?.settings.enabled || health.settings.ignore?.includes(id))
-      return "off";
-    return health.owners.find((o) => o.owner === id)?.status ?? "unknown";
-  };
-  const toneOf = (row: Connection) =>
-    connectionTone(
-      { status: connectionStatus(row), enabled: row.enabled },
-      healthOf(row.id),
-      connectionBadges(row, firewall),
-    );
+  const { firewall, toneOf } = useConnectionTone(health);
+  const healthOf = (id: string) => healthState(health, id);
   const locale = useContext(LocaleContext);
   const { params, updateParams } = usePanelRoute();
   // Dialogs opened by address, so the command palette and the back button reach them.
@@ -157,9 +116,34 @@ export function ConnectionTable({
     ),
     { status, query },
   );
-  const pageCount = Math.max(1, Math.ceil(shown.length / 20)),
-    currentPage = Math.min(pageIndex, pageCount - 1);
-  const visible = shown.slice(currentPage * 20, (currentPage + 1) * 20);
+  const pageCount = Math.max(1, Math.ceil(shown.length / pageSize)),
+    currentPage = Math.min(pageIndex, pageCount - 1),
+    from = currentPage * pageSize;
+  // One flat list, or the same rows under the server each one leaves for.
+  const [view, setView] = useGroupView("connections");
+  const { value: nodes } = useLoaded<Listing>("nodes", () => 60);
+  const groups = exitGroups(
+    shown,
+    inventory?.resources ?? [],
+    inventory?.host.addresses ?? [],
+    nodes?.nodes,
+  );
+  const grouped = view === "route" && groups.length > 0;
+  const listed = grouped ? groups.flatMap((g) => g.items) : shown;
+  const sections = grouped
+    ? pageOfGroups(groups, from, pageSize)
+    : [{ group: undefined, items: shown.slice(from, from + pageSize) }];
+  // Rows glide to their place after a sort or a saved order.
+  const rows = useRef<HTMLTableSectionElement>(null),
+    cards = useRef<HTMLDivElement>(null);
+  const sequence = sections.flatMap((s) => s.items.map((c) => c.id)).join();
+  useFlip(rows, sequence, String(grouped));
+  useFlip(cards, sequence, String(grouped));
+  const at = details ? listed.findIndex((c) => c.id === details.id) : -1;
+  const stepTo = (index: number) =>
+    at >= 0 && listed[index]
+      ? () => updateParams({ connection: listed[index].id, saved: "" })
+      : undefined;
   const toggle = (row: Connection) =>
     void action(row.enabled ? "disable" : "enable", [row]).catch(() => {});
   // `swipe` marks the phone card, whose menu a swipe can also open.
@@ -178,6 +162,7 @@ export function ConnectionTable({
       onToggle={() => toggle(row)}
       run={run}
       {...(swipe && {
+        bar: true,
         menuOpen: menuFor === row.id,
         onMenuOpenChange: (open: boolean) =>
           setMenuFor(open ? row.id : undefined),
@@ -276,78 +261,72 @@ export function ConnectionTable({
         />
       ) : (
         <>
-          <div className="connection-toolbar">
-            <div className="connection-search">
-              <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                aria-label={t("search")}
-                placeholder={t("search")}
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setPageIndex(0);
-                }}
-                className="ps-9"
-              />
-            </div>
-            <div className="connection-filter">
-              <Choice
-                id="connection-status"
-                label={t("status")}
-                labelHidden
-                value={status}
-                onChange={(status) => {
-                  updateParams({ status: status === "all" ? "" : status });
-                  setPageIndex(0);
-                }}
-                choices={statusFilters.map((id) => ({
+          <ConnectionToolbar
+            query={query}
+            onQuery={(q) => {
+              setQuery(q);
+              setPageIndex(0);
+            }}
+            filters={[
+              {
+                id: "status",
+                label: t("status"),
+                value: status,
+                fallback: "all",
+                options: statusFilters.map((id) => ({
                   value: id,
                   label: t(id === "all" ? "allStatuses" : id),
-                }))}
-              />
-            </div>
-            <div className="connection-filter">
-              <Choice
-                id="connection-sort"
-                label={t("sortBy")}
-                labelHidden
-                value={sort}
-                onChange={(sort) => {
-                  updateParams({ sort: sort === "custom" ? "" : sort });
+                })),
+                onChange: (status) => {
+                  updateParams({ status: status === "all" ? "" : status });
                   setPageIndex(0);
-                }}
-                choices={connectionSorts.map((id) => ({
+                },
+              },
+              {
+                id: "sort",
+                label: t("sortBy"),
+                value: sort,
+                fallback: "custom",
+                options: connectionSorts.map((id) => ({
                   value: id,
                   label: t(sortLabels[id]),
-                }))}
-              />
-            </div>
-            <div className="connection-toolbar-end">
-              <span className="me-auto text-xs text-muted-foreground">
-                {number(shown.length, locale)} {t("connections")}
-              </span>
-              {shown.length > 0 && (
-                <Button
-                  variant={selecting ? "secondary" : "outline"}
-                  size="sm"
-                  className="@3xl:hidden"
-                  aria-pressed={selecting}
-                  onClick={() =>
-                    selecting ? stopSelecting() : setSelecting(true)
+                })),
+                onChange: (sort) => {
+                  updateParams({ sort: sort === "custom" ? "" : sort });
+                  setPageIndex(0);
+                },
+              },
+            ]}
+            view={
+              connections.length > 1
+                ? {
+                    id: "view",
+                    label: t("connectionView"),
+                    value: view,
+                    fallback: "kind",
+                    options: [
+                      { value: "kind", label: t("connectionViewList") },
+                      { value: "route", label: t("connectionViewExit") },
+                    ],
+                    onChange: (next) => {
+                      setView(next === "route" ? "route" : "kind");
+                      setPageIndex(0);
+                    },
                   }
-                >
-                  <CheckSquare data-icon="inline-start" />
-                  {t("selectMode")}
-                </Button>
-              )}
-              {shown.length > 1 && (
-                <Button variant="outline" size="sm" onClick={startReordering}>
-                  <ArrowUpDown data-icon="inline-start" />
-                  {t("reorder")}
-                </Button>
-              )}
-            </div>
-          </div>
+                : undefined
+            }
+            count={t("connectionCount").replace(
+              "{n}",
+              number(shown.length, locale),
+            )}
+            selecting={selecting}
+            onSelecting={
+              shown.length > 0
+                ? (on) => (on ? setSelecting(true) : stopSelecting())
+                : undefined
+            }
+            onReorder={shown.length > 1 ? startReordering : undefined}
+          />
 
           {shown.length === 0 ? (
             <Blank
@@ -357,57 +336,74 @@ export function ConnectionTable({
             />
           ) : (
             <>
-              <div className="connection-cards @3xl:hidden">
-                {visible.map((row) => (
-                  <ConnectionCard
-                    key={row.id}
-                    row={row}
-                    tone={toneOf(row)}
-                    status={connectionStatus(row)}
-                    health={<HealthDot status={healthOf(row.id)} />}
-                    badges={<ConnectionBadges row={row} firewall={firewall} />}
-                    actions={actions(row, true)}
-                    swipe={{
-                      end: [
-                        {
-                          id: "toggle",
-                          label: t(row.enabled ? "turnOff" : "turnOn"),
-                          icon: <Power />,
-                          tone: row.enabled ? "warn" : "ok",
-                          onSelect: () => !busy && toggle(row),
-                        },
-                        {
-                          id: "edit",
-                          label: t("edit"),
-                          icon: <Pencil />,
-                          tone: "primary",
-                          onSelect: () => onEdit(row),
-                        },
-                      ],
-                      start: [
-                        {
-                          id: "more",
-                          label: t("moreNavigation"),
-                          icon: <MoreHorizontal />,
-                          onSelect: () => setMenuFor(row.id),
-                        },
-                      ],
-                    }}
-                    selecting={selecting}
-                    selected={isSelected(row.id)}
-                    onSelectedChange={(on) => setRowSelected(row.id, on)}
-                    onOpen={() => updateParams({ connection: row.id }, true)}
-                  />
+              <div ref={cards} className="connection-cards @3xl:hidden">
+                {sections.map(({ group, items }) => (
+                  <Fragment key={group?.key ?? "all"}>
+                    {group && <ExitHeading group={group} />}
+                    {items.map((row) => (
+                      <div key={row.id} data-flip={row.id} className="min-w-0">
+                        <ConnectionCard
+                          row={row}
+                          tone={toneOf(row)}
+                          status={connectionStatus(row)}
+                          health={health}
+                          power={
+                            <ConnectionSwitch
+                              row={row}
+                              busy={busy}
+                              onToggle={() => toggle(row)}
+                            />
+                          }
+                          badges={
+                            <ConnectionBadges row={row} firewall={firewall} />
+                          }
+                          actions={actions(row, true)}
+                          swipe={{
+                            end: [
+                              {
+                                id: "toggle",
+                                label: t(row.enabled ? "turnOff" : "turnOn"),
+                                icon: <Power />,
+                                tone: row.enabled ? "warn" : "ok",
+                                onSelect: () => !busy && toggle(row),
+                              },
+                              {
+                                id: "edit",
+                                label: t("edit"),
+                                icon: <Pencil />,
+                                tone: "primary",
+                                onSelect: () => onEdit(row),
+                              },
+                            ],
+                            start: [
+                              {
+                                id: "more",
+                                label: t("moreNavigation"),
+                                icon: <MoreHorizontal />,
+                                onSelect: () => setMenuFor(row.id),
+                              },
+                            ],
+                          }}
+                          selecting={selecting}
+                          selected={isSelected(row.id)}
+                          onSelectedChange={(on) => setRowSelected(row.id, on)}
+                          onOpen={() =>
+                            updateParams({ connection: row.id }, true)
+                          }
+                        />
+                      </div>
+                    ))}
+                  </Fragment>
                 ))}
               </div>
               <div className="table-frame hidden @3xl:block">
                 <Table className="table-fixed">
                   <colgroup>
                     <col style={{ width: 44 }} />
-                    <col style={{ width: "26%" }} />
+                    <col style={{ width: "24%" }} />
                     <col />
-                    <col style={{ width: 144 }} />
-                    <col style={{ width: 148 }} />
+                    <col style={{ width: 134 }} />
+                    <col style={{ width: 136 }} />
                   </colgroup>
                   <TableHeader>
                     <TableRow>
@@ -445,67 +441,89 @@ export function ConnectionTable({
                       <TableHead className="text-end">{t("actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
-                    {visible.map((row) => (
-                      <TableRow
-                        key={row.id}
-                        data-state={isSelected(row.id) ? "selected" : undefined}
-                      >
-                        <TableCell>
-                          <Checkbox
-                            checked={isSelected(row.id)}
-                            aria-label={`${t("selectConnection")} ${row.name}`}
-                            onCheckedChange={(checked) =>
-                              setRowSelected(row.id, checked === true)
+                  <TableBody ref={rows}>
+                    {sections.map(({ group, items }) => (
+                      <Fragment key={group?.key ?? "all"}>
+                        {group && (
+                          <TableRow className="exit-row">
+                            <TableCell colSpan={5}>
+                              <ExitHeading group={group} />
+                            </TableCell>
+                          </TableRow>
+                        )}
+                        {items.map((row) => (
+                          <TableRow
+                            key={row.id}
+                            data-flip={row.id}
+                            data-state={
+                              isSelected(row.id) ? "selected" : undefined
                             }
-                          />
-                        </TableCell>
-
-                        <TableCell>
-                          <div className="flex min-w-0 items-center gap-3">
-                            <StatusChip tone={toneOf(row)} />
-                            <div className="flex min-w-0 flex-col items-start gap-0.5">
-                              <button
-                                type="button"
-                                className="connection-name bidi-name"
-                                onClick={() =>
-                                  updateParams({ connection: row.id }, true)
+                          >
+                            <TableCell>
+                              <Checkbox
+                                checked={isSelected(row.id)}
+                                aria-label={`${t("selectConnection")} ${row.name}`}
+                                onCheckedChange={(checked) =>
+                                  setRowSelected(row.id, checked === true)
                                 }
-                              >
-                                {row.name}
-                              </button>
-                              <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                                <EngineGlyph
-                                  engine={row.engine}
-                                  className="size-3.5"
+                              />
+                            </TableCell>
+
+                            <TableCell>
+                              <div className="flex min-w-0 items-center gap-3">
+                                <StatusChip tone={toneOf(row)} />
+                                <div className="flex min-w-0 flex-col items-start gap-0.5">
+                                  <button
+                                    type="button"
+                                    className="connection-name bidi-name"
+                                    onClick={() =>
+                                      updateParams({ connection: row.id }, true)
+                                    }
+                                  >
+                                    {row.name}
+                                  </button>
+                                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                                    <EngineGlyph
+                                      engine={row.engine}
+                                      className="size-3.5"
+                                    />
+                                    <bdi>{engineName(row.engine)}</bdi>
+                                    <HelpTip
+                                      label={t("connectionID")}
+                                    >{`${t("connectionID")}: ${row.id}`}</HelpTip>
+                                  </span>
+                                  <ConnectionBadges
+                                    row={row}
+                                    firewall={firewall}
+                                  />
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell className="whitespace-normal">
+                              <RouteLine
+                                connection={row}
+                                tone={toneOf(row)}
+                                health={health}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <span className="flex items-center gap-2">
+                                <HealthMark status={healthOf(row.id)} />
+                                <Status
+                                  value={connectionStatus(row)}
+                                  tone={toneOf(row)}
                                 />
-                                <bdi>{engineName(row.engine)}</bdi>
-                                <HelpTip
-                                  label={t("connectionID")}
-                                >{`${t("connectionID")}: ${row.id}`}</HelpTip>
                               </span>
-                              <ConnectionBadges row={row} firewall={firewall} />
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-normal">
-                          <RouteChain connection={row} tone={toneOf(row)} />
-                        </TableCell>
-                        <TableCell>
-                          <span className="flex items-center gap-2">
-                            <HealthDot status={healthOf(row.id)} />
-                            <Status
-                              value={connectionStatus(row)}
-                              tone={toneOf(row)}
-                            />
-                          </span>
-                          <LiveRateBadge
-                            id={row.id}
-                            className="is-column mt-1.5"
-                          />
-                        </TableCell>
-                        <TableCell>{actions(row)}</TableCell>
-                      </TableRow>
+                              <LiveRateBadge
+                                id={row.id}
+                                name={row.name}
+                                className="is-column mt-1.5"
+                              />
+                            </TableCell>
+                            <TableCell>{actions(row)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </Fragment>
                     ))}
                   </TableBody>
                 </Table>
@@ -558,6 +576,17 @@ export function ConnectionTable({
       {details && (
         <ConnectionDetails
           row={details}
+          tone={toneOf(details)}
+          health={health}
+          firewall={firewall}
+          onStep={{ previous: stepTo(at - 1), next: stepTo(at + 1) }}
+          onDuplicate={
+            onDuplicate &&
+            (() => {
+              closeDetails();
+              onDuplicate(details);
+            })
+          }
           hostname={inventory?.host.hostname ?? ""}
           run={run}
           onClose={closeDetails}

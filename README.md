@@ -43,7 +43,7 @@ All options, updates and removal: **[Installation guide](docs/INSTALL.md)**.
 ## Why GRE Tunnel Manager
 
 - **Two servers in one form.** Enter the foreign server's IP and your ports: the panel builds the GRE tunnel and the forward through it, and lists what to enter on the other side.
-- **Every method in one place.** iptables and nftables in the kernel, GRE/ip6gre, HAProxy, Realm, FRP and rathole, on one **Connections** page.
+- **Every method in one place.** iptables and nftables in the kernel, GRE/ip6gre, HAProxy, Realm, FRP, rathole, Backhaul and GOST, on one **Connections** page.
 - **See problems before users do.** Health checks with uptime and latency history, a packet-path **Check** for each connection, firewall diagnosis with one-click fixes, alerts by Telegram or webhook.
 - **Safe by design.** Trusted HTTPS that renews itself, two-factor sign-in, automatic revert for risky firewall changes, encrypted backups, and verified updates that roll back on failure.
 - **Light on the server.** One prebuilt Go binary and a Bash engine. Traffic stays in the kernel; the panel can stop without touching a tunnel.
@@ -55,7 +55,7 @@ All options, updates and removal: **[Installation guide](docs/INSTALL.md)**.
 | **GRE / ip6gre** | A private link between two servers (needs IP protocol 47) |
 | **HAProxy** | TCP relays with health checks, failover and IP affinity |
 | **Realm** | TCP/UDP relays with several destinations |
-| **FRP / rathole** | Reverse tunnels when the destination cannot accept connections |
+| **FRP / rathole / Backhaul / GOST** | Reverse tunnels when the destination cannot accept connections |
 
 GRE does not encrypt. For WireGuard or other UDP traffic, choose a UDP-capable method.
 
@@ -70,7 +70,7 @@ More servers can join as outbound **Nodes**; no third server is needed. [Nodes a
 
 ## Documentation
 
-**Start:** [Install](docs/INSTALL.md) · [User guide](docs/USER-GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [HTTPS](docs/HTTPS.md) · [Firewall](docs/FIREWALL.md)
+**Start:** [Install](docs/INSTALL.md) · [Scenarios](docs/SCENARIOS.md) · [User guide](docs/USER-GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [HTTPS](docs/HTTPS.md) · [Firewall](docs/FIREWALL.md)
 **More:** [All guides](docs/README.md) · [Changelog](docs/CHANGELOG.md)
 
 Test a spare port before you replace a live service, and open the needed ports and protocols first.

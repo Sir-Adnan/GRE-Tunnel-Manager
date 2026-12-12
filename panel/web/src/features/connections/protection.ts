@@ -9,9 +9,17 @@ export type Protection = {
 };
 
 /** The current choices of an owner (defaults for a new one). */
-export function protectionOf(settings: HealthSettings | undefined, id?: string): Protection {
+export function protectionOf(
+  settings: HealthSettings | undefined,
+  id?: string,
+): Protection {
   if (!settings || !id)
-    return { monitor: true, failover: true, notify: true, enable_health: false };
+    return {
+      monitor: true,
+      failover: true,
+      notify: true,
+      enable_health: false,
+    };
   return {
     monitor: !(settings.ignore || []).includes(id),
     failover: settings.failover.includes(id),
@@ -21,4 +29,7 @@ export function protectionOf(settings: HealthSettings | undefined, id?: string):
 }
 
 export const sameProtection = (a: Protection, b: Protection) =>
-  a.monitor === b.monitor && a.failover === b.failover && a.notify === b.notify && a.enable_health === b.enable_health;
+  a.monitor === b.monitor &&
+  a.failover === b.failover &&
+  a.notify === b.notify &&
+  a.enable_health === b.enable_health;

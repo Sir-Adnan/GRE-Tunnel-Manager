@@ -17,6 +17,9 @@ func TestVersionParsingAndCompatibility(t *testing.T) {
 		{"realm", "realm 3.0.0", "3.0.0", "unsupported"}, {"realm", "unrelated 2.9.6", "", "unknown"},
 		{"frp", "0.71.1\n", "0.71.1", "pinned"}, {"frp", "error 0.71.1", "", "unknown"},
 		{"rathole", "rathole\nBuild Version: 0.5.0\n", "0.5.0", "pinned"},
+		{"backhaul", "v0.7.2\n", "0.7.2", "pinned"}, {"backhaul", "v0.6.5", "0.6.5", "unsupported"}, {"backhaul", "Usage of backhaul", "", "unknown"},
+		{"gost", "gost 3.3.3 (go1.27.3 linux/amd64)\n", "3.3.3", "pinned"}, {"gost", "gost 3.4.0 (go1.27.3 linux/arm64)", "3.4.0", "unverified"},
+		{"gost", "gost 2.12.0 (go1.22 linux/amd64)", "2.12.0", "unsupported"}, {"gost", "gost v3", "", "unknown"},
 		{"nftables", "nftables v1.0.9 (Old Doc Yak)", "1.0.9", "native_required"},
 		{"iptables", "iptables v1.8.10 (nf_tables)", "1.8.10", "native_required"},
 	} {

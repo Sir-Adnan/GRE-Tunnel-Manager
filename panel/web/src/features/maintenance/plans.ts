@@ -29,6 +29,8 @@ export function applies(action: Action, engine: string) {
       "gre",
       "frp",
       "rathole",
+      "backhaul",
+      "gost",
     ].includes(engine);
   return false;
 }

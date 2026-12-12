@@ -22,7 +22,7 @@ The installer shows each step as it runs: download with a progress bar, checksum
 2. **Security:** HTTPS with Let's Encrypt (trusted, renews itself), HTTPS self-signed, or plain HTTP.
 3. **Port:** empty picks a free random port.
 4. **Login name and password:** a strong password can be generated and is shown once at the end.
-5. **Engines:** install iptables, nftables, HAProxy, Realm, FRP and rathole now, or later from the panel.
+5. **Engines:** install iptables, nftables, HAProxy, Realm, FRP, rathole, Backhaul and GOST now, or later from the panel.
 
 The panel starts and the summary prints its address and login. Then open the panel's TCP port in the server and provider firewall, and sign in. Esc cancels the setup before anything changes.
 
@@ -38,6 +38,7 @@ Add options after `@` (it stands in for the script name). Every option answers i
 | **HTTP**, my own port and login | `sudo bash -c "$(curl -fsSL URL)" @ --http --port 8080 --user admin --password 'my-long-password' --yes` |
 | HTTPS for my domain | `sudo bash -c "$(curl -fsSL URL)" @ --domain panel.example.com --port 2053 --yes` |
 | HTTPS for a domain over Cloudflare DNS (no port 80) | `sudo bash -c "$(curl -fsSL URL)" @ --domain panel.example.com --cloudflare-token-file /root/cf.token --yes` |
+| Move to this server: install and restore a backup | `sudo bash -c "$(curl -fsSL URL)" @ --restore /root/edge.gtm-backup` |
 | Self-signed HTTPS | `sudo bash -c "$(curl -fsSL URL)" @ --self-signed --port 2053 --yes` |
 | Everything, plus all tunnel engines | add `--engines` |
 
@@ -66,9 +67,11 @@ Passwords need 8 characters or more (up to 72 bytes). Only a bcrypt hash is stor
 | `--staging` | Let's Encrypt staging CA, for tests |
 | `--listen IP` | Local bind address; default: all IPv4 (or `::` for an IPv6 address) |
 | `--engines` | Also install every tunnel engine |
+| `--features recommended` | Turn on health checks, traffic usage and daily backups with the recommended settings; default `none`. The installer asks this too |
+| `--restore FILE` | Bring back a `.gtm-backup` once the panel runs and turn on what was on. Asks for the backup password, or reads it with `--backup-password-env VAR` ([Backup and restore](BACKUP-RESTORE.md#restore-after-reinstall-or-on-another-server)) |
 | `--no-update-check` | Do not check GitHub daily for a new release |
 | `--yes` | Ask nothing; use defaults |
-| `--agent [--operations] [--traffic]` | Install an outbound [Agent](NODES.md) instead of the panel |
+| `--agent [--operations] [--traffic]` | Install an outbound [Agent](NODES.md) instead of the panel; with `GTM_ENROLL_CODE` set (the panel's copied command) it enrolls without asking |
 | `--remove` | Remove the panel; tunnels keep running |
 | `--version X.Y.Z` · `--package-dir DIR` | Another release, or a local archive with `SHA256SUMS` (offline) |
 
@@ -95,7 +98,7 @@ In the panel: **Settings → Updates → Update**. On the server:
 sudo gtm update
 ```
 
-The new release is verified before anything stops. If it does not start, the previous one is restored. Tunnels keep running during an update. Running the installer again also repairs an installation and keeps its settings.
+The new release is verified before anything stops. If it does not start, the previous one is restored. Tunnels keep running during an update. Once the new release runs, saved forwards are reapplied with its rules (established connections are kept); if that step fails the previous rules stay and the update still completes. Running the installer again also repairs an installation and keeps its settings.
 
 ## Remove
 
@@ -103,12 +106,12 @@ The new release is verified before anything stops. If it does not start, the pre
 sudo gtm remove
 ```
 
-It shows what is removed and kept and asks you to type `REMOVE`. Only the panel goes: tunnels, forwards and engine binaries keep working. Details and refusals: [Panel removal](PANEL-REMOVAL.md).
+It shows what is removed and kept and asks you to type `REMOVE`. Only the panel goes: tunnels, forwards and engine binaries keep working. Details and refusals: [Panel removal](REMOVAL.md#remove-the-panel).
 
 ## Coming from an older version
 
 - **v1.5.x and later:** run `sudo gtm update` (v1.6.0+) or the one-line installer. Logins, certificates, connections and Nodes are kept.
-- **v13.x scripts:** install the panel, then retire the old forwarding script, Simple GRE and tuning files as described in [Retiring old installations](RETIRING-OLD-INSTALLS.md). Old `gre-tun-N` tunnels keep working and appear in the panel.
+- **v13.x scripts:** install the panel, then retire the old forwarding script, Simple GRE and tuning files as described in [Retiring old installations](REMOVAL.md#retire-old-installations). Old `gre-tun-N` tunnels keep working and appear in the panel.
 - `panel-install.sh` and `node-install.sh` still accept their earlier options and call the new installer.
 
 ## If something goes wrong

@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/model"
 )
 
 // Address tools: where owned resources use an address (address-uses), moving
@@ -25,7 +27,7 @@ import (
 
 const addressItemsMax = 64
 
-var addressItem = regexp.MustCompile(`^(all|gre-tun-[0-9]{1,3}|F[0-9]{6}|gtm-(frp|rathole)-(entrance|destination)-[a-zA-Z0-9_-]{1,32})$`)
+var addressItem = regexp.MustCompile(`^(all|gre-tun-[0-9]{1,3}|F[0-9]{6}|` + model.ReverseIDPattern + `)$`)
 var interfaceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`)
 
 // AddressUse is one place an owned resource uses an address: Use is local

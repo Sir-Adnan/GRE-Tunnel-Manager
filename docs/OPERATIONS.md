@@ -63,7 +63,7 @@ sudo bash gre.sh --doctor
 
 Replace the example connection ID with the reported ID. If rollback reports failure, inspect the saved state and logs before another change; saved desired state and live resources may differ. Do not execute a legacy backup shell file from an untrusted source.
 
-HAProxy staged settings/status, PROXY requirements and restart cases are documented in [HAPROXY.md](HAPROXY.md). Retiring v13.x resources is documented in [Retiring old installations](RETIRING-OLD-INSTALLS.md) and server-wide settings in [Server optimization](OPTIMIZATION.md). Do not restore a forwarding snapshot expecting it to roll back host settings or a reverse-connection config.
+HAProxy staged settings/status, PROXY requirements and restart cases are documented in [HAPROXY.md](HAPROXY.md). Retiring v13.x resources is documented in [Retiring old installations](REMOVAL.md#retire-old-installations) and server-wide settings in [Server optimization](OPTIMIZATION.md). Do not restore a forwarding snapshot expecting it to roll back host settings or a reverse-connection config.
 
 For nftables, the owned iptables accept covers Docker/UFW `FORWARD` DROP policies; inspect other nftables base chains (firewalld, custom tables), since an ACCEPT in the manager table does not override their DROP. For source-preserving forwarding, verify return routes. For stalls after small packets succeed, inspect path MTU and ICMP delivery on both peers.
 
@@ -71,7 +71,7 @@ For nftables, the owned iptables accept covers Docker/UFW `FORWARD` DROP policie
 
 Choose **Reverse Tunnel → rathole**. On the public entrance choose **Setup Server**; on the private/destination host choose **Setup Client**. Match the instance name, service protocol, control TCP port and token. The generated service names append `_tcp`/`_udp`, so select the same protocol set on both peers. Copy the entrance's displayed Noise public key over a trusted channel. The private key stays in its mode-600 server config. Do not copy private keys, tokens or entire configs into public logs.
 
-The entrance binds a control TCP listener and public TCP/UDP service port(s) to the selected local IP. Allow them explicitly in host/provider firewalls. UDP service traffic also travels through Noise over TCP; this preset has no QUIC or UDP underlay. One destination per instance; use FRP destination groups or HAProxy for the relevant load-balancing scenario.
+The entrance binds a control TCP listener and public TCP/UDP service port(s) to the selected local IP. Allow them explicitly in host/provider firewalls. UDP service traffic also travels through the TCP transport; there is no QUIC or UDP underlay. **Transport** is *Noise NK* (default, encrypted, needs the key) or *Plain TCP* (no key, no tunnel encryption, much less CPU); both peers must match. One destination per instance; use FRP destination groups or HAProxy for the relevant load-balancing scenario.
 
 The installer pins rathole 0.5.0 release archives with SHA-256, supports x86_64 GNU/Linux and aarch64 musl, and requires curl/unzip/sha256sum/install. It verifies the downloaded binary can execute before installation. An existing unsupported version is reported and retained. No automatic upgrades or claim that later upstream main features work with this pin.
 

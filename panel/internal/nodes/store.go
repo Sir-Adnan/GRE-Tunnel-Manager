@@ -26,7 +26,15 @@ type ticket struct {
 	Hash    string    `json:"hash"`
 	Name    string    `json:"name"`
 	Expires time.Time `json:"expires"`
+	// Uses counts further enrollments a shared invitation still accepts and
+	// Used those it took; single-use invitations leave both at zero.
+	Uses int `json:"uses,omitempty"`
+	Used int `json:"used,omitempty"`
 }
+
+// MaxInvitationUses bounds a shared invitation; the registry holds 64 Nodes.
+const MaxInvitationUses = 16
+
 type state struct {
 	Schema      int      `json:"schema"`
 	URL         string   `json:"url"`
@@ -58,10 +66,16 @@ type Hub struct {
 	lock    *os.File
 	closed  bool
 	pairs   []pair
+	// Tunnel Lab runs (newest last), pending responder offers per Node and,
+	// in the demo, simulated measurements.
+	labs        []*Lab
+	labOffers   map[string]*labOffer
+	labSimulate func(LabResult) (LabMetrics, error)
 }
 type Invitation struct {
 	Code    string    `json:"code"`
 	Expires time.Time `json:"expires"`
+	Uses    int       `json:"uses"`
 }
 type bootstrap struct {
 	URL   string `json:"url"`
@@ -101,7 +115,7 @@ func (s state) validate() error {
 	}
 	seen = map[string]bool{}
 	for _, ticket := range s.Tickets {
-		if !hashPattern.MatchString(ticket.Hash) || !validName(ticket.Name) || ticket.Expires.IsZero() || seen[ticket.Hash] {
+		if !hashPattern.MatchString(ticket.Hash) || !validName(ticket.Name) || ticket.Expires.IsZero() || seen[ticket.Hash] || ticket.Uses < 0 || ticket.Used < 0 || ticket.Uses+ticket.Used >= MaxInvitationUses {
 			return errors.New("invalid enrollment registry")
 		}
 		seen[ticket.Hash] = true
@@ -221,7 +235,7 @@ func Init(dir, address, listen string) error {
 	return writeJSON(filepath.Join(dir, "controller.json"), state{Schema: 1, URL: address, Listen: listen, CA: ca, Key: key, Certificate: crt, ServerKey: serverKey, Nodes: []Node{}, Tickets: []ticket{}}, true)
 }
 func Open(dir string) (*Hub, error) {
-	h := &Hub{path: filepath.Join(dir, "controller.json"), cache: map[string]observation{}, traffic: map[string]trafficObservation{}, probes: map[string]probeObservation{}, gate: make(chan struct{}, 8), now: time.Now}
+	h := &Hub{path: filepath.Join(dir, "controller.json"), cache: map[string]observation{}, traffic: map[string]trafficObservation{}, probes: map[string]probeObservation{}, labOffers: map[string]*labOffer{}, gate: make(chan struct{}, 8), now: time.Now}
 	f, e := os.OpenFile(filepath.Join(dir, "controller.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if e != nil {
 		return nil, e
@@ -353,7 +367,11 @@ func (h *Hub) serverCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) 
 	return &cert, e
 }
 func (h *Hub) ListenAddress() string { return h.state.Listen }
-func (h *Hub) Invite(name string) (Invitation, error) {
+
+// Invite creates an enrollment code for one server, or with uses > 1 one
+// code that enrolls up to that many servers within 30 minutes. Servers
+// enrolled by a shared code are named after their hostname once they report.
+func (h *Hub) Invite(name string, uses int) (Invitation, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
@@ -362,7 +380,13 @@ func (h *Hub) Invite(name string) (Invitation, error) {
 	if !validName(name) {
 		return Invitation{}, problem("invalid_name", "Use a node name with 1–64 visible characters")
 	}
-	if len(h.state.Nodes) >= 64 {
+	if uses == 0 {
+		uses = 1
+	}
+	if uses < 1 || uses > MaxInvitationUses {
+		return Invitation{}, problem("invalid_uses", "An invitation enrolls 1–16 servers")
+	}
+	if len(h.state.Nodes)+uses > 64 {
 		return Invitation{}, problem("capacity", "Controller limit is 64 enrolled nodes, including revoked identities")
 	}
 	next := h.state
@@ -377,14 +401,17 @@ func (h *Hub) Invite(name string) (Invitation, error) {
 	}
 	token := randomID() + randomID()
 	expires := h.now().Add(10 * time.Minute)
-	next.Tickets = append(next.Tickets, ticket{digest([]byte(token)), name, expires})
+	if uses > 1 {
+		expires = h.now().Add(30 * time.Minute)
+	}
+	next.Tickets = append(next.Tickets, ticket{Hash: digest([]byte(token)), Name: name, Expires: expires, Uses: uses - 1})
 	if e := writeJSON(h.path, next, false); e != nil {
 		return Invitation{}, e
 	}
 	h.state = next
 	ca, _ := parseCert(h.state.CA)
 	b, _ := json.Marshal(bootstrap{h.state.URL, digest(ca.Raw), token})
-	return Invitation{base64.RawURLEncoding.EncodeToString(b), expires}, nil
+	return Invitation{Code: base64.RawURLEncoding.EncodeToString(b), Expires: expires, Uses: uses}, nil
 }
 func (h *Hub) Revoke(id, revision string) error {
 	h.mu.Lock()

@@ -1,69 +1,55 @@
 import { useContext } from "react";
-import { Badge } from "@/components/ui/badge";
 import { HelpTip } from "@/components/help";
 import { LocaleContext, useT } from "@/lib/i18n";
-import { trafficBytes } from "@/lib/format";
-import type { Metrics, TrafficPolicy } from "@/lib/api";
-import { quotaUsage } from "./accounting";
+import { number, trafficBytes } from "@/lib/format";
+import type { Metrics, QuotaForecast, TrafficPolicy } from "@/lib/api";
+import { quotaTone, quotaUsage } from "./accounting";
+import { ForecastText } from "./ForecastText";
+import { QuotaMeter } from "./QuotaMeter";
 
-/** One compact quota presentation for tables, mobile rows and details. */
+/**
+ * One quota presentation for the list, phone rows and details: how full, of
+ * how much, then the bar. The forecast line shows where one is passed.
+ */
 export function QuotaStatus({
   counter,
   policy,
   blocked = false,
+  forecast,
 }: {
   counter?: Metrics["counters"][string];
   policy?: TrafficPolicy;
   blocked?: boolean;
+  forecast?: QuotaForecast;
 }) {
   const t = useT(),
     locale = useContext(LocaleContext);
-  if (!policy?.limit)
-    return (
-      <span className="text-xs text-muted-foreground">{t("noQuota")}</span>
-    );
+  if (!policy?.limit) return <span className="quota-none">{t("noQuota")}</span>;
   const q = quotaUsage(counter, policy);
+  const tone = quotaTone(q);
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1.5">
-      <div className="flex flex-wrap items-center gap-1">
-        <Badge
-          variant="outline"
-          className={q.reached ? "border-destructive/40" : undefined}
-        >
-          {blocked ? (
-            t("quotaPaused")
-          ) : q.reached ? (
-            t("quotaReached")
-          ) : (
-            <bdi>{trafficBytes(policy.limit, locale)}</bdi>
-          )}
-        </Badge>
+    <div className="quota" data-tone={tone}>
+      <p className="quota-line">
+        <strong>
+          <bdi dir="ltr">{counter ? `${number(q.percent, locale)}%` : "—"}</bdi>
+        </strong>
+        <span>
+          {blocked || q.reached
+            ? t(blocked ? "quotaPaused" : "quotaReached")
+            : t("outlookUsed")
+                .replace("{used}", trafficBytes(q.used, locale))
+                .replace("{limit}", trafficBytes(policy.limit, locale))}
+          {policy.direction !== "total" && <> · {t(policy.direction)}</>}
+        </span>
         {policy.stop_on_limit && (
           <HelpTip label={t("autoPause")}>{t("autoPauseHelp")}</HelpTip>
         )}
-      </div>
-      <span className="text-xs text-muted-foreground">
-        <bdi dir="ltr">
-          {counter ? trafficBytes(q.used, locale) : "—"} /{" "}
-          {trafficBytes(policy.limit, locale)}
-        </bdi>
-        {" · "}
-        {t(policy.direction)}
-      </span>
-      {counter && (
-        <div
-          className="h-1 w-24 overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-label={t("cycleQuota")}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(q.percent)}
-        >
-          <div
-            className={`h-full rounded-full ${q.reached ? "bg-destructive" : "bg-primary"}`}
-            style={{ width: `${q.percent}%` }}
-          />
-        </div>
+      </p>
+      <QuotaMeter percent={q.percent} tone={tone} />
+      {forecast && !q.reached && (
+        <p className="quota-when">
+          <ForecastText forecast={forecast} reached={false} />
+        </p>
       )}
     </div>
   );

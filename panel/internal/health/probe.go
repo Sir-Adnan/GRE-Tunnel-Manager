@@ -3,6 +3,7 @@ package health
 import (
 	"context"
 	"errors"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/netip"
@@ -19,8 +20,19 @@ type Prober interface {
 }
 
 // NetProber opens one TCP connection (closed at once, before any payload)
-// or sends one ICMP echo. ICMP needs a raw socket, which the root broker has.
-type NetProber struct{ Timeout time.Duration }
+// or sends Burst ICMP echoes (one when unset). ICMP needs a raw socket, which
+// the root broker has.
+type NetProber struct {
+	Timeout time.Duration
+	Burst   int
+}
+
+// BurstPings is how many pings a monitoring round sends to one address;
+// burstSpacing keeps them apart so one short hiccup is not four losses.
+const (
+	BurstPings   = 4
+	burstSpacing = 150 * time.Millisecond
+)
 
 func (p NetProber) timeout() time.Duration {
 	if p.Timeout <= 0 {
@@ -43,7 +55,7 @@ func (p NetProber) Probe(ctx context.Context, t Target) Result {
 		}
 		return tcpProbe(ctx, netip.AddrPortFrom(address.Unmap(), uint16(t.Port)))
 	case KindICMP:
-		return icmpProbe(ctx, address.Unmap())
+		return icmpProbe(ctx, address.Unmap(), max(1, p.Burst), burstSpacing)
 	}
 	return Result{Error: "unsupported probe"}
 }
@@ -86,7 +98,10 @@ func classify(e error) string {
 	return "error"
 }
 
-func icmpProbe(ctx context.Context, address netip.Addr) Result {
+// icmpProbe sends count echo requests, spacing apart, and waits for their
+// replies. One answer is enough for the check to succeed; the burst gives
+// real jitter and packet loss instead of a single sample.
+func icmpProbe(ctx context.Context, address netip.Addr, count int, spacing time.Duration) Result {
 	network, request, reply := "ip4:icmp", byte(8), byte(0)
 	if address.Is6() {
 		network, request, reply = "ip6:ipv6-icmp", 128, 129
@@ -98,39 +113,105 @@ func icmpProbe(ctx context.Context, address netip.Addr) Result {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stop()
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(3 * time.Second)
 	}
-	id, seq := uint16(rand.Uint32()), uint16(rand.Uint32())
-	message := []byte{request, 0, 0, 0, byte(id >> 8), byte(id), byte(seq >> 8), byte(seq), 'g', 't', 'm', '-', 'p', 'r', 'b', 0}
-	if !address.Is6() {
-		// The kernel fills the ICMPv6 checksum; IPv4 needs it here.
-		sum := checksum(message)
-		message[2], message[3] = byte(sum>>8), byte(sum)
+	id, first := uint16(rand.Uint32()), uint16(rand.Uint32())
+	message := func(i int) []byte {
+		seq := first + uint16(i)
+		b := []byte{request, 0, 0, 0, byte(id >> 8), byte(id), byte(seq >> 8), byte(seq), 'g', 't', 'm', '-', 'p', 'r', 'b', 0}
+		if !address.Is6() {
+			// The kernel fills the ICMPv6 checksum; IPv4 needs it here.
+			sum := checksum(b)
+			b[2], b[3] = byte(sum>>8), byte(sum)
+		}
+		return b
 	}
-	start := time.Now()
-	if _, e = conn.WriteTo(message, &net.IPAddr{IP: address.AsSlice()}); e != nil {
-		return Result{Error: classify(e)}
+	to := &net.IPAddr{IP: address.AsSlice()}
+	sent := make([]time.Time, count)
+	rtts := make([]float64, count)
+	for i := range rtts {
+		rtts[i] = -1
 	}
 	buffer := make([]byte, 1500)
-	for {
-		n, from, e := conn.ReadFrom(buffer)
-		if e != nil {
-			return Result{Error: classify(e)}
+	answered, failure := 0, ""
+	// read collects replies until the given time or until all have arrived.
+	read := func(until time.Time) {
+		if until.After(deadline) {
+			until = deadline
 		}
-		source, ok := from.(*net.IPAddr)
-		if !ok || n < 8 {
-			continue
+		_ = conn.SetReadDeadline(until)
+		for answered < count {
+			n, from, e := conn.ReadFrom(buffer)
+			now := time.Now()
+			if e != nil {
+				failure = classify(e)
+				return
+			}
+			source, ok := from.(*net.IPAddr)
+			if !ok || n < 8 {
+				continue
+			}
+			got, ok := netip.AddrFromSlice(source.IP)
+			if !ok || got.Unmap() != address || buffer[0] != reply || uint16(buffer[4])<<8|uint16(buffer[5]) != id {
+				continue
+			}
+			i := int(uint16(buffer[6])<<8 | uint16(buffer[7]) - first)
+			if i >= count || sent[i].IsZero() || rtts[i] >= 0 {
+				continue
+			}
+			rtts[i] = float64(now.Sub(sent[i]).Microseconds()) / 1000
+			answered++
 		}
-		got, ok := netip.AddrFromSlice(source.IP)
-		if !ok || got.Unmap() != address || buffer[0] != reply {
-			continue
-		}
-		if uint16(buffer[4])<<8|uint16(buffer[5]) != id || uint16(buffer[6])<<8|uint16(buffer[7]) != seq {
-			continue
-		}
-		return Result{OK: true, RTT: float64(time.Since(start).Microseconds()) / 1000}
 	}
+	for i := range count {
+		if ctx.Err() != nil {
+			break
+		}
+		sent[i] = time.Now()
+		if _, e = conn.WriteTo(message(i), to); e != nil {
+			if i == 0 {
+				return Result{Error: classify(e)}
+			}
+			break
+		}
+		if i < count-1 {
+			read(time.Now().Add(spacing))
+		}
+	}
+	read(deadline)
+	if answered == 0 {
+		return Result{Error: failure}
+	}
+	return burst(rtts)
+}
+
+// burst summarizes the round trips of one check; negative values were lost.
+func burst(rtts []float64) Result {
+	r := Result{OK: true, Sent: len(rtts)}
+	sum, jitter, previous, pairs := 0.0, 0.0, -1.0, 0
+	for _, v := range rtts {
+		if v < 0 {
+			r.Lost++
+			continue
+		}
+		sum += v
+		if previous >= 0 {
+			jitter += math.Abs(v - previous)
+			pairs++
+		}
+		previous = v
+	}
+	r.OK = r.Lost < r.Sent
+	if r.OK {
+		r.RTT = sum / float64(r.Sent-r.Lost)
+	}
+	if pairs > 0 {
+		j := jitter / float64(pairs)
+		r.Jitter = &j
+	}
+	return r
 }
 
 func checksum(b []byte) uint16 {
@@ -148,14 +229,15 @@ func checksum(b []byte) uint16 {
 }
 
 // Run probes targets with bounded parallelism and returns results by key.
-// Service targets are skipped; the caller supplies systemd state for them.
+// Service and link targets are skipped; the caller reads them from systemd
+// and the kernel.
 func Run(ctx context.Context, p Prober, targets []Target, parallel int) map[string]Result {
 	results := make(map[string]Result, len(targets))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	gate := make(chan struct{}, max(1, parallel))
 	for _, t := range targets {
-		if t.Kind == KindService {
+		if t.Kind == KindService || t.Kind == KindLink {
 			continue
 		}
 		wg.Add(1)

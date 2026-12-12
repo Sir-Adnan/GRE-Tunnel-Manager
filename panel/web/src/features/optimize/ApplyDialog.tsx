@@ -6,7 +6,10 @@ import {
   ShieldCheck,
   TriangleAlert,
 } from "lucide-react";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -333,11 +336,19 @@ export function ApplyDialog({
                 </Alert>
               )}
               <div className="opt-watch-field">
-                <ShieldCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <label htmlFor="opt-watch" className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <ShieldCheck
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+                <label
+                  htmlFor="opt-watch"
+                  className="flex min-w-0 flex-1 flex-col gap-0.5"
+                >
                   <span className="text-sm font-medium">{t("optWatch")}</span>
                   <span className="text-xs text-muted-foreground">
-                    {watchMinutes.length ? t("optWatchHelp") : t("optWatchNeedsHealth")}
+                    {watchMinutes.length
+                      ? t("optWatchHelp")
+                      : t("optWatchNeedsHealth")}
                   </span>
                 </label>
                 <NativeSelect
@@ -347,7 +358,9 @@ export function ApplyDialog({
                   disabled={!watchMinutes.length || busy}
                   onChange={(e) => setWatch(Number(e.target.value))}
                 >
-                  <NativeSelectOption value="0">{t("optWatchOff")}</NativeSelectOption>
+                  <NativeSelectOption value="0">
+                    {t("optWatchOff")}
+                  </NativeSelectOption>
                   {watchMinutes.map((m) => (
                     <NativeSelectOption key={m} value={String(m)}>
                       {t("optWatchMinutes").replace("{n}", String(m))}

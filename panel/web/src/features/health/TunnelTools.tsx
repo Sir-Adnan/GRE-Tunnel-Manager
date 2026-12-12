@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { Activity, Gauge, Loader2, Ruler, Shuffle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import type {
   FlowCounts,
   MTUResult,
 } from "@/features/operations/types";
+import { GreApplyMtu } from "@/features/gre/context";
 import { milliseconds, stamp } from "./format";
 
 /** Which destinations failover keeps out of new connections, and why. */
@@ -118,12 +119,29 @@ export function FlowDistribution({
   );
 }
 
-/** On-demand path MTU test through one GRE link. */
+/** On-demand path MTU test through one GRE link, with a button to use it. */
 export function MTUTest({ owner }: { owner: string }) {
   const t = useT();
   const { value, error, busy, load } = useOnDemand<MTUResult>(
     `health/mtu?owner=${encodeURIComponent(owner)}`,
   );
+  const apply = useContext(GreApplyMtu);
+  const [applied, setApplied] = useState(0);
+  const [applying, setApplying] = useState(false);
+  const usable =
+    value && value.path_mtu >= 1280 && value.path_mtu < value.interface_mtu;
+  async function use(mtu: number) {
+    if (!apply) return;
+    setApplying(true);
+    try {
+      await apply(owner, mtu);
+      setApplied(mtu);
+    } catch {
+      /* The operation controller shows the server error. */
+    } finally {
+      setApplying(false);
+    }
+  }
   return (
     <section className="tunnel-tool">
       <header>
@@ -165,6 +183,28 @@ export function MTUTest({ owner }: { owner: string }) {
                     )
                   : t("healthMtuOk")}
               </span>
+              {usable && apply && applied !== value.path_mtu && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="self-start"
+                  disabled={applying}
+                  onClick={() => void use(value.path_mtu)}
+                >
+                  {applying && (
+                    <Loader2
+                      data-icon="inline-start"
+                      className="animate-spin"
+                    />
+                  )}
+                  {t("greApplyMtu").replace("{mtu}", String(value.path_mtu))}
+                </Button>
+              )}
+              {applied > 0 && applied === value.path_mtu && (
+                <span className="text-xs" role="status">
+                  {t("greApplyMtuDone").replace("{mtu}", String(applied))}
+                </span>
+              )}
             </>
           )}
         </div>
@@ -246,7 +286,10 @@ export function QualityTest({ owner }: { owner: string }) {
               <li
                 key={i}
                 data-lost={s < 0}
-                style={{ blockSize: s < 0 ? "100%" : `${Math.max(8, (100 * s) / peak)}%` }}
+                style={{
+                  blockSize:
+                    s < 0 ? "100%" : `${Math.max(8, (100 * s) / peak)}%`,
+                }}
                 title={s < 0 ? t("healthQualityLost") : `${s} ms`}
               />
             ))}

@@ -38,13 +38,20 @@ export function WatchStatus({ watch }: { watch?: OptimizeWatch }) {
       </Alert>
     );
   return (
-    <Alert variant="destructive" className="opt-watch" data-state={watch.result}>
+    <Alert
+      variant="destructive"
+      className="opt-watch"
+      data-state={watch.result}
+    >
       {watch.result === "undone" ? <Undo2 /> : <TriangleAlert />}
       <AlertTitle>
         {watch.result === "undone" ? t("optWatchUndone") : t("optWatchFailed")}
       </AlertTitle>
       <AlertDescription>
-        {(watch.result === "undone" ? t("optWatchUndoneBody") : t("optWatchFailedBody"))
+        {(watch.result === "undone"
+          ? t("optWatchUndoneBody")
+          : t("optWatchFailedBody")
+        )
           .replace("{t}", stamp(watch.ended, locale))
           .replace("{names}", names || "—")
           .replace("{e}", watch.error ?? "")}

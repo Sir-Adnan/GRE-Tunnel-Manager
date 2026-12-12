@@ -15,9 +15,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/model"
 )
 
 const NodeOperationCapability = "connections.pair.v1"
@@ -29,6 +32,32 @@ type NodeSpec struct {
 	// Readdress moves every owned GRE tunnel whose Use address is Old to New
 	// (kind "readdress", v1.6.0+ Agents). omitzero keeps older specs' digests.
 	Readdress Readdress `json:"readdress,omitzero"`
+	// MTU changes one paired tunnel's MTU on this end (kind "gre-mtu",
+	// v1.8.0+ Agents).
+	MTU GREMTU `json:"mtu,omitzero"`
+}
+
+// GREMTU moves tunnel ID from MTU Old to MTU New. New may equal Old when
+// only the other end changes; that end then just proves its MTU.
+type GREMTU struct {
+	ID  int `json:"id"`
+	New int `json:"new"`
+	Old int `json:"old"`
+}
+
+// MTUVersion is the first release whose Agents run paired MTU changes.
+const MTUVersion = "1.8.0"
+
+// undo is the task that reverses a readdress or MTU change; ok is false for
+// kinds that are undone by deleting what they created.
+func (s NodeSpec) undo() (NodeSpec, bool) {
+	switch s.Kind {
+	case "readdress":
+		return NodeSpec{Kind: "readdress", Readdress: s.Readdress.reverse()}, true
+	case "gre-mtu":
+		return NodeSpec{Kind: "gre-mtu", MTU: GREMTU{ID: s.MTU.ID, New: s.MTU.Old, Old: s.MTU.New}}, true
+	}
+	return NodeSpec{}, false
 }
 
 // Readdress is one side of a paired IP change: Use is local on the server
@@ -78,15 +107,35 @@ var taskID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var taskHash = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func (s NodeSpec) Service() string {
+	if s.Kind == "gre-mtu" {
+		return "gre-tun-" + strconv.Itoa(s.MTU.ID) + " mtu " + strconv.Itoa(s.MTU.Old) + " -> " + strconv.Itoa(s.MTU.New)
+	}
 	if s.Kind == "readdress" {
 		return "gre " + s.Readdress.Use + " " + s.Readdress.Old + " -> " + s.Readdress.New
 	}
 	if s.Kind == "gre" {
 		return "gre-tun-" + strconv.Itoa(s.GRE.ID)
 	}
-	return "gtm-frp-" + s.Reverse.Role + "-" + s.Reverse.Name
+	return "gtm-" + s.Kind + "-" + s.Reverse.Role + "-" + s.Reverse.Name
 }
+
+// ReversePairVersion is the first release whose Agents create paired
+// Backhaul, GOST and rathole tunnels; FRP pairs work with every Agent.
+const ReversePairVersion = "1.8.0"
+
+// PairedReverse reports whether kind is a reverse engine paired setup creates.
+func PairedReverse(kind string) bool { return oneOf(kind, model.ReverseEngines...) }
 func (s NodeSpec) Validate() error {
+	if s.Kind == "gre-mtu" {
+		m := s.MTU
+		if m.ID < 1 || m.ID > 250 || m.New < 1280 || m.New > 1472 || m.Old < 1280 || m.Old > 1472 || s.GRE != (GRE{}) || s.Reverse != (Reverse{}) || s.Readdress != (Readdress{}) {
+			return errors.New("invalid paired MTU change")
+		}
+		return nil
+	}
+	if s.MTU != (GREMTU{}) {
+		return errors.New("unsupported paired connection")
+	}
 	if s.Kind == "readdress" {
 		r := s.Readdress
 		a, e := netip.ParseAddr(r.Old)
@@ -103,13 +152,15 @@ func (s NodeSpec) Validate() error {
 		g := s.GRE
 		a, e := netip.ParseAddr(g.Remote)
 		b, f := netip.ParseAddr(g.Bind)
-		if e != nil || f != nil || a.Zone() != "" || b.Zone() != "" || a.Is4In6() || b.Is4In6() || !a.IsGlobalUnicast() || !b.IsGlobalUnicast() || a == b || a.Is4() != b.Is4() || g.ID < 1 || g.ID > 250 || !oneOf(g.Role, "kharej", "iran") || g.MTU < 1280 || g.MTU > 1472 || (!a.Is4() && g.MTU > 1452) || s.Reverse != (Reverse{}) {
+		// Paired tunnels keep the default inner network: Agents before v1.8.0
+		// would silently create that one anyway.
+		if e != nil || f != nil || a.Zone() != "" || b.Zone() != "" || a.Is4In6() || b.Is4In6() || !a.IsGlobalUnicast() || !b.IsGlobalUnicast() || a == b || a.Is4() != b.Is4() || g.ID < 1 || g.ID > 250 || !oneOf(g.Role, "kharej", "iran") || g.MTU < 1280 || g.MTU > 1472 || (!a.Is4() && g.MTU > 1452) || g.Inner != "" || s.Reverse != (Reverse{}) {
 			return errors.New("invalid paired GRE settings")
 		}
 		return nil
 	}
 	r := s.Reverse
-	if s.Kind != "frp" || s.GRE != (GRE{}) || r.Engine != "frp" || !oneOf(r.Transport, "tcp", "websocket", "quic") || r.Certificate != "" || r.Key != "" || r.Internal != 0 {
+	if !PairedReverse(s.Kind) || s.GRE != (GRE{}) || r.Engine != s.Kind || r.Internal != 0 || !pairedTransport(r) {
 		return errors.New("unsupported paired connection")
 	}
 	h, e := netip.ParseAddr(r.Host)
@@ -119,6 +170,26 @@ func (s NodeSpec) Validate() error {
 	}
 	_, e = r.Input()
 	return e
+}
+
+// pairedTransport allows the transports a paired tunnel can set up on its
+// own: no operator certificate paths, and rathole keys or certificates only
+// where the transport uses them.
+func pairedTransport(r Reverse) bool {
+	switch r.Engine {
+	case "frp":
+		return oneOf(r.Transport, "tcp", "websocket", "quic", "kcp") && r.Certificate == "" && r.Key == ""
+	case "rathole":
+		if model.RatholeTLS(r.Transport) {
+			return r.Certificate != ""
+		}
+		return oneOf(r.Transport, "noise", "plain", "websocket") && r.Certificate == "" && (r.Transport == "noise" || r.Key == "")
+	case "backhaul":
+		return slices.Contains(model.BackhaulTransports, r.Transport) && r.Certificate == "" && r.Key == "" && r.Group == "" && !r.Mux
+	case "gost":
+		return slices.Contains(model.GostTransports, r.Transport) && r.Certificate == "" && r.Key == "" && r.Group == "" && !r.Mux
+	}
+	return false
 }
 func taskDigest(v any) string {
 	b, _ := json.Marshal(v)
@@ -298,9 +369,9 @@ func (x *NodeExecutor) Execute(ctx context.Context, t NodeTask) (NodeResult, err
 			bad.Code = "confirmation_expired"
 			return bad, nil
 		}
-		if r.Spec.Kind == "readdress" {
-			// The tunnels now using the new address must be exactly those applied.
-			out, e := x.check(ctx, NodeSpec{Kind: "readdress", Readdress: r.Spec.Readdress.reverse()})
+		if undo, ok := r.Spec.undo(); ok {
+			// The tunnels the change touched must be exactly as it left them.
+			out, e := x.check(ctx, undo)
 			if e != nil || lastLine(out) != r.Fingerprint {
 				bad.Code = "resource_changed"
 				return bad, nil
@@ -320,9 +391,9 @@ func (x *NodeExecutor) Execute(ctx context.Context, t NodeTask) (NodeResult, err
 			return bad, nil
 		}
 		if r.Result.State == "applied" || r.Result.State == "committed" {
-			if r.Spec.Kind == "readdress" {
-				// Undo moves the same tunnels back, only if nothing changed them since.
-				_, e = x.apply(ctx, NodeSpec{Kind: "readdress", Readdress: r.Spec.Readdress.reverse()}, r.Fingerprint)
+			if undo, ok := r.Spec.undo(); ok {
+				// Undo puts the same tunnels back, only if nothing changed them since.
+				_, e = x.apply(ctx, undo, r.Fingerprint)
 			} else {
 				_, e = x.Manager.call(ctx, "pair-delete", "", r.Spec.Service(), r.Fingerprint)
 			}
@@ -349,6 +420,10 @@ func lastLine(s string) string {
 	return lines[len(lines)-1]
 }
 func (x *NodeExecutor) check(ctx context.Context, s NodeSpec) (string, error) {
+	if s.Kind == "gre-mtu" {
+		m := s.MTU
+		return x.Manager.call(ctx, "pair-check-mtu", "", strconv.Itoa(m.ID), strconv.Itoa(m.New), strconv.Itoa(m.Old))
+	}
 	if s.Kind == "readdress" {
 		r := s.Readdress
 		return x.Manager.call(ctx, "readdress-check", "", r.Old, r.New, r.Use)
@@ -361,9 +436,16 @@ func (x *NodeExecutor) check(ctx context.Context, s NodeSpec) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	return x.Manager.call(ctx, "pair-check-frp", in)
+	if s.Kind == "frp" {
+		return x.Manager.call(ctx, "pair-check-frp", in)
+	}
+	return x.Manager.call(ctx, "pair-check-reverse", in)
 }
 func (x *NodeExecutor) apply(ctx context.Context, s NodeSpec, rev string) (string, error) {
+	if s.Kind == "gre-mtu" {
+		m := s.MTU
+		return x.Manager.call(ctx, "pair-apply-mtu", "", rev, strconv.Itoa(m.ID), strconv.Itoa(m.New), strconv.Itoa(m.Old))
+	}
 	if s.Kind == "readdress" {
 		r := s.Readdress
 		return x.Manager.call(ctx, "readdress-apply", "", rev, r.Old, r.New, r.Use)
@@ -376,7 +458,10 @@ func (x *NodeExecutor) apply(ctx context.Context, s NodeSpec, rev string) (strin
 	if e != nil {
 		return "", e
 	}
-	return x.Manager.call(ctx, "pair-apply-frp", in, rev)
+	if s.Kind == "frp" {
+		return x.Manager.call(ctx, "pair-apply-frp", in, rev)
+	}
+	return x.Manager.call(ctx, "pair-apply-reverse", in, rev)
 }
 
 // Recover is called under the broker mutex, including once at startup. Expiry

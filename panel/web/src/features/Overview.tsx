@@ -1,29 +1,43 @@
-import { useContext, useMemo } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { EngineGlyph, SectionLink } from "@/components/shared";
-import { ConnectionSummary } from "@/features/connections/ConnectionSummary";
-import { useHealthView } from "@/features/operations/hooks";
+import { useMemo, useState } from "react";
+import { LayoutDashboard } from "lucide-react";
+import { ActionButton } from "@/components/help";
+import { healthCadence, useHealthView } from "@/features/operations/hooks";
+import { RefreshMenu } from "@/components/RefreshMenu";
 import { LiveTrafficProvider } from "@/features/traffic/live";
-import { engineName, number } from "@/lib/format";
 import { attentionItems } from "@/lib/attention";
-import { engineCounts } from "@/lib/connection-filters";
-import { LocaleContext, useT } from "@/lib/i18n";
+import { useConnectionTone } from "@/features/connections/use-connection-tone";
+import { connectionBadges } from "@/features/check/badges";
+import { isProblem } from "@/features/health/filter";
+import { useLoaded } from "@/features/operations/hooks";
+import type { Listing } from "@/features/nodes/types";
+import { useDashboardLayout } from "@/lib/dashboard-layout";
+import { useT } from "@/lib/i18n";
+import { usePanelRoute } from "@/lib/use-panel-route";
 import type { Connection, Inventory } from "@/lib/api";
+import { ArrangeDashboard } from "./overview/ArrangeDashboard";
 import { AttentionPanel } from "./overview/AttentionPanel";
+import { ConnectionsCard } from "./overview/ConnectionsCard";
 import { DashboardFigures } from "./overview/DashboardFigures";
+import { DashboardGrid } from "./overview/DashboardGrid";
 import { GettingStarted } from "./overview/GettingStarted";
 import { HealthStrip } from "./overview/HealthStrip";
 import { HostHeader } from "./overview/HostHeader";
+import { issueTone } from "./overview/figures";
 import { LiveTelemetry } from "./overview/LiveTelemetry";
+import { NetworkMap } from "./overview/NetworkMap";
 
-const shownConnections = 6;
+/** Bring the attention list into view and give it the focus. */
+function showIssues() {
+  const list = document.getElementById("attention");
+  list?.scrollIntoView({ block: "center" });
+  list?.focus({ preventScroll: true });
+}
 
 /**
- * The dashboard, a live command center: the host, four figures (live
- * traffic, connections, 24-hour health, attention), then connections with
- * their live speed beside the server's load, tunnel health and what to fix.
- * One live-traffic poll and one health read serve the whole page.
+ * The dashboard, a live command center: the host, then six sections the user
+ * can move and hide (lib/dashboard-layout): four figures, the server's load,
+ * what to fix, the network map, the connections with their live speed, and
+ * tunnel health. One live-traffic poll and one health read serve them all.
  */
 export function Overview({
   inventory,
@@ -37,17 +51,40 @@ export function Overview({
   navigate: (page: string, params?: Record<string, string>) => void;
 }) {
   const t = useT();
-  const locale = useContext(LocaleContext);
-  const issues = attentionItems(inventory);
-  const services = [
-    ...inventory.connections.filter((c) => c.enabled),
-    ...inventory.resources.filter((r) => r.configured),
-  ];
+  const { params, updateParams } = usePanelRoute();
+  const layout = useDashboardLayout();
+  const [columns, setColumns] = useState(false);
+  const { value: health, reload: reloadHealth } = useHealthView();
+  const { firewall, toneOf } = useConnectionTone(health);
+  // Names and presence of far servers on the map; nothing without Nodes.
+  const { value: nodes } = useLoaded<Listing>("nodes", (v) =>
+    v?.enabled ? 60 : 0,
+  );
+  const issues = attentionItems({
+    ...inventory,
+    failing: health?.settings.enabled ? health.owners.filter(isProblem) : [],
+    load: health?.load?.map(({ resource, percent }) => ({
+      id: resource,
+      name: t(`load_${resource}`),
+      percent,
+    })),
+    blocked: inventory.connections.flatMap((c) =>
+      connectionBadges(c, firewall)
+        .filter((b) => b.tone === "problem")
+        .map((b) => ({ id: c.id, name: c.name, key: b.key })),
+    ),
+  });
   const running =
     inventory.connections.filter((c) =>
       ["active", "configured"].includes(c.status || ""),
     ).length + inventory.resources.filter((r) => r.status === "active").length;
-  const counts = engineCounts(inventory.connections);
+  // One state per service that should run, for the figure's segments.
+  const tones = [
+    ...inventory.connections.filter((c) => c.enabled).map(toneOf),
+    ...inventory.resources
+      .filter((r) => r.configured)
+      .map((r) => (r.status === "active" ? "ok" : "problem")),
+  ];
   // GRE bytes are the forwards' bytes again; keep them out of the total.
   const gre = useMemo(
     () =>
@@ -56,90 +93,100 @@ export function Overview({
       ),
     [inventory.resources],
   );
-  const { value: health } = useHealthView();
-  const total = inventory.connections.length;
+  // A section that is not shown asks the server for nothing.
+  const showsSpeed = (["figures", "map", "connections"] as const).some(
+    (section) => !layout.hidden.includes(section),
+  );
   return (
-    <LiveTrafficProvider uncounted={gre}>
+    <LiveTrafficProvider enabled={showsSpeed} uncounted={gre}>
       <div className="page-stack">
-        <HostHeader host={inventory.host} add={add} navigate={navigate} />
-        <GettingStarted
-          connections={total + inventory.resources.length}
+        <HostHeader
+          host={inventory.host}
           add={add}
           navigate={navigate}
+          tools={
+            <>
+              <RefreshMenu
+                align="start"
+                rows={[
+                  { scope: "live" },
+                  {
+                    scope: "health",
+                    auto: healthCadence(health),
+                    idle: !health?.settings.enabled,
+                  },
+                ]}
+              />
+              <ActionButton
+                variant="outline"
+                size="icon"
+                label={t("dashArrange")}
+                onClick={() => updateParams({ arrange: "1" })}
+              >
+                <LayoutDashboard />
+              </ActionButton>
+            </>
+          }
         />
-        <section aria-label={t("overviewBlockKpi")}>
-          <DashboardFigures
-            connections={total}
-            enabled={inventory.connections.filter((c) => c.enabled).length}
-            running={running}
-            services={services.length}
-            issues={issues.length}
-            health={health}
-            navigate={navigate}
-          />
-        </section>
-        <section className="dash-grid" aria-label={t("overviewBlockStatus")}>
-          <div className="dash-main">
-            <Card>
-              <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <CardTitle>{t("recent")}</CardTitle>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {(["haproxy", "realm", "kernel"] as const)
-                      .filter((id) => counts[id])
-                      .map((id) => (
-                        <Button
-                          key={id}
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            navigate("connections", { engine: id })
-                          }
-                        >
-                          <EngineGlyph
-                            engine={id === "kernel" ? "nftables" : id}
-                          />
-                          {id === "kernel" ? t("forwarding") : engineName(id)}
-                          <span className="text-muted-foreground tabular-nums">
-                            {number(counts[id], locale)}
-                          </span>
-                        </Button>
-                      ))}
-                    <SectionLink onClick={() => navigate("connections")}>
-                      {t("seeAll")}
-                    </SectionLink>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <ConnectionSummary
-                  connections={inventory.connections}
-                  limit={shownConnections}
-                  onAdd={add}
-                  onEdit={edit}
-                />
-                {total > shownConnections && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="mt-2"
-                    onClick={() => navigate("connections")}
-                  >
-                    {t("dashShowConnections").replace(
-                      "{n}",
-                      number(total, locale),
-                    )}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-            <LiveTelemetry />
-          </div>
-          <aside className="dash-side">
-            <AttentionPanel items={issues} navigate={navigate} />
-            <HealthStrip view={health} navigate={navigate} />
-          </aside>
-        </section>
+        <GettingStarted
+          connections={
+            inventory.connections.length + inventory.resources.length
+          }
+          add={add}
+          navigate={navigate}
+          onChanged={() => void reloadHealth()}
+        />
+        <DashboardGrid
+          layout={layout}
+          label={t("overviewBlockStatus")}
+          onColumns={setColumns}
+          content={{
+            figures: (
+              <DashboardFigures
+                forwards={inventory.connections.filter((c) => c.enabled).length}
+                tunnels={inventory.resources.filter((r) => r.configured).length}
+                running={running}
+                tones={tones}
+                issues={issues.map((item) => ({
+                  name: item.name,
+                  tone: issueTone(item),
+                }))}
+                health={health}
+                navigate={navigate}
+                onIssues={showIssues}
+              />
+            ),
+            server: <LiveTelemetry load={inventory.host.load} />,
+            attention: issues.length > 0 && (
+              <AttentionPanel items={issues} navigate={navigate} />
+            ),
+            map: (
+              <NetworkMap
+                inventory={inventory}
+                health={health}
+                nodes={nodes}
+                toneOf={toneOf}
+                navigate={navigate}
+              />
+            ),
+            connections: (
+              <ConnectionsCard
+                connections={inventory.connections}
+                toneOf={toneOf}
+                health={health}
+                add={add}
+                edit={edit}
+                navigate={navigate}
+              />
+            ),
+            health: <HealthStrip view={health} navigate={navigate} />,
+          }}
+        />
+        <ArrangeDashboard
+          open={params.get("arrange") === "1"}
+          onOpenChange={(open) => updateParams({ arrange: open ? "1" : "" })}
+          columns={columns}
+        />
       </div>
     </LiveTrafficProvider>
   );

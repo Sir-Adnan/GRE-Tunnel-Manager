@@ -95,7 +95,7 @@ export function AccessSecurity() {
           <>
             <div className="access-summary" data-state={state}>
               <Icon aria-hidden className="size-5 shrink-0" />
-              <div className="min-w-0 flex-1">
+              <div className="access-summary-text">
                 <p className="font-medium">{t(`tlsState_${state}`)}</p>
                 <p className="text-sm text-muted-foreground">
                   {t(sourceHelp[source])}

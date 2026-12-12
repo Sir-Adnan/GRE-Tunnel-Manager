@@ -60,5 +60,8 @@ export const system = {
     "موتورها را از قبل نصب کنید؛ نصب به‌تنهایی تونلی ایجاد نمی‌کند.",
   ],
   notInstalled: ["Not installed", "نصب‌نشده"],
-  installSelected: ["Install selected", "نصب موارد انتخابی"],
+  engineInstall: ["Install", "نصب"],
+  engineInstallAll: ["Install all {n}", "نصب هر {n} مورد"],
+  engineReady: ["Ready on this server", "آماده روی این سرور"],
+  engineAvailable: ["Can be installed", "قابل نصب"],
 } satisfies Messages;

@@ -29,10 +29,6 @@ export const wizard = {
     "The lowest free ID is chosen. Both servers use the same ID.",
     "کوچک‌ترین شناسهٔ آزاد انتخاب شده است. هر دو سرور از یک شناسه استفاده می‌کنند.",
   ],
-  wizMTUHelp: [
-    "1430 suits most links. At most {max}.",
-    "1430 برای بیشتر مسیرها مناسب است. حداکثر {max}.",
-  ],
   wizForward: ["Forward ports through the tunnel", "عبور پورت‌ها از تونل"],
   wizForwardHelp: [
     "Turn off to create the tunnel only and add connections later.",

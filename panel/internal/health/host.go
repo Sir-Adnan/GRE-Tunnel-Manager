@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// HostSnapshot is read from /proc and /sys only; no subprocess is started.
+// HostSnapshot is read from the kernel only; no subprocess is started.
 type HostSnapshot struct {
 	Time               time.Time `json:"time"`
 	ConntrackCount     *uint64   `json:"conntrack_count,omitempty"`
@@ -27,6 +27,9 @@ type HostSnapshot struct {
 	Steal        *float64 `json:"steal_percent,omitempty"`
 	SoftIRQ      *float64 `json:"softirq_percent,omitempty"`
 	IOWait       *float64 `json:"iowait_percent,omitempty"`
+	// Memory is the part of memory in use, Disk how full the system disk is.
+	Memory       *float64 `json:"memory_percent,omitempty"`
+	Disk         *float64 `json:"disk_percent,omitempty"`
 	ConntrackCLI bool     `json:"conntrack_cli"`
 	Hints        []string `json:"hints"`
 }
@@ -50,11 +53,12 @@ type cpuTimes struct {
 type HostSampler struct {
 	mu    sync.Mutex
 	read  func(string) ([]byte, error)
+	disk  func() *float64
 	cpu   cpuTimes
 	stats map[string]uint64
 }
 
-func NewHostSampler() *HostSampler { return &HostSampler{read: readSmall} }
+func NewHostSampler() *HostSampler { return &HostSampler{read: readSmall, disk: diskShare} }
 
 func readSmall(path string) ([]byte, error) {
 	f, e := os.Open(path)
@@ -123,6 +127,12 @@ func (h *HostSampler) Sample(now time.Time) *HostSnapshot {
 			s.IOWait = share(next.iowait, h.cpu.iowait)
 		}
 		h.cpu = next
+	}
+	if data, e := h.read("/proc/meminfo"); e == nil {
+		s.Memory = memoryShare(string(data))
+	}
+	if h.disk != nil {
+		s.Disk = h.disk()
 	}
 	s.Hints = hints(s)
 	return s

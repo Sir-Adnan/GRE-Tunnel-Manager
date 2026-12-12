@@ -1,0 +1,135 @@
+/* Hub: this server in the middle, its exit servers as cards. Logical
+   properties keep RTL and LTR alike; status uses the theme's tokens. */
+@layer components {
+  .hub {
+    @apply flex min-w-0 flex-col gap-5;
+  }
+  .hub-center {
+    @apply flex flex-col gap-4 rounded-xl p-4 sm:p-5;
+    background:
+      radial-gradient(
+        120% 140% at 0% 0%,
+        color-mix(in srgb, var(--primary) 12%, transparent),
+        transparent 60%
+      ),
+      var(--card);
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  .hub-center-identity {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .hub-center-icon {
+    @apply grid size-11 shrink-0 place-items-center rounded-lg;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  .hub-center-icon svg {
+    @apply size-5;
+  }
+  .hub-center-actions {
+    @apply flex flex-wrap gap-2;
+  }
+  .hub-heading {
+    @apply text-sm font-semibold text-muted-foreground;
+  }
+  .hub-exits {
+    @apply grid min-w-0 gap-3;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  }
+  .hub-exit {
+    @apply relative flex min-w-0 flex-col gap-3 rounded-xl p-4;
+    background: var(--card);
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  /* A line on the side that faces the center shows the tunnel state. */
+  .hub-exit::before {
+    content: "";
+    @apply absolute inset-y-4 w-0.5 rounded-full;
+    inset-inline-start: 0;
+    background: var(--surface-line);
+  }
+  .hub-exit[data-state="connected"]::before {
+    background: var(--primary);
+  }
+  .hub-exit[data-state="one-side"]::before {
+    background: var(--warning);
+  }
+  .hub-exit-head {
+    @apply flex min-w-0 items-center gap-2;
+  }
+  .hub-dot {
+    @apply size-2 shrink-0 rounded-full;
+    background: var(--muted-foreground);
+  }
+  .hub-dot[data-status="online"] {
+    background: var(--success);
+  }
+  .hub-exit-path {
+    @apply block truncate font-mono text-xs tabular-nums text-muted-foreground;
+  }
+  .hub-exit-facts {
+    @apply grid gap-2 text-xs;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hub-exit-facts > div {
+    @apply flex min-w-0 flex-col gap-0.5;
+  }
+  .hub-exit-facts dt {
+    @apply text-muted-foreground;
+  }
+  .hub-exit-facts dd {
+    @apply truncate font-medium;
+  }
+  .hub-note {
+    @apply flex items-start gap-1.5 text-xs leading-5 text-muted-foreground;
+  }
+  .hub-note[data-tone="warning"] {
+    color: var(--warning-text);
+  }
+  .hub-note svg {
+    @apply mt-0.5 shrink-0;
+  }
+  .hub-exit-actions {
+    @apply -mb-1 flex justify-end;
+  }
+}
+
+/* Enrolling a server: options, the one-line command, the manual fallback. */
+@layer components {
+  .enroll-setup {
+    @apply flex min-w-0 flex-col gap-4;
+  }
+  .enroll-options {
+    @apply grid min-w-0 gap-3 rounded-lg p-3;
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  .enroll-option {
+    @apply flex min-w-0 cursor-pointer items-start gap-3 text-sm leading-6;
+  }
+  .enroll-option > button {
+    @apply mt-1;
+  }
+  .enroll-option-help {
+    @apply block text-xs leading-6 text-muted-foreground;
+  }
+  .enroll-manual {
+    @apply min-w-0 rounded-lg border p-3;
+  }
+  .enroll-manual > summary {
+    @apply cursor-pointer text-sm font-medium;
+  }
+  .node-start {
+    @apply flex min-w-0 flex-col gap-4 rounded-xl p-4 sm:p-5;
+    background: var(--card);
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  .node-start-head {
+    @apply flex min-w-0 flex-col gap-1;
+  }
+  .node-start-head h2 {
+    @apply text-base font-semibold;
+  }
+  .node-start-head p {
+    @apply text-sm leading-7 text-muted-foreground;
+  }
+}

@@ -3,7 +3,7 @@ gtm_recovery_revision() (
     local file
     set -o pipefail
     {
-        for file in "$GTM_STATE" "$GTM_CONFIG_DIR/id-counter" "$GTM_CONFIG_DIR/resource-names.tsv" "$GTM_SERVICE_DIR"/gre-tun-*.service "$GTM_SERVICE_DIR"/gtm-frp-*.service "$GTM_SERVICE_DIR"/gtm-rathole-*.service "$GTM_SERVICE_DIR"/gtm-gateway-*.service "$GTM_CONFIG_DIR"/gtm-frp-*.toml "$GTM_CONFIG_DIR"/gtm-rathole-*.toml "$GTM_CONFIG_DIR"/gtm-gateway-*.conf; do
+        for file in "$GTM_STATE" "$GTM_CONFIG_DIR/id-counter" "$GTM_CONFIG_DIR/resource-names.tsv" "$GTM_SERVICE_DIR"/gre-tun-*.service "$GTM_SERVICE_DIR"/gtm-frp-*.service "$GTM_SERVICE_DIR"/gtm-rathole-*.service "$GTM_SERVICE_DIR"/gtm-backhaul-*.service "$GTM_SERVICE_DIR"/gtm-gost-*.service "$GTM_SERVICE_DIR"/gtm-gateway-*.service "$GTM_CONFIG_DIR"/gtm-frp-*.toml "$GTM_CONFIG_DIR"/gtm-rathole-*.toml "$GTM_CONFIG_DIR"/gtm-backhaul-*.toml "$GTM_CONFIG_DIR"/gtm-gost-*.yaml "$GTM_CONFIG_DIR"/gtm-gateway-*.conf; do
             [[ -e $file || -L $file ]] || continue
             [[ -f $file && ! -L $file ]] || exit 1
             sha256sum "$file" || exit 1
@@ -21,7 +21,19 @@ gtm_recovery_reverse_parse() {
         rathole)
             RATH_NAME=$P_NAME; RATH_ROLE=$P_ROLE; RATH_HOST=$P_HOST; RATH_CONTROL=$P_CONTROL; RATH_PUBLIC=$P_PUBLIC
             RATH_LOCAL_IP=$P_LOCAL_IP; RATH_LOCAL_PORT=$P_LOCAL_PORT; RATH_PROTO=$P_PROTO; RATH_TOKEN=$P_TOKEN; RATH_KEY=$key
+            RATH_TRANSPORT=$P_TRANSPORT; RATH_CERT=''; RATH_TLS_KEY=''
+            if [[ $P_TRANSPORT == tls || $P_TRANSPORT == wss ]]; then
+                RATH_KEY=''; [[ $cert == - ]] || RATH_CERT=$cert; [[ $key == - ]] || RATH_TLS_KEY=$key
+            fi
             gtm_rathole_validate;;
+        backhaul)
+            BH_NAME=$P_NAME; BH_ROLE=$P_ROLE; BH_HOST=$P_HOST; BH_CONTROL=$P_CONTROL; BH_PUBLIC=$P_PUBLIC
+            BH_LOCAL_IP=$P_LOCAL_IP; BH_LOCAL_PORT=$P_LOCAL_PORT; BH_PROTO=$P_PROTO; BH_TRANSPORT=$P_TRANSPORT; BH_TOKEN=$P_TOKEN
+            gtm_backhaul_validate;;
+        gost)
+            GT_NAME=$P_NAME; GT_ROLE=$P_ROLE; GT_HOST=$P_HOST; GT_CONTROL=$P_CONTROL; GT_PUBLIC=$P_PUBLIC
+            GT_LOCAL_IP=$P_LOCAL_IP; GT_LOCAL_PORT=$P_LOCAL_PORT; GT_PROTO=$P_PROTO; GT_TRANSPORT=$P_TRANSPORT; GT_TOKEN=$P_TOKEN
+            gtm_gost_validate;;
         *) return 1;;
     esac
 }
@@ -31,11 +43,11 @@ gtm_recovery_render() {
     IFS= read -r line || return 1
     ((${#line}<=4096)) || return 1
     case $kind in
-        frp|rathole|gateway)
+        frp|rathole|backhaul|gost|gateway)
             if [[ $kind == gateway ]]; then [[ ${line%%$'\t'*} == frp ]] || return 1
             else [[ ${line%%$'\t'*} == "$kind" ]] || return 1; fi
             gtm_recovery_reverse_parse "$line" || return 1
-            case $kind in frp) gtm_frp_render;; rathole) gtm_rathole_render;; gateway) [[ $P_TRANSPORT == wss && $P_ROLE == entrance ]] && gtm_wss_haproxy_render;; esac;;
+            case $kind in frp) gtm_frp_render;; rathole) gtm_rathole_render;; backhaul) gtm_backhaul_render;; gost) gtm_gost_render;; gateway) [[ $P_TRANSPORT == wss && $P_ROLE == entrance ]] && gtm_wss_haproxy_render;; esac;;
         *) return 1;;
     esac
 }
@@ -54,12 +66,12 @@ gtm_recovery_import() (
     IFS= read -r expected && [[ $expected =~ ^[a-f0-9]{64}$ ]] && gtm_prepare && gtm_lock || return 1
     actual=$(gtm_recovery_revision) && [[ $actual == "$expected" ]] || { gtm_error 'Server configuration changed; review the backup again.'; return 1; }
     gtm_load_records && ((${#GTM_RECORDS[@]}==0)) || { gtm_error 'Restore requires an empty managed installation.'; return 1; }
-    for file in "$GTM_SERVICE_DIR"/gre-tun-*.service "$GTM_SERVICE_DIR"/gtm-frp-*.service "$GTM_SERVICE_DIR"/gtm-rathole-*.service "$GTM_CONFIG_DIR"/gtm-frp-*.toml "$GTM_CONFIG_DIR"/gtm-rathole-*.toml; do
+    for file in "$GTM_SERVICE_DIR"/gre-tun-*.service "$GTM_SERVICE_DIR"/gtm-frp-*.service "$GTM_SERVICE_DIR"/gtm-rathole-*.service "$GTM_SERVICE_DIR"/gtm-backhaul-*.service "$GTM_SERVICE_DIR"/gtm-gost-*.service "$GTM_CONFIG_DIR"/gtm-frp-*.toml "$GTM_CONFIG_DIR"/gtm-rathole-*.toml "$GTM_CONFIG_DIR"/gtm-backhaul-*.toml "$GTM_CONFIG_DIR"/gtm-gost-*.yaml; do
         [[ ! -e $file && ! -L $file ]] || { gtm_error 'Existing tunnel files must be resolved before recovery.'; return 1; }
     done
     tmp=$(mktemp -d "$GTM_RUN_DIR/recovery.XXXXXX") || return 1
     trap 'rm -f "$tmp"/*; rmdir "$tmp"; gtm_unlock' EXIT
-    local -A seen=() named=() policies=() imported_policies=()
+    local -A seen=() named=() optioned=() policies=() imported_policies=()
     while IFS= read -r line || [[ -n $line ]]; do
         ((count+=1)); ((${#line}<=16384 && count<=4096)) || return 1
         [[ $line == *$'\t'* ]] || return 1
@@ -69,7 +81,7 @@ gtm_recovery_import() (
             D)
                 local dns_name every mode extra
                 IFS=$'\t' read -r dns_name every mode extra <<< "$data"
-                gtm_hostname "$dns_name" && [[ -z $extra && ! ${imported_policies[$dns_name]+set} ]] && gtm_uint "$every" 1 60 && [[ $mode == all || $mode == first ]] || return 1
+                gtm_hostname "$dns_name" && [[ -z $extra && ! ${imported_policies[$dns_name]+set} ]] && gtm_uint "$every" 0 60 && [[ $mode == all || $mode == first ]] || return 1
                 imported_policies[$dns_name]="$every"$'\t'"$mode"
                 ((${#imported_policies[@]}<=128)) || return 1;;
             C)
@@ -78,14 +90,27 @@ gtm_recovery_import() (
                 rows+=("$data"); ((${#rows[@]}<=128)) || return 1;;
             G)
                 ((resources+=1)); ((resources<=512)) || return 1
-                local tid role remote bind mtu extra
-                IFS=$'\t' read -r tid role remote bind mtu extra <<< "$data"
+                local tid role remote bind mtu inner extra
+                IFS=$'\t' read -r tid role remote bind mtu inner extra <<< "$data"
                 [[ -z $extra ]] && gtm_uint "$tid" 1 250 && [[ $role == kharej || $role == iran ]] && gtm_ip "$remote" && gtm_ip "$bind" || return 1
+                [[ -z $inner ]] || gtm_gre_inner_valid "$inner" || return 1
                 if [[ $remote == *:* ]]; then [[ $bind == *:* ]] && gtm_uint "$mtu" 1280 1452 || return 1
                 else [[ $bind != *:* ]] && gtm_uint "$mtu" 1280 1472 || return 1; fi
                 id="gre-tun-$((10#$tid))"; [[ ! ${seen[$id]+set} ]] || return 1; seen[$id]=1
-                gtm_link_render "$tid" "$role" "$remote" "$bind" "$mtu" > "$tmp/$id.service" || return 1
+                gtm_link_render "$tid" "$role" "$remote" "$bind" "$mtu" "$inner" > "$tmp/$id.service" || return 1
                 staged+=("$id.service");;
+            O)
+                # Options of the GRE row above it (src/gre_options.sh): return route and FOU port.
+                local oid oreturn ofou extra
+                IFS=$'\t' read -r oid oreturn ofou extra <<< "$data"
+                [[ -z $extra ]] && gtm_uint "$oid" 1 250 && [[ $oreturn =~ ^[01]$ ]] && { [[ $ofou == 0 ]] || gtm_uint "$ofou" 1024 65535; } || return 1
+                id="gre-tun-$((10#$oid))"
+                [[ ${seen[$id]+set} && ! ${optioned[$id]+set} && ! ${named[$id]+set} && -f $tmp/$id.service ]] || return 1
+                optioned[$id]=1
+                if ((10#$ofou)); then
+                    gtm_gre_endpoints "$oid" "$tmp/$id.service" && gtm_gre_shape "$oid" "$tmp/$id.service" && [[ $G_REMOTE != *:* ]] && ((G_MTU <= GTM_GRE_FOU_MTU)) || return 1
+                fi
+                gtm_gre_options_render "$oid" "$tmp/$id.service" "$oreturn" "$((10#$ofou))" > "$tmp/$id.options" && mv "$tmp/$id.options" "$tmp/$id.service" || return 1;;
             R)
                 ((resources+=1)); ((resources<=512)) || return 1
                 gtm_recovery_reverse_parse "$data" || return 1
@@ -101,10 +126,24 @@ gtm_recovery_import() (
                         sed -i "/After=network-online.target/a Wants=$gateway.service" "$tmp/$id.service" || return 1
                         staged+=("$gateway.conf" "$gateway.service")
                     fi
+                elif [[ $id == gtm-backhaul-* ]]; then
+                    gtm_backhaul_render > "$tmp/$id.toml" && gtm_backhaul_unit /usr/local/bin/backhaul "$GTM_CONFIG_DIR/$id.toml" > "$tmp/$id.service" || return 1
+                    # The WSS certificate is local and unverified by the peer: a new one is made.
+                    if gtm_backhaul_tls; then
+                        gtm_backhaul_certificate "$tmp/$id.crt" "$tmp/$id.key" || return 1
+                        staged+=("$id.crt" "$id.key")
+                    fi
+                elif [[ $id == gtm-gost-* ]]; then
+                    gtm_gost_render > "$tmp/$id.yaml" && gtm_gost_unit /usr/local/bin/gost "$GTM_CONFIG_DIR/$id.yaml" > "$tmp/$id.service" || return 1
                 else
                     gtm_rathole_render > "$tmp/$id.toml" && gtm_rathole_unit /usr/local/bin/rathole "$GTM_CONFIG_DIR/$id.toml" > "$tmp/$id.service" || return 1
+                    # TLS keeps the tunnel's certificate: the other end trusts exactly this one.
+                    if gtm_rathole_tls; then
+                        gtm_rathole_tls_files "$tmp" "$id" || return 1
+                        staged+=("$id.crt"); [[ $RATH_ROLE != entrance ]] || staged+=("$id.key" "$id.p12")
+                    fi
                 fi
-                staged+=("$id.toml" "$id.service");;
+                if [[ $id == gtm-gost-* ]]; then staged+=("$id.yaml" "$id.service"); else staged+=("$id.toml" "$id.service"); fi;;
             N)
                 IFS=$'\t' read -r id name extra <<< "$data"
                 gtm_metadata_id "$id" && [[ -z $extra && ${seen[$id]+set} && ! ${named[$id]+set} && -f $tmp/$id.service ]] && gtm_name "$name" || return 1
@@ -128,7 +167,7 @@ gtm_recovery_import() (
         if [[ -e $GTM_CONFIG_DIR/dns-policy.tsv ]]; then
             [[ -f $GTM_CONFIG_DIR/dns-policy.tsv ]] || return 1
             while IFS=$'\t' read -r dns_name every mode extra; do
-                gtm_hostname "$dns_name" && [[ -z $extra && ! ${policies[$dns_name]+set} ]] && gtm_uint "$every" 1 60 && [[ $mode == all || $mode == first ]] || return 1
+                gtm_hostname "$dns_name" && [[ -z $extra && ! ${policies[$dns_name]+set} ]] && gtm_uint "$every" 0 60 && [[ $mode == all || $mode == first ]] || return 1
                 policies[$dns_name]="$every"$'\t'"$mode"
             done < "$GTM_CONFIG_DIR/dns-policy.tsv"
         fi

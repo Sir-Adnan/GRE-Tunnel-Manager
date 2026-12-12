@@ -8,7 +8,7 @@ export const templates = {
     "TCP and UDP on one port, forwarded in the kernel: the fastest path.",
     "TCP و UDP روی یک پورت، با عبور در کرنل؛ سریع‌ترین مسیر.",
   ],
-  tmpl_web: ["HTTPS / TLS relay", "رله‌ی HTTPS / TLS"],
+  tmpl_web: ["HTTPS / TLS relay", "رلهٔ HTTPS / TLS"],
   tmplHelp_web: [
     "TCP 443 through HAProxy, with health checks and graceful reloads.",
     "TCP 443 از طریق HAProxy، همراه با بررسی سلامت و بارگذاری بدون قطعی.",

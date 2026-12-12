@@ -22,7 +22,7 @@ gtm_component_publish() (
     backup=$(mktemp -d "$directory/update.XXXXXX") || return 1
     trap 'for staged in "${candidates[@]}"; do [[ ! -f $staged ]] || rm -f "$staged"; done' EXIT
     for binary in "${names[@]}"; do
-        [[ $binary =~ ^(realm|frpc|frps|rathole)$ && -f $source/$binary && ! -L $source/$binary ]] || return 1
+        [[ $binary =~ ^(realm|frpc|frps|rathole|backhaul|gost)$ && -f $source/$binary && ! -L $source/$binary ]] || return 1
         target="/usr/local/bin/$binary"
         [[ ! -L $target && ( ! -e $target || -f $target ) ]] || return 1
         if [[ -e $target ]]; then cp -p "$target" "$backup/$binary" || return 1; fi
@@ -49,7 +49,7 @@ gtm_component_publish() (
 gtm_component_update() (
     set -o pipefail
     local component=$1 expected=${2:-} expected_peer=${3:-} actual binary current candidate package_version
-    [[ $component =~ ^(iptables|nftables|haproxy|realm|frp|rathole)$ ]] && gtm_prepare && gtm_lock || return 1
+    [[ $component =~ ^(iptables|nftables|haproxy|realm|frp|rathole|backhaul|gost)$ ]] && gtm_prepare && gtm_lock || return 1
     trap gtm_unlock EXIT
     case $component in
         iptables|nftables|haproxy)
@@ -68,7 +68,10 @@ gtm_component_update() (
             current=$(command -v "$binary") || return 1
             [[ $current == "/usr/local/bin/$binary" ]] || { gtm_error 'This binary is externally managed; update it using its original installer.'; return 1; }
             [[ $expected =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}([-+~][a-zA-Z0-9.+~_-]{1,40})?$ ]] || return 1
-            actual=$("$current" --version) || return 1
+            # Backhaul prints its version with -v and GOST with -V; neither has --version.
+            if [[ $component == backhaul ]]; then actual=$("$current" -v) || return 1
+            elif [[ $component == gost ]]; then actual=$("$current" -V) || return 1
+            else actual=$("$current" --version) || return 1; fi
             if [[ $component == rathole && $actual == *'Build Version:'* ]]; then actual=$(awk '$1 == "Build" && $2 == "Version:" {print $3; exit}' <<< "$actual")
             elif [[ $actual =~ ([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}([-+~][a-zA-Z0-9.+~_-]{1,40})?) ]]; then actual=${BASH_REMATCH[1]}; fi
             [[ $actual == "$expected" ]] || { gtm_error 'Engine changed; check versions again.'; return 1; }

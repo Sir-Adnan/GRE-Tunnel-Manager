@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { usePoll } from "@/lib/use-poll";
+import { refreshSeconds, useRefresh } from "@/lib/refresh";
 import type { Metrics, Inventory } from "@/lib/api";
 import { errorMessage } from "@/lib/i18n";
 
@@ -13,17 +14,24 @@ export function useTraffic(
   const [enabled, setEnabled] = useState(false);
   const [interval, setSampleInterval] = useState(60);
   const [retention, setRetention] = useState(0);
+  const [price, setPrice] = useState("");
+  const [currency, setCurrency] = useState("");
   const [ids, setIDs] = useState<string[]>([]);
   const [all, setAll] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const { choice: usageChoice } = useRefresh("usage");
+  /** The server counts usage this often; a page refresh is never faster. */
+  const collectEvery = Math.max(30, metrics?.settings.interval ?? 0);
   function accept(value: Metrics, syncDraft = false) {
     setMetrics(value);
     if (syncDraft) {
       setEnabled(value.settings.enabled);
       setSampleInterval(value.settings.interval);
       setRetention(value.settings.retention_hours || 0);
+      setPrice(value.settings.price ? String(value.settings.price) : "");
+      setCurrency(value.settings.currency || "");
       setIDs(value.settings.ids || []);
       setAll(!value.settings.ids?.length);
     }
@@ -49,8 +57,9 @@ export function useTraffic(
       }
     },
     {
-      seconds: Math.max(30, metrics?.settings.interval ?? 0),
-      enabled: Boolean(metrics?.settings.enabled),
+      seconds: refreshSeconds(usageChoice, collectEvery),
+      // The first load runs above and Refresh now calls refresh(); off keeps what is shown.
+      enabled: Boolean(metrics?.settings.enabled) && usageChoice !== "off",
       immediate: false,
     },
   );
@@ -60,6 +69,8 @@ export function useTraffic(
     (enabled !== metrics.settings.enabled ||
       interval !== metrics.settings.interval ||
       retention !== (metrics.settings.retention_hours || 0) ||
+      Number(price) !== (metrics.settings.price || 0) ||
+      currency.trim() !== (metrics.settings.currency || "") ||
       [...requestedIDs].sort().join() !==
         [...(metrics.settings.ids || [])].sort().join()),
   );
@@ -78,6 +89,7 @@ export function useTraffic(
     !Number.isInteger(interval) ||
     interval < 15 ||
     interval > 3600 ||
+    !(Number(price) >= 0) ||
     (enabled && !all && !ids.length);
   async function refresh() {
     setLoading(true);
@@ -104,6 +116,8 @@ export function useTraffic(
           interval,
           ids: requestedIDs,
           retention_hours: retention,
+          price: Number(price) || 0,
+          currency: currency.trim(),
         },
       });
       accept(await api<Metrics>("metrics"), true);
@@ -113,8 +127,7 @@ export function useTraffic(
       setBusy(false);
     }
   }
-  /** The overview's one-tap start: every supported connection, a week of history. */
-  async function enableAll() {
+  async function configure(change: Partial<Metrics["settings"]>) {
     if (!metrics) return;
     setBusy(true);
     setError("");
@@ -123,10 +136,10 @@ export function useTraffic(
         action: "metrics-configure",
         metrics_revision: metrics.revision,
         metrics: {
-          enabled: true,
+          ...metrics.settings,
           interval: metrics.settings.interval || 60,
-          ids: [],
-          retention_hours: Math.max(metrics.settings.retention_hours || 0, 168),
+          retention_hours: Math.max(metrics.settings.retention_hours || 0, 720),
+          ...change,
         },
       });
       accept(await api<Metrics>("metrics"), true);
@@ -136,6 +149,10 @@ export function useTraffic(
       setBusy(false);
     }
   }
+  /** One-tap start: every supported connection, with a month of history. */
+  const enableAll = () => configure({ enabled: true, ids: [] });
+  /** One-tap history for a collection that runs without it. */
+  const keepRecord = () => configure({});
   return {
     enableAll,
     metrics,
@@ -145,6 +162,11 @@ export function useTraffic(
     setSampleInterval,
     retention,
     setRetention,
+    price,
+    setPrice,
+    currency,
+    setCurrency,
+    keepRecord,
     ids,
     setIDs,
     all,
@@ -155,6 +177,7 @@ export function useTraffic(
     dirty,
     invalid,
     protectionConflict,
+    collectEvery,
     refresh,
     save,
   };

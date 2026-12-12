@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -13,8 +14,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/config"
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/notify"
 )
 
 const metricsTable = "gtm_panel_metrics"
@@ -24,6 +28,10 @@ type MetricsSettings struct {
 	Interval       int      `json:"interval"`
 	IDs            []string `json:"ids"`
 	RetentionHours int      `json:"retention_hours,omitempty"`
+	// Price per GiB and its unit turn usage into an estimated cost on the
+	// Traffic page. Nothing else reads them.
+	Price    float64 `json:"price,omitempty"`
+	Currency string  `json:"currency,omitempty"`
 }
 type Traffic struct {
 	Received         uint64    `json:"received"`
@@ -46,6 +54,10 @@ type MetricsView struct {
 	Policies map[string]TrafficPolicy  `json:"policies"`
 	History  map[string][]TrafficPoint `json:"history,omitempty"`
 	Cycles   map[string][]TrafficCycle `json:"cycles,omitempty"`
+	// Alerted is the quota level (80, 95, 100) each resource last reported.
+	Alerted map[string]int `json:"alerted,omitempty"`
+	// Forecasts are computed for each answer and never stored.
+	Forecasts map[string]QuotaForecast `json:"forecasts,omitempty"`
 }
 type Metrics struct {
 	mu        sync.Mutex
@@ -58,6 +70,10 @@ type Metrics struct {
 	// interfaces collected at the last reconciliation.
 	live           liveState
 	liveInterfaces map[string]string
+	// usage is the chart record (traffic_usage.go); alerts wait for the
+	// broker to pass them on (traffic_alerts.go).
+	usage  usageLog
+	alerts []notify.Event
 }
 
 func NewMetrics(r Runner, path string) (*Metrics, error) {
@@ -93,11 +109,15 @@ func NewMetrics(r Runner, path string) (*Metrics, error) {
 	// Kernel counters do not survive every reboot/reload. Establish a new baseline
 	// on first reconciliation; lifetime totals are never replaced by raw samples.
 	m.nftActive = m.view.Settings.Enabled
+	m.loadUsage()
 	return m, nil
 }
 func metricsValid(s MetricsSettings) error {
 	if s.Interval < 15 || s.Interval > 3600 || len(s.IDs) > 128 || s.RetentionHours < 0 || s.RetentionHours > 720 {
 		return errors.New("metrics interval must be 15–3600 seconds, with at most 128 selections")
+	}
+	if math.IsNaN(s.Price) || s.Price < 0 || s.Price > 1e9 || utf8.RuneCountInString(s.Currency) > 12 || strings.IndexFunc(s.Currency, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return errors.New("invalid price or currency")
 	}
 	return nil
 }
@@ -183,6 +203,9 @@ func (m *Metrics) Configure(ctx context.Context, s MetricsSettings, inventory In
 	if s.Enabled {
 		m.sampleInterfaces(inventory, true)
 	}
+	now := time.Now().UTC()
+	m.recordUsage(now)
+	m.saveUsage(now, true)
 	if e := m.save(); e != nil {
 		return MetricsView{}, e
 	}
@@ -409,7 +432,11 @@ func (m *Metrics) Tick(ctx context.Context, inventory Inventory) error {
 		return e
 	}
 	m.view.Error = ""
-	m.recordHistory(time.Now().UTC())
+	now := time.Now().UTC()
+	m.recordHistory(now)
+	added := m.recordUsage(now)
+	m.quotaAlerts(inventory)
+	m.saveUsage(now, added)
 	if e := m.save(); e != nil {
 		m.view.Error = "traffic rules sampled but ledger persistence failed"
 		return e

@@ -1,205 +1,215 @@
-import { useContext, useState } from "react";
+// What the server itself is doing now: processor, memory and network. Four
+// readings with the same lines (a ring or an arrow, the value, one fact and a
+// trend), side by side or two by two by the room there is.
+import { useContext, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
   Cpu,
   MemoryStick,
-  Pause,
-  Play,
+  type LucideIcon,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { HelpTip } from "@/components/help";
-import { Segmented } from "@/components/Segmented";
-import { LocaleContext, useT } from "@/lib/i18n";
-import { bitRate, number, trafficBytes } from "@/lib/format";
+import { Figure } from "@/components/Figure";
+import { LivePace } from "@/components/LivePace";
 import { Sparkline } from "@/components/Sparkline";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { bitRate, number, trafficBytes } from "@/lib/format";
+import { LocaleContext, useT } from "@/lib/i18n";
+import { loadTone } from "./figures";
 import { useHostTelemetry } from "./useHostTelemetry";
 
-/** Dashboard sampling choices in seconds. Below 1 s the network rate is noise. */
-const liveIntervals = [1, 2, 5, 15] as const;
-const liveKey = "gtm.live-interval.v1";
-
-function storedInterval(): number {
-  try {
-    const value = Number(globalThis.localStorage?.getItem(liveKey));
-    return (liveIntervals as readonly number[]).includes(value) ? value : 2;
-  } catch {
-    return 2;
-  }
+function Vital({
+  icon: Icon,
+  label,
+  help,
+  value,
+  fact,
+  percent,
+  way,
+  trend,
+  samples,
+  max,
+}: {
+  icon: LucideIcon;
+  label: string;
+  help: string;
+  value: string;
+  fact: ReactNode;
+  /** Fills the ring; a reading without a limit has none. */
+  percent?: number;
+  way?: "in" | "out";
+  trend: readonly number[];
+  /** Readings in a minute at the chosen pace. */
+  samples: number;
+  max?: number;
+}) {
+  return (
+    <div
+      className="vital"
+      data-tone={loadTone(percent)}
+      data-way={way}
+      title={help}
+    >
+      <dt>
+        <span className="vital-ring" aria-hidden>
+          <svg viewBox="0 0 44 44">
+            <circle cx="22" cy="22" r="20" pathLength={100} />
+            {percent != null && (
+              <circle
+                className="vital-fill"
+                cx="22"
+                cy="22"
+                r="20"
+                pathLength={100}
+                strokeDasharray={`${Math.min(100, Math.max(0, percent))} 100`}
+              />
+            )}
+          </svg>
+          <Icon />
+        </span>
+        <span className="vital-name">{label}</span>
+      </dt>
+      <dd className="vital-value">
+        <Figure>{value}</Figure>
+      </dd>
+      <dd className="vital-fact">
+        <bdi>{fact}</bdi>
+      </dd>
+      <dd className="vital-trend" aria-hidden>
+        <Sparkline
+          values={trend}
+          max={max}
+          samples={samples}
+          className="is-wide"
+        />
+      </dd>
+    </div>
+  );
 }
 
-export function LiveTelemetry() {
+export function LiveTelemetry({ load }: { load?: string }) {
   const t = useT(),
     locale = useContext(LocaleContext);
-  const [enabled, setEnabled] = useState(true);
-  const [interval, setStoredInterval] = useState(storedInterval);
-  const setSampleInterval = (value: number) => {
-    setStoredInterval(value);
-    try {
-      globalThis.localStorage?.setItem(liveKey, String(value));
-    } catch {
-      /* blocked storage: the choice lasts for this page only */
-    }
-  };
-  const { sample, trends, error } = useHostTelemetry(enabled, interval);
-  const stale = error;
-  const ready = !stale;
+  const { sample: last, trends, samples, error } = useHostTelemetry();
+  // An old reading is not shown as the state of now.
+  const sample = error ? undefined : last;
   const memory = sample?.memory_total
     ? (100 * (sample.memory_total - sample.memory_available)) /
       sample.memory_total
     : undefined;
-  const items = [
-    {
-      key: "cpuUsage",
-      icon: Cpu,
-      value:
-        ready && sample?.cpu_percent != null
-          ? `${number(sample.cpu_percent, locale, 1)}%`
-          : "—",
-      percent: ready ? sample?.cpu_percent : undefined,
-      trend: trends.cpu,
-      max: 100,
-      detail: t("allCPUCores"),
-    },
-    {
-      key: "memory",
-      icon: MemoryStick,
-      value: ready && memory != null ? `${number(memory, locale, 1)}%` : "—",
-      percent: ready ? memory : undefined,
-      trend: trends.memory,
-      max: 100,
-      detail:
-        ready && sample?.memory_total
-          ? `${trafficBytes(sample.memory_total - sample.memory_available, locale)} / ${trafficBytes(sample.memory_total, locale)}`
-          : "—",
-    },
-    {
-      key: "networkReceive",
-      icon: ArrowDown,
-      value: bitRate(ready ? sample?.received_per_second : null, locale),
-      trend: trends.received,
-      detail:
-        ready && sample?.received_per_second != null
-          ? `${trafficBytes(sample.received_per_second, locale)}/s`
-          : t("waitingSample"),
-    },
-    {
-      key: "networkSend",
-      icon: ArrowUp,
-      value: bitRate(ready ? sample?.sent_per_second : null, locale),
-      trend: trends.sent,
-      detail:
-        ready && sample?.sent_per_second != null
-          ? `${trafficBytes(sample.sent_per_second, locale)}/s`
-          : t("waitingSample"),
-    },
-  ];
+  const share = (value?: number | null) =>
+    value == null ? "—" : `${number(value, locale, 1)}%`;
+  const peak = (trend: readonly number[]) =>
+    trend.length
+      ? t("vitalPeak").replace(
+          "{v}",
+          `\u2068${bitRate(Math.max(...trend), locale)}\u2069`,
+        )
+      : "—";
+  const networkHelp = t("vitalPeakHelp").replace(
+    "{i}",
+    sample?.interfaces.join(", ") || "—",
+  );
+  const sampledAt =
+    last &&
+    new Date(last.time).toLocaleTimeString(
+      locale === "fa" ? "fa-IR-u-nu-latn" : "en-US",
+    );
+  const state = error
+    ? "liveUnavailable"
+    : sample?.window_seconds
+      ? undefined
+      : "liveMeasuring";
   return (
-    <Card data-testid="live-telemetry">
+    <Card className="vitals-card" data-testid="live-telemetry">
       <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <CardTitle>{t("serverLive")}</CardTitle>
-            <HelpTip>{t("serverLiveHelp")}</HelpTip>
-            <Badge variant="outline">
-              {t(
-                !enabled
-                  ? "livePaused"
-                  : stale
-                    ? "liveUnavailable"
-                    : !sample || !sample.window_seconds
-                      ? "waitingSample"
-                      : "live",
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-1">
+            <CardTitle className="truncate">{t("serverLive")}</CardTitle>
+            <HelpTip>
+              {t("serverLiveHelp")}
+              {last && (
+                <span className="mt-2 block">
+                  {t("defaultRouteInterfaces")}{" "}
+                  <bdi dir="ltr">{last.interfaces.join(", ") || "—"}</bdi>
+                  {" · "}
+                  {t("lastSample")} <bdi>{sampledAt}</bdi>
+                </span>
               )}
-            </Badge>
+            </HelpTip>
           </div>
-          <div className="flex items-center gap-1">
-            <Segmented
-              label={t("liveInterval")}
-              value={String(interval)}
-              onChange={(value) => setSampleInterval(Number(value))}
-              className="live-interval"
-              options={liveIntervals.map((value) => ({
-                value: String(value),
-                label: <bdi dir="ltr">{value}s</bdi>,
-              }))}
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setEnabled(!enabled)}
-            >
-              {enabled ? (
-                <Pause data-icon="inline-start" />
-              ) : (
-                <Play data-icon="inline-start" />
-              )}
-              {t(enabled ? "pauseLive" : "resumeLive")}
-            </Button>
-          </div>
+          <LivePace
+            state={state}
+            title={last && `${t("lastSample")} ${sampledAt}`}
+          />
         </div>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <dl className="grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4">
-          {items.map(
-            ({ key, icon: Icon, value, percent, detail, trend, max }) => (
-              <div key={key} className="flex min-w-0 flex-col gap-2">
-                <dt className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Icon className="size-4 shrink-0" />
-                  {t(key)}
-                </dt>
-                <dd className="text-title font-semibold tracking-tight tabular-nums sm:text-[1.5rem]">
-                  <bdi dir="ltr">{value}</bdi>
-                </dd>
-                <dd className="min-h-4 break-words text-xs text-muted-foreground">
-                  <bdi>{detail}</bdi>
-                </dd>
-                <dd aria-hidden className="h-6">
-                  {ready && (
-                    <Sparkline values={trend} max={max} className="is-wide" />
-                  )}
-                </dd>
-                {percent != null && (
-                  <dd
-                    className="h-1 overflow-hidden rounded-full bg-muted"
-                    role="meter"
-                    aria-label={t(key)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(percent)}
-                  >
-                    <div
-                      className="h-full rounded-full bg-primary"
-                      style={{
-                        width: `${Math.max(0, Math.min(100, percent))}%`,
-                      }}
-                    />
-                  </dd>
-                )}
-              </div>
-            ),
-          )}
-        </dl>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
-          <span>
-            {t("defaultRouteInterfaces")}{" "}
-            <bdi dir="ltr">{sample?.interfaces.join(", ") || "—"}</bdi>
-          </span>
-          <span>
-            {t("lastSample")}{" "}
-            <bdi>
-              {sample
-                ? new Date(sample.time).toLocaleTimeString(
-                    locale === "fa" ? "fa-IR-u-nu-latn" : "en-US",
-                  )
-                : "—"}
-            </bdi>
-          </span>
+      <CardContent>
+        <div className="vitals-frame">
+          <dl className="vitals">
+            <Vital
+              icon={Cpu}
+              label={t("cpuUsage")}
+              help={t("vitalLoadHelp")}
+              value={share(sample?.cpu_percent)}
+              percent={sample?.cpu_percent ?? undefined}
+              fact={
+                load
+                  ? t("vitalLoad").replace("{v}", `\u2068${load}\u2069`)
+                  : "—"
+              }
+              trend={trends.cpu}
+              samples={samples}
+              max={100}
+            />
+            <Vital
+              icon={MemoryStick}
+              label={t("vitalMemory")}
+              help={t("memory")}
+              value={share(memory)}
+              percent={memory}
+              fact={
+                sample?.memory_total ? (
+                  <bdi dir="ltr">
+                    {trafficBytes(
+                      sample.memory_total - sample.memory_available,
+                      locale,
+                    )}{" "}
+                    / {trafficBytes(sample.memory_total, locale)}
+                  </bdi>
+                ) : (
+                  "—"
+                )
+              }
+              trend={trends.memory}
+              samples={samples}
+              max={100}
+            />
+            <Vital
+              icon={ArrowDown}
+              way="in"
+              label={t("received")}
+              help={networkHelp}
+              value={bitRate(sample?.received_per_second, locale)}
+              fact={peak(trends.received)}
+              trend={trends.received}
+              samples={samples}
+            />
+            <Vital
+              icon={ArrowUp}
+              way="out"
+              label={t("sent")}
+              help={networkHelp}
+              value={bitRate(sample?.sent_per_second, locale)}
+              fact={peak(trends.sent)}
+              trend={trends.sent}
+              samples={samples}
+            />
+          </dl>
         </div>
         {sample?.error && (
-          <p className="text-xs text-muted-foreground" role="status">
+          <p className="mt-3 text-xs text-muted-foreground" role="status">
             {t("livePartial")}
           </p>
         )}

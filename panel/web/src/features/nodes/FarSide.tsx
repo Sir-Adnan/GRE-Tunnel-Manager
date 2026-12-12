@@ -22,9 +22,25 @@ export function NodePressure({ node }: { node: Node }) {
       ? (100 * host.conntrack_count) / host.conntrack_max
       : undefined;
   const rows = [
-    ["nodeCpu", host.cpu_percent, host.cpu_percent == null ? "—" : `${number(host.cpu_percent, locale)}%`],
-    ["nodeMemory", memory, host.memory_total ? `${trafficBytes(host.memory_total - host.memory_available, locale)} / ${trafficBytes(host.memory_total, locale)}` : "—"],
-    ["nodeFlows", flows, host.conntrack_count == null ? "—" : `${number(host.conntrack_count, locale)} / ${number(host.conntrack_max ?? 0, locale)}`],
+    [
+      "nodeCpu",
+      host.cpu_percent,
+      host.cpu_percent == null ? "—" : `${number(host.cpu_percent, locale)}%`,
+    ],
+    [
+      "nodeMemory",
+      memory,
+      host.memory_total
+        ? `${trafficBytes(host.memory_total - host.memory_available, locale)} / ${trafficBytes(host.memory_total, locale)}`
+        : "—",
+    ],
+    [
+      "nodeFlows",
+      flows,
+      host.conntrack_count == null
+        ? "—"
+        : `${number(host.conntrack_count, locale)} / ${number(host.conntrack_max ?? 0, locale)}`,
+    ],
   ] as const;
   return (
     <dl className="node-pressure">
@@ -59,7 +75,12 @@ function SpeedRun({ node, tunnel }: { node: Node; tunnel: ProbeTunnel }) {
   async function start() {
     setError("");
     try {
-      setTest(await api<SpeedTest>("nodes/speedtest", { node: node.id, tunnel: tunnel.id }));
+      setTest(
+        await api<SpeedTest>("nodes/speedtest", {
+          node: node.id,
+          tunnel: tunnel.id,
+        }),
+      );
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -68,7 +89,12 @@ function SpeedRun({ node, tunnel }: { node: Node; tunnel: ProbeTunnel }) {
     v == null ? "—" : `${number(v, locale)} Mbit/s`;
   return (
     <div className="speed-run">
-      <Button variant="outline" size="sm" disabled={Boolean(running)} onClick={() => void start()}>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={Boolean(running)}
+        onClick={() => void start()}
+      >
         {running ? (
           <Loader2 data-icon="inline-start" className="animate-spin" />
         ) : (
@@ -80,11 +106,15 @@ function SpeedRun({ node, tunnel }: { node: Node; tunnel: ProbeTunnel }) {
         <dl className="speed-result">
           <div>
             <dt>{t("speedUpload")}</dt>
-            <dd><bdi dir="ltr">{mbps(test.upload_mbps)}</bdi></dd>
+            <dd>
+              <bdi dir="ltr">{mbps(test.upload_mbps)}</bdi>
+            </dd>
           </div>
           <div>
             <dt>{t("speedDownload")}</dt>
-            <dd><bdi dir="ltr">{mbps(test.download_mbps)}</bdi></dd>
+            <dd>
+              <bdi dir="ltr">{mbps(test.download_mbps)}</bdi>
+            </dd>
           </div>
         </dl>
       )}
@@ -117,22 +147,39 @@ export function FarSide({ node }: { node: Node }) {
         <ul className="far-list">
           {report.tunnels.map((tunnel) => (
             <li key={tunnel.id} className="far-row" data-ok={tunnel.ok}>
-              <Radar className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <Radar
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-2">
-                  <code dir="ltr" className="text-xs font-medium">{tunnel.id}</code>
-                  <span className="status-pill" data-status={tunnel.ok ? "up" : "down"}>
+                  <code dir="ltr" className="text-xs font-medium">
+                    {tunnel.id}
+                  </code>
+                  <span
+                    className="status-pill"
+                    data-status={tunnel.ok ? "up" : "down"}
+                  >
                     <span className="status-pill-dot" aria-hidden />
                     {tunnel.ok ? t("farSideAnswers") : t("farSideSilent")}
                   </span>
-                  {!tunnel.up && <span className="text-xs text-destructive">{t("farSideIfaceDown")}</span>}
+                  {!tunnel.up && (
+                    <span className="text-xs text-destructive">
+                      {t("farSideIfaceDown")}
+                    </span>
+                  )}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   <bdi dir="ltr">
-                    {tunnel.address} → {tunnel.peer} · {tunnel.local} ⇄ {tunnel.remote}
+                    {tunnel.address} → {tunnel.peer} · {tunnel.local} ⇄{" "}
+                    {tunnel.remote}
                   </bdi>
                   {tunnel.rtt_ms != null && (
-                    <> · <bdi dir="ltr">{milliseconds(tunnel.rtt_ms, locale)}</bdi></>
+                    <>
+                      {" "}
+                      ·{" "}
+                      <bdi dir="ltr">{milliseconds(tunnel.rtt_ms, locale)}</bdi>
+                    </>
                   )}
                 </span>
               </div>

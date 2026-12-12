@@ -1,5 +1,8 @@
+import { stripIsolates } from "./i18n/bidi.ts";
+
 /** Copy only on an explicit user action; HTTP needs the legacy selection path. */
-export async function copyText(text: string): Promise<boolean> {
+export async function copyText(value: string): Promise<boolean> {
+  const text = stripIsolates(value);
   try {
     if (typeof navigator.clipboard?.writeText === "function") {
       await navigator.clipboard.writeText(text);
@@ -51,4 +54,13 @@ export async function copyText(text: string): Promise<boolean> {
       for (const range of ranges) selection.addRange(range);
     }
   }
+}
+
+/** A command selected by hand in Persian help text must paste into a shell without
+ *  the invisible direction marks the page added around it. */
+export function cleanCopiedText(event: ClipboardEvent): void {
+  const selected = document.getSelection()?.toString() ?? "";
+  if (!event.clipboardData || !/[\u2066-\u2069]/.test(selected)) return;
+  event.clipboardData.setData("text/plain", stripIsolates(selected));
+  event.preventDefault();
 }

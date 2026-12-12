@@ -96,8 +96,9 @@ func TestDemoLiveIsSteadyPerConnection(t *testing.T) {
 	if off := demoLive(MetricsSettings{}, inventory, now); len(off.Rates) != 0 {
 		t.Fatal("demo collection off must have no rates")
 	}
-	seeded := demoMetrics(inventory, now)
-	if !seeded.Settings.Enabled || len(seeded.History["G000001"]) < 2 {
+	seeded, usage := demoTraffic(inventory, now)
+	month, e := usage.view(UsageInput{Range: "month"}, defaultRetention, now)
+	if e != nil || !month.Comparable || !seeded.Settings.Enabled || len(seeded.History["G000001"]) < 2 {
 		t.Fatalf("demo metrics = %+v", seeded.Settings)
 	}
 }

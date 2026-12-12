@@ -1,20 +1,46 @@
-import { NodeTopology } from "./NodeTopology";
-import { pairAddress } from "./pair-address";
-import { useState } from "react";
+import { useContext, useMemo, useState } from "react";
+import {
+  ArrowLeftRight,
+  Cable,
+  Gauge,
+  Network,
+  Server,
+  Sparkles,
+} from "lucide-react";
 import { api } from "@/lib/api";
-import { errorMessage, useT } from "@/lib/i18n";
-import { Choice, TextField } from "@/components/shared";
+import { LocaleContext, errorMessage, useT } from "@/lib/i18n";
+import { engineName } from "@/lib/format";
+import { FormSection } from "@/components/FormSection";
+import { TextField } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Dialog,
   DialogContent,
   DialogBody,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
+import { maxMtu } from "@/features/gre/model";
+import { DEFAULT_MTU } from "@/features/gre/mtu";
+import { MtuPicker } from "@/features/gre/MtuPicker";
+import { targetOn, transportLabel } from "@/features/reverse/engines";
+import { ENGINE_ICONS } from "@/features/reverse/icons";
+import { NodeTopology } from "./NodeTopology";
+import { pairAddress } from "./pair-address";
+import {
+  REVERSE_PAIR_VERSION,
+  missingOn,
+  outdatedFor,
+  pairRequest,
+  type PairKind,
+} from "./pair-model";
+import { PairMethodCards, PairModeCards } from "./PairMethod";
+import { usePairMode, type PairStart } from "./use-pair-mode";
+import type { Preset } from "@/lib/api";
 import type { Node } from "./types";
 
 const eligible = (n: Node) =>
@@ -26,97 +52,145 @@ function requestID() {
 }
 const address = (n?: Node) => pairAddress(n?.inventory?.host);
 
+/**
+ * One tunnel on two servers at once: the method (GRE or a reverse engine),
+ * the two servers, how they talk and, for reverse tunnels, the ports and the
+ * service. The hub makes every secret and installs a missing engine, so
+ * nothing has to be copied between the servers.
+ */
 export function PairForm({
   nodes,
+  start,
   onCreated,
   onClose,
 }: {
   nodes: Node[];
+  start?: PairStart;
   onCreated: () => void;
   onClose: () => void;
 }) {
   const t = useT();
+  const locale = useContext(LocaleContext);
+  const list = (items: Node[]) =>
+    new Intl.ListFormat(locale).format(items.map((n) => n.name));
+  const ready = nodes.filter(eligible);
+  const presets: Preset[] = useMemo(
+    () =>
+      (nodes.find((n) => n.local)?.inventory?.presets ??
+        nodes.find((n) => n.inventory?.presets)?.inventory?.presets ??
+        []) as Preset[],
+    [nodes],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [review, setReview] = useState(false);
   const [id] = useState(requestID);
-  const [kind, setKind] = useState("gre");
   const [name, setName] = useState("");
-  const [entrance, setEntrance] = useState(nodes.filter(eligible)[0]?.id || "");
-  const [destination, setDestination] = useState(
-    nodes.filter(eligible)[1]?.id || "",
-  );
-  const [entranceIP, setEntranceIP] = useState(
-    address(nodes.filter(eligible)[0]),
-  );
-  const [destinationIP, setDestinationIP] = useState(
-    address(nodes.filter(eligible)[1]),
-  );
+  // The Tunnel Lab measured from this server to one exit; start from that pair.
+  const asked = ready.find((n) => !n.local && n.id === start?.destination);
+  const first = (asked && ready.find((n) => n.local)) || ready[0];
+  const second = asked ?? ready[1];
+  const [entrance, setEntrance] = useState(first?.id || "");
+  const [destination, setDestination] = useState(second?.id || "");
+  const [entranceIP, setEntranceIP] = useState(address(first));
+  const [destinationIP, setDestinationIP] = useState(address(second));
   const [greID, setGREID] = useState("1");
-  const [mtu, setMTU] = useState("1430");
-  const [controlPort, setControlPort] = useState("7000");
-  const [publicPort, setPublicPort] = useState("443");
-  const [localIP, setLocalIP] = useState("127.0.0.1");
-  const [localPort, setLocalPort] = useState("443");
-  const [protocol, setProtocol] = useState("tcp");
-  const [transport, setTransport] = useState("tcp");
-  const choices = nodes
-    .filter(eligible)
-    .map((n) => ({ value: n.id, label: n.name }));
-  const nodeName = (id: string) => nodes.find((n) => n.id === id)?.name || id;
+  const [mtu, setMTU] = useState(DEFAULT_MTU);
+  const [ports, setPorts] = useState({
+    control: String(start?.controlPort ?? 7000),
+    public: "443",
+    localIP: "127.0.0.1",
+    localPort: "443",
+  });
+  const { mode, setMode, chooseKind: pickKind } = usePairMode(presets, start);
+  const node = (value: string) => nodes.find((n) => n.id === value);
+  const servers = [node(entrance), node(destination)];
+  const reverse = mode.kind !== "gre";
+  const outdated = outdatedFor(mode.kind, servers);
+  const missing = missingOn(mode.kind, servers);
+  const targetHere = targetOn(mode.engine) === "entrance";
+
+  function chooseKind(kind: PairKind) {
+    setError("");
+    pickKind(kind);
+  }
   const choose = (value: string, side: "entrance" | "destination") => {
-    const n = nodes.find((n) => n.id === value);
     if (side === "entrance") {
       setEntrance(value);
-      setEntranceIP(address(n));
+      setEntranceIP(address(node(value)));
     } else {
       setDestination(value);
-      setDestinationIP(address(n));
+      setDestinationIP(address(node(value)));
     }
   };
-  const payload = () => ({
-    id,
-    name: name.trim(),
-    kind,
-    entrance: {
-      id: entrance,
-      revision: nodes.find((n) => n.id === entrance)?.revision || "",
-      address: entranceIP.trim(),
-    },
-    destination: {
-      id: destination,
-      revision: nodes.find((n) => n.id === destination)?.revision || "",
-      address: kind === "gre" ? destinationIP.trim() : "",
-    },
-    ...(kind === "gre"
-      ? { gre_id: Number(greID), mtu: Number(mtu) }
-      : {
-          control_port: Number(controlPort),
-          public_port: Number(publicPort),
-          local_ip: localIP.trim(),
-          local_port: Number(localPort),
-          protocol,
-          transport,
-        }),
-  });
-  async function perform(action: () => Promise<void>) {
+  const draft = () =>
+    pairRequest({
+      id,
+      name,
+      kind: mode.kind,
+      entrance: {
+        id: entrance,
+        revision: node(entrance)?.revision || "",
+        address: entranceIP,
+      },
+      destination: {
+        id: destination,
+        revision: node(destination)?.revision || "",
+        address: destinationIP,
+      },
+      greID: Number(greID),
+      mtu,
+      transport: mode.transport,
+      protocol: mode.protocol,
+      controlPort: Number(ports.control),
+      publicPort: Number(ports.public),
+      localIP: ports.localIP,
+      localPort: Number(ports.localPort),
+    });
+  async function submit() {
     setBusy(true);
     setError("");
     try {
-      await action();
+      await api("nodes/pairs", draft());
+      onCreated();
     } catch (e) {
       setError(errorMessage(e));
+      setReview(false);
     } finally {
       setBusy(false);
     }
   }
+  const nameOf = (value: string) => node(value)?.name || value;
+  const port = (key: keyof typeof ports, label: string, help?: string) => (
+    <TextField
+      id={`pair-${key}`}
+      label={label}
+      help={help}
+      value={ports[key]}
+      type="number"
+      min={1}
+      max={65535}
+      onChange={(e) => setPorts((p) => ({ ...p, [key]: e.target.value }))}
+      required
+    />
+  );
+  const summary: [string, string][] = reverse
+    ? [
+        ["method", engineName(mode.kind)],
+        ["transport", transportLabel(mode.kind, mode.transport)],
+        ["protocol", t(mode.protocol)],
+        ["publicPort", `${entranceIP}:${ports.public}`],
+        ["controlPort", ports.control],
+        ["pairServiceIP", `${ports.localIP}:${ports.localPort}`],
+      ]
+    : [
+        ["method", "GRE"],
+        ["tunnelId", greID],
+        ["MTU", String(mtu)],
+      ];
+
   return (
-    <Dialog
-      open
-      onOpenChange={(value) => {
-        if (!busy && !value) onClose();
-      }}
-    >
+    <Dialog open onOpenChange={(value) => !busy && !value && onClose()}>
       <DialogContent
         scrollLayout="body"
         className="dialog-shell sm:max-w-3xl"
@@ -128,54 +202,119 @@ export function PairForm({
             {t(review ? "pairReviewHelp" : "pairFormHelp")}
           </DialogDescription>
         </DialogHeader>
-        <form
-          className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (busy) return;
-            if (!review) {
-              setReview(true);
-              return;
-            }
-            void perform(async () => {
-              await api("nodes/pairs", payload());
-              onCreated();
-            });
-          }}
-        >
-          <DialogBody>
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
+        <DialogBody key={review ? "review" : "form"}>
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          {review ? (
+            <div className="flex flex-col gap-5">
+              <div className="pair-review-route" dir="ltr">
+                {[
+                  [entrance, entranceIP, "pairEntrance"],
+                  [
+                    destination,
+                    reverse ? "" : destinationIP,
+                    "pairDestination",
+                  ],
+                ].map(([n, ip, role], i) => (
+                  <div key={role} className="contents">
+                    {i === 1 && (
+                      <span className="pair-review-wire" aria-hidden>
+                        {reverse ? (
+                          ENGINE_ICONS[mode.engine as keyof typeof ENGINE_ICONS]
+                        ) : (
+                          <Cable />
+                        )}
+                      </span>
+                    )}
+                    <div
+                      className="pair-review-end"
+                      dir={locale === "fa" ? "rtl" : "ltr"}
+                    >
+                      <span className="text-xs text-muted-foreground">
+                        {t(role)}
+                      </span>
+                      <bdi className="font-medium [overflow-wrap:anywhere]">
+                        {nameOf(n)}
+                      </bdi>
+                      {ip && (
+                        <bdi dir="ltr" className="ltr-value font-mono text-xs">
+                          {ip}
+                        </bdi>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="review-block">
+                <dl className="review-grid">
+                  <div className="contents">
+                    <dt>{t("name")}</dt>
+                    <dd>
+                      <bdi>{name.trim() || t("pairAutoName")}</bdi>
+                    </dd>
+                  </div>
+                  {summary.map(([key, value]) => (
+                    <div key={key} className="contents">
+                      <dt>{key === "MTU" ? "MTU" : t(key)}</dt>
+                      <dd>
+                        <bdi dir="ltr">{value}</bdi>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <Alert>
+                <AlertDescription>
+                  {t(reverse ? "pairReverseHelp" : "pairGREHelp")}
+                  {missing.length > 0 && (
+                    <>
+                      {" "}
+                      {t("pairInstallNote")
+                        .replace("{engine}", engineName(mode.kind))
+                        .replace("{servers}", list(missing))}
+                    </>
+                  )}
+                </AlertDescription>
               </Alert>
-            )}
-            {!review ? (
-              <FieldGroup>
-                <Choice
-                  id="pair-kind"
-                  label={t("type")}
-                  value={kind}
-                  onChange={setKind}
-                  choices={[
-                    { value: "gre", label: "GRE" },
-                    { value: "frp", label: "FRP Reverse" },
-                  ]}
+            </div>
+          ) : (
+            <form
+              id="pair-form"
+              className="flex flex-col gap-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setReview(true);
+              }}
+            >
+              <FormSection
+                icon={<Sparkles />}
+                title={t("pairMethod")}
+                description={t("pairMethodDesc")}
+              >
+                <PairMethodCards
+                  name="pair-kind"
+                  value={mode.kind}
+                  servers={servers}
+                  onChange={chooseKind}
                 />
-                <TextField
-                  id="pair-name"
-                  label={t("name")}
-                  help={t("pairNameHelp")}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={64}
-                />
+              </FormSection>
+              <FormSection
+                icon={<Server />}
+                title={t("pairServers")}
+                description={t(
+                  reverse ? "pairServersReverseDesc" : "pairServersGREDesc",
+                )}
+              >
                 <NodeTopology
-                  choices={choices}
+                  choices={ready.map((n) => ({ value: n.id, label: n.name }))}
                   entrance={entrance}
                   destination={destination}
                   entranceIP={entranceIP}
                   destinationIP={destinationIP}
-                  gre={kind === "gre"}
+                  gre={!reverse}
                   onChoose={choose}
                   onAddress={(v, side) =>
                     side === "entrance" ? setEntranceIP(v) : setDestinationIP(v)
@@ -187,8 +326,60 @@ export function PairForm({
                     setDestinationIP(entranceIP);
                   }}
                 />
-                {kind === "gre" ? (
-                  <FieldGroup className="md:grid md:grid-cols-2">
+                {outdated.length > 0 && (
+                  <Alert variant="destructive">
+                    <AlertDescription>
+                      {t("pairAgentOutdated")
+                        .replace("{version}", REVERSE_PAIR_VERSION)
+                        .replace("{servers}", list(outdated))}
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </FormSection>
+              {reverse ? (
+                <>
+                  <FormSection
+                    icon={<Gauge />}
+                    title={t("reverseMode")}
+                    description={t("reverseModeDesc")}
+                  >
+                    <PairModeCards
+                      mode={mode}
+                      presets={presets}
+                      onChange={setMode}
+                    />
+                  </FormSection>
+                  <FormSection
+                    icon={<Network />}
+                    title={t("pairPortsService")}
+                    description={t(
+                      targetHere ? "pairServiceOnEntrance" : "pairServiceDesc",
+                    )}
+                  >
+                    <FieldGroup columns>
+                      {port("public", t("pairPublicPort"))}
+                      {port("control", t("pairControlPort"))}
+                      <TextField
+                        id="pair-local-ip"
+                        label={t("pairServiceIP")}
+                        value={ports.localIP}
+                        dir="ltr"
+                        onChange={(e) =>
+                          setPorts((p) => ({ ...p, localIP: e.target.value }))
+                        }
+                        required
+                      />
+                      {port("localPort", t("pairServicePort"))}
+                    </FieldGroup>
+                  </FormSection>
+                </>
+              ) : (
+                <FormSection
+                  icon={<Cable />}
+                  title={t("pairTunnel")}
+                  description={t("pairTunnelDesc")}
+                >
+                  <FieldGroup>
                     <TextField
                       id="pair-gre-id"
                       label={t("tunnelId")}
@@ -199,120 +390,29 @@ export function PairForm({
                       onChange={(e) => setGREID(e.target.value)}
                       required
                     />
-                    <TextField
+                    <MtuPicker
                       id="pair-mtu"
-                      label="MTU"
                       value={mtu}
-                      type="number"
-                      min={1280}
-                      max={1472}
-                      onChange={(e) => setMTU(e.target.value)}
-                      required
+                      max={Math.min(maxMtu(entranceIP), maxMtu(destinationIP))}
+                      onChange={setMTU}
                     />
                   </FieldGroup>
-                ) : (
-                  <FieldGroup className="md:grid md:grid-cols-2">
-                    <TextField
-                      id="pair-public-port"
-                      label={t("pairPublicPort")}
-                      value={publicPort}
-                      type="number"
-                      min={1}
-                      max={65535}
-                      onChange={(e) => setPublicPort(e.target.value)}
-                      required
-                    />
-                    <TextField
-                      id="pair-control-port"
-                      label={t("pairControlPort")}
-                      value={controlPort}
-                      type="number"
-                      min={1}
-                      max={65535}
-                      onChange={(e) => setControlPort(e.target.value)}
-                      required
-                    />
-                    <TextField
-                      id="pair-local-ip"
-                      label={t("pairServiceIP")}
-                      value={localIP}
-                      dir="ltr"
-                      onChange={(e) => setLocalIP(e.target.value)}
-                      required
-                    />
-                    <TextField
-                      id="pair-local-port"
-                      label={t("pairServicePort")}
-                      value={localPort}
-                      type="number"
-                      min={1}
-                      max={65535}
-                      onChange={(e) => setLocalPort(e.target.value)}
-                      required
-                    />
-                    <Choice
-                      id="pair-protocol"
-                      label={t("protocol")}
-                      value={protocol}
-                      onChange={setProtocol}
-                      choices={[
-                        { value: "tcp", label: "TCP" },
-                        { value: "udp", label: "UDP" },
-                      ]}
-                    />
-                    <Choice
-                      id="pair-transport"
-                      label={t("transport")}
-                      value={transport}
-                      onChange={setTransport}
-                      choices={[
-                        { value: "tcp", label: "TCP" },
-                        { value: "websocket", label: "WebSocket" },
-                        { value: "quic", label: "QUIC" },
-                      ]}
-                    />
-                  </FieldGroup>
-                )}
-              </FieldGroup>
-            ) : (
-              <div className="flex flex-col gap-4">
-                <p className="text-sm font-medium [overflow-wrap:anywhere]">
-                  {kind.toUpperCase()} · {name || t("pairAutoName")}
-                </p>
-                <div className="grid min-w-0 gap-3 md:grid-cols-2">
-                  {[
-                    [entrance, entranceIP],
-                    [destination, kind === "gre" ? destinationIP : ""],
-                  ].map(([n, ip]) => (
-                    <div key={n} className="flex min-w-0 flex-col gap-1">
-                      <bdi className="[overflow-wrap:anywhere]">
-                        {nodeName(n)}
-                      </bdi>
-                      {ip && (
-                        <bdi dir="ltr" className="break-all font-mono text-sm">
-                          {ip}
-                        </bdi>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <p className="text-sm">
-                  <bdi dir="ltr">
-                    {kind === "gre"
-                      ? `GRE ${greID} · MTU ${mtu}`
-                      : `${protocol.toUpperCase()} / ${transport.toUpperCase()} · ${publicPort} → ${localIP}:${localPort} · ${controlPort}`}
-                  </bdi>
-                </p>
-                <Alert>
-                  <AlertDescription>
-                    {t(kind === "gre" ? "pairGREHelp" : "pairFRPHelp")}
-                  </AlertDescription>
-                </Alert>
-              </div>
-            )}
-          </DialogBody>
-          <div className="flex shrink-0 flex-wrap justify-end gap-2">
-            {review && (
+                </FormSection>
+              )}
+              <TextField
+                id="pair-name"
+                label={t("name")}
+                help={t("pairNameHelp")}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={64}
+              />
+            </form>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          {review ? (
+            <>
               <Button
                 type="button"
                 variant="outline"
@@ -321,17 +421,31 @@ export function PairForm({
               >
                 {t("back")}
               </Button>
-            )}
-            <Button
-              type="submit"
-              disabled={
-                busy || !entrance || !destination || entrance === destination
-              }
-            >
-              {t(review ? "pairStart" : "pairReview")}
-            </Button>
-          </div>
-        </form>
+              <Button disabled={busy} onClick={() => void submit()}>
+                <ArrowLeftRight data-icon="inline-start" />
+                {busy ? t("working") : t("pairStart")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button type="button" variant="outline" onClick={onClose}>
+                {t("cancel")}
+              </Button>
+              <Button
+                type="submit"
+                form="pair-form"
+                disabled={
+                  !entrance ||
+                  !destination ||
+                  entrance === destination ||
+                  outdated.length > 0
+                }
+              >
+                {t("pairReview")}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

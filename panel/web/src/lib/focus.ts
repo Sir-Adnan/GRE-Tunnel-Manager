@@ -20,6 +20,14 @@ export const autoFocusField = () => !touchFirst();
  */
 export function quietOpenFocus(event: Event) {
   if (event.defaultPrevented || !touchFirst()) return;
+  focusContainer(event);
+}
+
+/**
+ * Radix `onOpenAutoFocus`: focus the container itself where the first control
+ * has a tooltip, which would otherwise open too and take the first Escape.
+ */
+export function focusContainer(event: Event) {
   event.preventDefault();
   const container = event.currentTarget;
   if (container instanceof HTMLElement)

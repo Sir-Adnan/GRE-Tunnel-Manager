@@ -5,7 +5,15 @@ import { CSS } from "@dnd-kit/utilities";
 
 /** Ref, style and handle props for one sortable item. */
 export function useSortableItem(id: string) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
     transition,

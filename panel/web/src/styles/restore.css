@@ -1,0 +1,219 @@
+/* Restore: what moves to this server, then its stages while they run.
+   Logical properties keep RTL and LTR alike; colors are theme tokens. */
+@layer components {
+  /* One color per state, the same in the ring, the stages and the items. */
+  :is(.restore-summary, .restore-stages [data-state]) {
+    --tone: var(--muted-foreground);
+    --tone-text: var(--muted-foreground);
+  }
+  :is(.restore-summary, .restore-stages li)[data-state="running"] {
+    --tone: var(--primary);
+    --tone-text: var(--primary-text);
+  }
+  :is(.restore-summary, .restore-stages li)[data-state="ok"] {
+    --tone: var(--success);
+    --tone-text: var(--success-text);
+  }
+  :is(.restore-summary, .restore-stages li)[data-state="failed"] {
+    --tone: var(--destructive);
+    --tone-text: var(--destructive-text);
+  }
+  :is(.restore-summary, .restore-stages li)[data-state="paused"] {
+    --tone: var(--warning);
+    --tone-text: var(--warning-text);
+  }
+
+  /* Review: from the backup to this server */
+  .restore-route {
+    @apply grid items-center gap-3 rounded-xl p-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-5;
+    background:
+      radial-gradient(
+        100% 140% at 100% 0%,
+        color-mix(in srgb, var(--primary) 10%, transparent),
+        transparent 65%
+      ),
+      var(--card);
+    box-shadow: inset 0 0 0 1px var(--surface-line);
+  }
+  .restore-end {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .restore-end-icon {
+    @apply grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-5;
+  }
+  .restore-end-icon[data-target] {
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  .restore-wire {
+    @apply ms-3 grid size-5 place-items-center text-primary-text max-sm:rotate-90 sm:ms-0 [&_svg]:size-5;
+  }
+  [dir="rtl"] .restore-wire {
+    @apply sm:rotate-180;
+  }
+
+  /* Replacements for the old server's own addresses and interfaces */
+  .restore-maps {
+    @apply flex flex-col gap-2;
+  }
+  .restore-map {
+    @apply grid items-start gap-x-4 gap-y-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_1rem_minmax(0,1.2fr)];
+  }
+  .restore-map[data-state="missing"] {
+    border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
+  }
+  .restore-map-from {
+    @apply flex min-w-0 flex-col gap-1 text-body;
+  }
+  .restore-map-arrow {
+    @apply hidden size-4 text-muted-foreground sm:mt-2.5 sm:block;
+  }
+  [dir="rtl"] .restore-map-arrow {
+    @apply rotate-180;
+  }
+  .restore-map-state {
+    @apply flex items-center gap-1.5 text-caption text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0;
+  }
+  [data-state="suggested"] > div > .restore-map-state {
+    color: var(--primary-text);
+  }
+  :is([data-state="ok"], [data-state="changed"]) > div > .restore-map-state {
+    color: var(--success-text);
+  }
+  [data-state="missing"] > div > .restore-map-state {
+    color: var(--warning-text);
+  }
+  .restore-more {
+    @apply rounded-lg border;
+  }
+  .restore-more > summary {
+    @apply flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-body outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .restore-more > p {
+    @apply px-3;
+  }
+  .restore-others {
+    @apply grid gap-3 p-3 sm:grid-cols-2;
+  }
+  .restore-others > li {
+    @apply flex min-w-0 flex-col gap-1.5 text-caption;
+  }
+  .restore-items {
+    @apply divide-y border-t;
+  }
+  .restore-items > li {
+    @apply flex min-w-0 items-center justify-between gap-3 px-3 py-2.5;
+  }
+
+  /* Choices */
+  .restore-option {
+    @apply flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border p-3;
+    transition:
+      border-color var(--motion-fast) var(--ease-out),
+      background-color var(--motion-fast) var(--ease-out);
+  }
+  .restore-option[data-on] {
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+    background: color-mix(in srgb, var(--primary) 5%, transparent);
+  }
+  .restore-option-icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4.5;
+    transition: color var(--motion-fast) var(--ease-out);
+  }
+  .restore-option[data-on] .restore-option-icon {
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  .restore-note {
+    @apply flex items-start gap-2 text-body text-muted-foreground [&_bdi]:font-medium [&_bdi]:text-foreground [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0;
+  }
+  .restore-facts {
+    @apply flex flex-col gap-2 text-body;
+  }
+  .restore-facts > div {
+    @apply flex min-w-0 items-baseline justify-between gap-4;
+  }
+  .restore-facts dt {
+    @apply shrink-0 text-muted-foreground;
+  }
+  .restore-facts dd {
+    @apply min-w-0 text-end font-medium;
+  }
+
+  /* Progress */
+  .restore-summary {
+    @apply flex min-w-0 items-center gap-4 rounded-xl p-4;
+    background: color-mix(in srgb, var(--tone) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 28%, transparent);
+    transition:
+      background-color var(--motion-slow) var(--ease-out),
+      box-shadow var(--motion-slow) var(--ease-out);
+  }
+  .restore-ring {
+    @apply relative grid size-16 shrink-0 place-items-center text-sub font-semibold;
+    color: var(--tone-text);
+  }
+  .restore-ring > :is(span, svg) {
+    grid-area: 1 / 1;
+  }
+  .restore-ring > svg:first-child {
+    @apply size-16 -rotate-90;
+  }
+  .restore-ring > svg + svg {
+    @apply size-6;
+  }
+  .restore-ring circle {
+    fill: none;
+    stroke: color-mix(in srgb, var(--tone) 22%, transparent);
+    stroke-width: 4;
+  }
+  .restore-ring .restore-ring-value {
+    stroke: var(--tone);
+    stroke-linecap: round;
+    transition: stroke-dasharray var(--motion-slow) var(--ease-out);
+  }
+  .restore-stages {
+    @apply flex flex-col divide-y rounded-xl border;
+  }
+  .restore-stage {
+    @apply flex min-h-13 min-w-0 items-center gap-3 px-3 py-2;
+  }
+  summary.restore-stage {
+    @apply cursor-pointer rounded-lg outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .restore-stage-icon {
+    @apply grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4;
+    color: var(--tone-text);
+    background: color-mix(in srgb, var(--tone) 12%, transparent);
+    transition:
+      color var(--motion-base) var(--ease-out),
+      background-color var(--motion-base) var(--ease-out);
+  }
+  .restore-stage-count {
+    @apply shrink-0 text-caption tabular-nums text-muted-foreground;
+  }
+  .restore-state {
+    @apply inline-flex shrink-0 items-center gap-1.5 text-caption font-medium [&_svg]:size-3.5;
+    color: var(--tone-text);
+  }
+  .restore-steps {
+    @apply flex flex-col pb-2 ps-14 pe-3;
+  }
+  .restore-step {
+    @apply flex min-h-9 flex-col justify-center gap-1 py-1;
+  }
+  .restore-reason {
+    @apply flex max-w-prose flex-col gap-1 pb-1 text-caption text-muted-foreground;
+  }
+  .restore-stages > li > .restore-reason {
+    @apply pb-3 ps-14 pe-3;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .restore-summary[data-state="ok"] .restore-ring > svg + svg {
+    animation: panel-reveal var(--motion-slow) var(--ease-out) backwards;
+  }
+  .restore-steps {
+    animation: panel-reveal var(--motion-base) var(--ease-out) backwards;
+  }
+}

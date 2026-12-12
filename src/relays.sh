@@ -15,12 +15,16 @@ gtm_install_component() {
             fi ;;
         frp) command -v frpc >/dev/null 2>&1 && command -v frps >/dev/null 2>&1 && return 0 ;;
         rathole) if command -v rathole >/dev/null 2>&1; then gtm_rathole_binary; return $?; fi ;;
+        backhaul) if command -v backhaul >/dev/null 2>&1; then gtm_backhaul_binary; return $?; fi ;;
+        gost) if command -v gost >/dev/null 2>&1; then gtm_gost_binary; return $?; fi ;;
         *) return 1 ;;
     esac; fi
     gtm_root || return 1
     printf '\nInstall optional component: %s\n' "$component"
     gtm_confirm || return 1
     if [[ $component == rathole ]]; then gtm_rathole_download; return $?; fi
+    if [[ $component == backhaul ]]; then gtm_backhaul_download; return $?; fi
+    if [[ $component == gost ]]; then gtm_gost_download; return $?; fi
     case $component in
         iptables|nftables|haproxy)
             gtm_need apt-get || return 1
@@ -187,7 +191,6 @@ gtm_relays_apply() {
         config="$GTM_CONFIG_DIR/generated/$R_ID.conf"; unit="$GTM_SERVICE_DIR/gtm-$R_ID.service"
         file=$(mktemp "$GTM_RUN_DIR/relay.XXXXXX") || return 1
         if [[ $R_ENGINE == haproxy ]]; then
-            mkdir -p "$GTM_RUN_DIR/haproxy" && chmod 700 "$GTM_RUN_DIR/haproxy" || { rm -f "$file"; return 1; }
             gtm_haproxy_render > "$file" && haproxy -c -f "$file" || { rm -f "$file"; return 1; }
         else gtm_realm_render > "$file" || { rm -f "$file"; return 1; }; fi
         bin=$(command -v "$R_ENGINE")
@@ -224,6 +227,6 @@ gtm_relays_apply() {
         rm -f "$GTM_RUN_DIR/haproxy/$old.sock" || return 1
         changed=1
     done
-    (( changed == 0 )) || systemctl daemon-reload || return 1
+    if ((changed)); then systemctl daemon-reload || return 1; gtm_units_reset_stale; fi
     return "$result"
 }

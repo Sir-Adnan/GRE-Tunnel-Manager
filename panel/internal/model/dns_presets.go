@@ -15,6 +15,8 @@ type DNSPreset struct {
 	Group   string   `json:"group"`
 	Servers []string `json:"servers"`
 	IPv6    []string `json:"ipv6"`
+	// TLS is the certificate name for DNS-over-TLS; empty when not offered.
+	TLS string `json:"tls,omitempty"`
 }
 
 // DNSPresets returns the server DNS presets.

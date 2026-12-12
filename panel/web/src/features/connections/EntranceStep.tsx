@@ -32,6 +32,8 @@ import {
 } from "@/lib/ports";
 import { ProfilePicker } from "./ProfilePicker";
 import type { ConnectionDraft } from "./useConnectionDraft";
+import { PortNote } from "./PreflightNotes";
+import type { PortState } from "./use-preflight";
 
 const modes: {
   id: PortMode;
@@ -154,11 +156,16 @@ export function EntranceStep({
   inventory,
   engines,
   editing,
+  quick,
+  portCheck,
 }: {
   draft: ConnectionDraft;
   inventory: Inventory;
   engines?: string[];
   editing: boolean;
+  /** The short form: ports and protocol only. */
+  quick?: boolean;
+  portCheck: PortState;
 }) {
   const t = useT(),
     locale = useContext(LocaleContext);
@@ -183,7 +190,7 @@ export function EntranceStep({
       : "";
   return (
     <div className="form-sections">
-      {!editing && (!engines || engines.length > 1) && (
+      {!quick && !editing && (!engines || engines.length > 1) && (
         <MethodSection draft={draft} inventory={inventory} engines={engines} />
       )}
       <FormSection
@@ -223,6 +230,7 @@ export function EntranceStep({
           />
           <ProtocolField draft={draft} />
         </div>
+        <PortNote engine={value.engine} check={portCheck} />
         {several && (
           <fieldset className="flex min-w-0 flex-col gap-3">
             <legend className="mb-2 flex items-center gap-1 text-sm font-medium">
@@ -293,48 +301,50 @@ export function EntranceStep({
           </fieldset>
         )}
       </FormSection>
-      <FormSection
-        icon={<Tag />}
-        title={t("sectionIdentity")}
-        description={t("sectionIdentityHelp")}
-      >
-        <FieldGroup columns>
-          <TextField
-            id="connection-name"
-            label={t("name")}
-            optional
-            placeholder={`${value.engine}-${value.ports.split(/[-,\s]/)[0] || "443"}`}
-            help={t("autoName")}
-            value={value.name}
-            onChange={(event) => patch("name", event.target.value)}
-            maxLength={40}
-          />
-          <ProfilePicker
-            presets={(inventory.presets || []).filter(
-              (p) => p.engine === value.engine,
-            )}
-            value={draft.preset}
-            onChange={draft.applyPreset}
-            onReset={draft.resetDefaults}
-            targetCount={value.targets.length}
-          />
-        </FieldGroup>
-        <label className="switch-row" htmlFor="connection-enabled">
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">
-              {t("startAfterSave")}
+      {!quick && (
+        <FormSection
+          icon={<Tag />}
+          title={t("sectionIdentity")}
+          description={t("sectionIdentityHelp")}
+        >
+          <FieldGroup columns>
+            <TextField
+              id="connection-name"
+              label={t("name")}
+              optional
+              placeholder={`${value.engine}-${value.ports.split(/[-,\s]/)[0] || "443"}`}
+              help={t("autoName")}
+              value={value.name}
+              onChange={(event) => patch("name", event.target.value)}
+              maxLength={40}
+            />
+            <ProfilePicker
+              presets={(inventory.presets || []).filter(
+                (p) => p.engine === value.engine,
+              )}
+              value={draft.preset}
+              onChange={draft.applyPreset}
+              onReset={draft.resetDefaults}
+              targetCount={value.targets.length}
+            />
+          </FieldGroup>
+          <label className="switch-row" htmlFor="connection-enabled">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">
+                {t("startAfterSave")}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {t("startAfterSaveHelp")}
+              </span>
             </span>
-            <span className="block text-xs text-muted-foreground">
-              {t("startAfterSaveHelp")}
-            </span>
-          </span>
-          <Switch
-            id="connection-enabled"
-            checked={value.enabled}
-            onCheckedChange={(next) => patch("enabled", next)}
-          />
-        </label>
-      </FormSection>
+            <Switch
+              id="connection-enabled"
+              checked={value.enabled}
+              onCheckedChange={(next) => patch("enabled", next)}
+            />
+          </label>
+        </FormSection>
+      )}
     </div>
   );
 }

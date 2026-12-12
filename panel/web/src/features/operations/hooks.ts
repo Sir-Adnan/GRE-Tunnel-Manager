@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { usePoll } from "@/lib/use-poll";
+import { refreshSeconds, useRefresh } from "@/lib/refresh";
 import type {
   HealthReport,
   HealthView,
@@ -23,6 +24,8 @@ type Loaded<T> = {
 export function useLoaded<T>(
   path: string,
   seconds: (value?: T) => number,
+  /** manual: load on start and on each restart only; restartOn: e.g. a Refresh now counter. */
+  options: { manual?: boolean; restartOn?: unknown } = {},
 ): Loaded<T> {
   const [value, setValue] = useState<T>();
   const [error, setError] = useState("");
@@ -38,8 +41,7 @@ export function useLoaded<T>(
         }
         return next;
       } catch (e) {
-        if (!signal?.aborted)
-          setError(errorMessage(e));
+        if (!signal?.aborted) setError(errorMessage(e));
         return undefined;
       }
     },
@@ -47,16 +49,31 @@ export function useLoaded<T>(
   );
   // Runs at once and whenever the page becomes visible; slow refresh while idle.
   // A new path (another optimization profile) loads at once.
-  usePoll(reload, { seconds: seconds(value) || 600, restartOn: path });
+  usePoll(reload, {
+    seconds: seconds(value) || 600,
+    restartOn: `${path}#${String(options.restartOn ?? "")}`,
+    manual: options.manual,
+  });
   // Stable, so callers may list it in effect dependencies.
   const reloadNow = useCallback(() => reload(), [reload]);
   return { value, error, reload: reloadNow };
 }
 
-/** Polls at the monitor's own interval (at least 10 s); every 10 minutes while it is off. */
+/** The monitor's own cadence in seconds (at least 10), or 0 while it is off. */
+export function healthCadence(view?: HealthView): number {
+  return view?.settings.enabled ? Math.max(10, view.settings.interval) : 0;
+}
+
+/**
+ * Polls at the shared health pace (lib/refresh): Auto follows the monitor,
+ * every 10 minutes while the monitor is off; Off loads on open and on Refresh now.
+ */
 export function useHealthView() {
-  return useLoaded<HealthView>("health", (v) =>
-    v?.settings.enabled ? Math.max(10, v.settings.interval) : 0,
+  const { choice, nonce } = useRefresh("health");
+  return useLoaded<HealthView>(
+    "health",
+    (v) => refreshSeconds(choice, healthCadence(v)),
+    { manual: choice === "off", restartOn: nonce },
   );
 }
 
@@ -82,8 +99,7 @@ export function useHealthReport(week: number, weekStart: number) {
         setError("");
       })
       .catch((e) => {
-        if (!controller.signal.aborted)
-          setError(errorMessage(e));
+        if (!controller.signal.aborted) setError(errorMessage(e));
       });
     return () => controller.abort();
   }, [week, weekStart]);

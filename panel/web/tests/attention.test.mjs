@@ -56,3 +56,64 @@ test("a healthy server has nothing to report", () => {
     [],
   );
 });
+
+test("failing checks and firewall findings are listed once, after stopped services", () => {
+  const items = attentionItems({
+    connections: [
+      {
+        id: "H1",
+        name: "Edge",
+        engine: "haproxy",
+        enabled: true,
+        status: "failed",
+      },
+      {
+        id: "N1",
+        name: "Kernel",
+        engine: "nftables",
+        enabled: true,
+        status: "configured",
+      },
+      {
+        id: "N2",
+        name: "Pool",
+        engine: "nftables",
+        enabled: true,
+        status: "configured",
+      },
+    ],
+    resources: [],
+    components: [],
+    blocked: [{ id: "N1", name: "Kernel", key: "cbForwardBlocked" }],
+    failing: [
+      { owner: "H1", name: "Edge", status: "down" },
+      { owner: "N1", name: "Kernel", status: "down" },
+      { owner: "N2", name: "Pool", status: "degraded" },
+    ],
+  });
+  assert.deepEqual(
+    items.map((i) => [i.kind, i.id, i.detail]),
+    [
+      ["connection", "H1", "failed"],
+      ["firewall", "N1", "cbForwardBlocked"],
+      ["health", "N2", "degraded"],
+    ],
+  );
+});
+
+test("a busy server comes after the services it may be slowing down", () => {
+  const items = attentionItems({
+    connections: [],
+    resources: [],
+    components: [],
+    failing: [{ owner: "F1", name: "Reality", status: "down" }],
+    load: [{ id: "cpu", name: "CPU", percent: 93.6 }],
+  });
+  assert.deepEqual(
+    items.map((item) => [item.kind, item.id, item.detail]),
+    [
+      ["health", "F1", "down"],
+      ["load", "cpu", "94"],
+    ],
+  );
+});

@@ -7,6 +7,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/certificates"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/config"
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/control"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/install"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/install/installtest"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/release"
@@ -68,6 +71,147 @@ func (f *fixture) config() config.Config {
 		f.t.Fatal(e)
 	}
 	return c
+}
+
+// recoveryBroker answers like a fresh panel that moved to a new address.
+type recoveryBroker struct {
+	requests []control.Request
+	blockers []string
+	failed   bool
+}
+
+func (b *recoveryBroker) Do(_ context.Context, r control.Request) (json.RawMessage, error) {
+	b.requests = append(b.requests, r)
+	switch r.Action {
+	case "backup-review":
+		return json.Marshal(control.BackupReview{Host: "old-edge", Revision: fmt.Sprint("revision-", len(r.Backup.Addresses)), Blockers: b.blockers, Engines: []string{"gost"},
+			Local: []control.BackupLocal{{Value: "192.0.2.10", Suggest: "203.0.113.20"}}, Items: []control.BackupItem{{ID: "gre-tun-2", Name: "Frankfurt", Kind: "gre", On: true}}})
+	case "backup-restore":
+		return json.RawMessage("{}"), nil
+	case "backup-progress":
+		step := control.RestoreStep{ID: "gre-tun-2", Name: "Frankfurt", Kind: "gre", State: "ok"}
+		if b.failed {
+			step.State, step.Code, step.Detail = "failed", "restoreStopped", "no route to host"
+		}
+		return json.Marshal(control.RestoreRun{Steps: []control.RestoreStep{{ID: "save", Kind: "save", State: "ok"}, step}})
+	case "quick-setup":
+		return json.Marshal(control.QuickSetupResult{Items: []control.QuickSetupItem{{ID: "health", State: "on"}, {ID: "traffic", State: "failed", Error: "install nftables"}, {ID: "snapshots", State: "already"}}})
+	case "backup-export":
+		return json.Marshal(control.BackupDownload{Filename: "tunnel-manager-1.gtm-backup", Archive: "sealed"})
+	}
+	return nil, fmt.Errorf("unexpected %s", r.Action)
+}
+
+// demoArchive is a real encrypted file, so the password check is real too.
+func demoArchive(t *testing.T) string {
+	t.Helper()
+	data, e := control.NewDemo().Do(context.Background(), control.Request{Action: "backup-export", Backup: control.BackupInput{Password: "backup-password"}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	var file control.BackupDownload
+	if e = json.Unmarshal(data, &file); e != nil {
+		t.Fatal(e)
+	}
+	path := filepath.Join(t.TempDir(), "edge.gtm-backup")
+	if e = os.WriteFile(path, []byte(file.Archive), 0600); e != nil {
+		t.Fatal(e)
+	}
+	return path
+}
+
+func TestInstallRestoresABackupAndMovesItsAddress(t *testing.T) {
+	f, b := newFixture(t), &recoveryBroker{}
+	f.app.Broker = b
+	f.env["BACKUP"] = "backup-password"
+	if e := f.run("install", "--source", f.pkg, "--yes", "--restore", demoArchive(t), "--backup-password-env", "BACKUP"); e != nil {
+		t.Fatalf("%v\n%s", e, f.out)
+	}
+	if len(b.requests) < 3 || b.requests[1].Action != "backup-review" || b.requests[2].Action != "backup-restore" {
+		t.Fatal(b.requests)
+	}
+	in := b.requests[2].Backup
+	if !in.Activate || !in.IncludeSettings || !in.IncludeTraffic || in.Addresses["192.0.2.10"] != "203.0.113.20" || in.Revision != "revision-1" {
+		t.Fatalf("%+v", in.Addresses)
+	}
+	for _, want := range []string{"192.0.2.10 → 203.0.113.20", "gost", "Frankfurt", "Restore finished"} {
+		if !strings.Contains(f.out.String(), want) {
+			t.Fatalf("missing %q in\n%s", want, f.out)
+		}
+	}
+	if strings.Contains(f.out.String(), "backup-password") {
+		t.Fatal("the backup password was printed")
+	}
+}
+
+func TestInstallTurnsOnRecommendedFeaturesOnlyWhenAsked(t *testing.T) {
+	f, b := newFixture(t), &recoveryBroker{}
+	f.app.Broker = b
+	if e := f.run("install", "--source", f.pkg, "--yes"); e != nil || len(b.requests) != 0 {
+		t.Fatal(e, b.requests)
+	}
+	f, b = newFixture(t), &recoveryBroker{}
+	f.app.Broker = b
+	if e := f.run("install", "--source", f.pkg, "--yes", "--features", "recommended"); e != nil {
+		t.Fatalf("%v\n%s", e, f.out)
+	}
+	if len(b.requests) != 1 || b.requests[0].Setup != (control.QuickSetup{Health: true, Traffic: true, Snapshots: true}) {
+		t.Fatalf("%+v", b.requests)
+	}
+	for _, want := range []string{"Health checks on", "Traffic usage not turned on: install nftables", "Daily backups already on"} {
+		if !strings.Contains(f.out.String(), want) {
+			t.Fatalf("missing %q in\n%s", want, f.out)
+		}
+	}
+	if e := f.run("install", "--source", f.pkg, "--yes", "--features", "everything"); e == nil {
+		t.Fatal("accepted an unknown feature set")
+	}
+}
+
+func TestRestoreStopsBeforeInstallingOnAWrongPassword(t *testing.T) {
+	f := newFixture(t)
+	f.app.Broker = &recoveryBroker{}
+	f.env["BACKUP"] = "not-this-password"
+	if e := f.run("install", "--source", f.pkg, "--yes", "--restore", demoArchive(t), "--backup-password-env", "BACKUP"); e == nil || !strings.Contains(e.Error(), "incorrect backup password") {
+		t.Fatal(e)
+	}
+	if _, e := os.Stat(f.app.Installer.Layout.Path(install.ConfigFile)); e == nil {
+		t.Fatal("installed before the backup was opened")
+	}
+}
+
+func TestRestoreReportsFailuresAndBlockers(t *testing.T) {
+	f, b := newFixture(t), &recoveryBroker{failed: true}
+	f.app.Broker = b
+	f.env["BACKUP"] = "backup-password"
+	file := demoArchive(t)
+	if e := f.run("restore", "--yes", "--backup-password-env", "BACKUP", "--paused", file); e != nil {
+		t.Fatal(e)
+	}
+	if b.requests[len(b.requests)-2].Backup.Activate || !strings.Contains(f.out.String(), "no route to host") || !strings.Contains(f.out.String(), "1 item needs attention") {
+		t.Fatal(f.out)
+	}
+	b.blockers = []string{"recoveryExisting"}
+	if e := f.run("restore", "--yes", "--backup-password-env", "BACKUP", file); e == nil || !strings.Contains(e.Error(), "empty installation") {
+		t.Fatal(e)
+	}
+}
+
+func TestBackupWritesOnePrivateFile(t *testing.T) {
+	f := newFixture(t)
+	f.app.Broker = &recoveryBroker{}
+	f.env["BACKUP"] = "backup-password"
+	dir := t.TempDir()
+	if e := f.run("backup", "--backup-password-env", "BACKUP", dir); e != nil {
+		t.Fatal(e)
+	}
+	path := filepath.Join(dir, "tunnel-manager-1.gtm-backup")
+	if info, e := os.Stat(path); e != nil || info.Mode().Perm() != 0600 {
+		t.Fatal(e)
+	}
+	if e := f.run("backup", "--backup-password-env", "BACKUP", path); e == nil {
+		t.Fatal("overwrote an existing backup")
+	}
 }
 
 func TestInstallWithoutTerminalUsesDefaults(t *testing.T) {

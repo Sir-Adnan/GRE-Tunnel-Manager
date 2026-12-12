@@ -41,11 +41,13 @@ type Settings struct {
 	Ignore []string `json:"ignore"`
 	// Quiet lists owners whose outages are recorded but not sent externally.
 	Quiet []string `json:"quiet"`
+	// Load are the limits of the server's own processor, memory and disk.
+	Load LoadLimits `json:"load"`
 }
 
 // Defaults are the documented first-run values; monitoring starts disabled.
 func Defaults() Settings {
-	return Settings{Interval: 30, FailThreshold: 3, RecoverThreshold: 2, LatencyWarn: 300, RetentionDays: 30, Failover: []string{}, FailoverInterval: 5, Ignore: []string{}, Quiet: []string{}}
+	return Settings{Interval: 30, FailThreshold: 3, RecoverThreshold: 2, LatencyWarn: 300, RetentionDays: 30, Failover: []string{}, FailoverInterval: 5, Ignore: []string{}, Quiet: []string{}, Load: defaultLoadLimits()}
 }
 
 // normalized fills fields that files written by older versions lack.
@@ -61,6 +63,9 @@ func (s Settings) normalized() Settings {
 	}
 	if s.Quiet == nil {
 		s.Quiet = []string{}
+	}
+	if s.Load.Minutes == 0 {
+		s.Load = defaultLoadLimits()
 	}
 	return s
 }
@@ -97,6 +102,9 @@ func (s Settings) Validate() error {
 		return errors.New("failover check interval must be 2–30 seconds")
 	case len(s.Failover) > MaxFailover:
 		return errors.New("failover is limited to 32 forwards")
+	}
+	if e := s.Load.validate(); e != nil {
+		return e
 	}
 	seen := map[string]bool{}
 	for _, id := range s.Failover {

@@ -36,9 +36,15 @@ export function UptimeBars({
   cells,
   label,
   cellLabel,
+  stamp,
+  live,
   className,
 }: {
   cells: (number | null)[];
+  /** When bar i starts. With it a bar keeps its identity as time moves on. */
+  stamp?: (index: number) => number;
+  /** The last bar is still being filled; a new one fades in. */
+  live?: boolean;
   label: string;
   cellLabel: (index: number) => string;
   className?: string;
@@ -56,8 +62,9 @@ export function UptimeBars({
           );
         return (
           <li
-            key={index}
+            key={stamp?.(index) ?? index}
             className="uptime-cell"
+            data-now={(live && index === cells.length - 1) || undefined}
             data-tone={uptimeTone(value)}
             title={text}
             aria-label={text}

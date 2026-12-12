@@ -165,6 +165,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		o.observed = &observed
 	}
 	h.cache[id] = o
+	if h.state.Nodes[index].AutoName && report.Failure == nil {
+		h.adoptHostname(index, inventory)
+	}
 	nodeReply(w, 200, map[string]any{"protocol": Protocol, "capabilities": report.Capabilities, "interval_seconds": 60})
 }
 
@@ -235,11 +238,21 @@ func (h *Hub) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := h.state
-	next.Nodes = append(append([]Node{}, h.state.Nodes...), Node{ID: id, Name: h.state.Tickets[index].Name, Revision: randomID(), Serials: []string{s}, Created: h.now()})
+	t := h.state.Tickets[index]
+	node := Node{ID: id, Name: t.Name, Revision: randomID(), Serials: []string{s}, Created: h.now()}
+	if t.Uses > 0 || t.Used > 0 {
+		// A shared invitation numbers its Nodes until their hostnames arrive.
+		t.Used++
+		node.Name, node.AutoName = sharedName(t.Name, t.Used), true
+	}
+	next.Nodes = append(append([]Node{}, h.state.Nodes...), node)
 	next.Tickets = nil
-	for i, t := range h.state.Tickets {
-		if i != index && t.Expires.After(h.now()) {
+	for i, old := range h.state.Tickets {
+		if i == index && t.Uses > 0 {
+			t.Uses--
 			next.Tickets = append(next.Tickets, t)
+		} else if i != index && old.Expires.After(h.now()) {
+			next.Tickets = append(next.Tickets, old)
 		}
 	}
 	if e = writeJSON(h.path, next, false); e != nil {

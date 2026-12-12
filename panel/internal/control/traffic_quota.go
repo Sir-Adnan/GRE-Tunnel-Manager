@@ -9,18 +9,7 @@ func modelInterface(name string) bool { return interfaceNamePattern.MatchString(
 // quotaReached uses cycle totals, never raw kernel counters. Saturating addition
 // prevents wrapping a total quota after a long-lived ledger accumulates bytes.
 func quotaReached(c Traffic, p TrafficPolicy) bool {
-	if p.Limit == 0 {
-		return false
-	}
-	rx, tx := c.Received-c.BaselineReceived, c.Sent-c.BaselineSent
-	used := addTraffic(rx, tx)
-	if p.Direction == "received" {
-		used = rx
-	}
-	if p.Direction == "sent" {
-		used = tx
-	}
-	return used >= p.Limit
+	return p.Limit > 0 && cycleUsed(c, p) >= p.Limit
 }
 
 func quotaBlocks(v MetricsView) map[string]bool {

@@ -4,9 +4,14 @@
 @layer components {
   /* Notification center */
   .ntf-badge {
-    @apply pointer-events-none absolute -top-0.5 -end-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-semibold tabular-nums;
-    background: var(--destructive);
-    color: var(--primary-foreground);
+    @apply pointer-events-none absolute flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-semibold tabular-nums;
+    /* On the bell's shoulder, not the button's corner: the button grows to a
+       touch target on phones while the icon keeps its size. */
+    inset-inline-start: calc(50% + 0.0625rem);
+    bottom: calc(50% + 0.0625rem);
+    /* The text tone against the page reads in every preset and mode. */
+    background: var(--destructive-text);
+    color: var(--background);
     box-shadow: 0 0 0 2px var(--background);
   }
   .ntf-sheet {
@@ -19,7 +24,7 @@
     @apply mt-2 flex flex-wrap items-center justify-between gap-2;
   }
   .ntf-count {
-    @apply ms-1 rounded-full bg-muted px-1.5 text-[10px] tabular-nums;
+    @apply ms-1 rounded-full bg-muted px-1.5 text-[11px] tabular-nums;
   }
   .ntf-scroll {
     @apply flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3;
@@ -364,6 +369,14 @@
     @apply flex flex-wrap items-start gap-3 rounded-lg border bg-muted/30 p-4;
     border-inline-start: 3px solid var(--primary);
   }
+  /* The words need a readable width, so on a phone a button goes below them. */
+  .access-summary-text {
+    min-width: 0;
+    flex: 999 1 13rem;
+  }
+  .access-summary > [data-button] {
+    flex: 1 0 auto;
+  }
   .access-summary[data-state="expired"],
   .access-summary[data-state="http"] {
     border-inline-start-color: var(--destructive);
@@ -381,26 +394,79 @@
   }
 
   /* Getting started: first-run checklist on the overview */
-  .getting-started-meter {
-    @apply col-span-full mt-2 h-1.5 overflow-hidden rounded-full bg-muted;
+  /* First-run checklist: a strip with a progress ring; its body opens under it. */
+  .getting-started {
+    @apply surface min-w-0 rounded-xl;
   }
-  .getting-started-meter > span {
-    @apply block h-full rounded-full;
-    background: var(--primary);
+  .getting-started-head {
+    @apply flex min-w-0 items-center gap-2.5 px-3 py-2 sm:px-4;
+  }
+  .getting-started-head h2 {
+    @apply text-sm font-semibold;
+  }
+  .getting-started-head p {
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+  .getting-started-ring {
+    @apply size-10 shrink-0;
+  }
+  .getting-started-ring circle {
+    fill: none;
+    stroke-width: 3;
+    stroke: var(--muted);
+    transform: rotate(-90deg);
+    transform-origin: center;
+  }
+  .getting-started-ring circle + circle {
+    stroke: var(--primary);
+    stroke-linecap: round;
+    transition: stroke-dasharray var(--motion-slow) var(--ease-out);
+  }
+  .getting-started-ring text {
+    fill: var(--foreground);
+    font-size: 11px;
+    font-weight: 600;
+    text-anchor: middle;
+    dominant-baseline: central;
+    direction: ltr;
+  }
+  .getting-started-body {
+    @apply flex flex-col gap-4 border-t p-3 sm:p-4;
   }
   .getting-started-list {
     @apply flex flex-col divide-y;
   }
   .getting-started-list > li {
-    @apply flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0;
+    @apply flex items-center gap-3 py-3 first:pt-0 last:pb-0;
   }
   .getting-started-list > li[data-done] p {
     @apply text-muted-foreground;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .getting-started-meter > span {
-      transition: inline-size 300ms ease-out;
-    }
+  .quick-setup {
+    @apply flex min-w-0 flex-col gap-3 rounded-xl p-3 sm:flex-row sm:items-center sm:p-4;
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--primary) 22%, transparent);
+  }
+  .quick-setup-icon {
+    @apply hidden size-10 shrink-0 place-items-center rounded-full sm:grid [&_svg]:size-5;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+  .quick-setup-text {
+    @apply flex min-w-0 flex-1 flex-col gap-1.5;
+  }
+  .quick-setup-text ul {
+    @apply grid gap-x-5 gap-y-1 text-xs text-muted-foreground lg:grid-cols-3;
+  }
+  .quick-setup-text li {
+    @apply flex items-start gap-1.5 [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0;
+  }
+  .quick-setup-text li strong {
+    @apply font-medium text-foreground;
+  }
+  .quick-setup-text li[data-done] svg {
+    color: var(--success-text);
   }
   .access-facts {
     @apply grid min-w-0 gap-x-6 gap-y-4 sm:grid-cols-2;

@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { DiagnoseDialog } from "@/features/diagnose/DiagnoseDialog";
 import { ActionMenu } from "@/components/ActionMenu";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
   Tooltip,
@@ -20,7 +21,37 @@ import { ActionButton } from "@/components/help";
 import type { Connection } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
-/** Row actions: an explicit on/off switch, edit, and everything else in one menu (a sheet on phones). */
+/** The on/off switch, named for its connection. */
+export function ConnectionSwitch({
+  row,
+  busy,
+  onToggle,
+}: {
+  row: Connection;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  const t = useT();
+  const label = `${t(row.enabled ? "disable" : "enable")} ${row.name}`;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex min-h-9 items-center px-1.5">
+          <Switch
+            size="sm"
+            aria-label={label}
+            checked={row.enabled}
+            disabled={busy}
+            onCheckedChange={onToggle}
+          />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Row actions: the switch, edit, and everything else in one menu (a sheet on phones). */
 export function ConnectionActions({
   row,
   busy,
@@ -31,6 +62,7 @@ export function ConnectionActions({
   onDelete,
   onToggle,
   run,
+  bar = false,
   menuOpen,
   onMenuOpenChange,
 }: {
@@ -43,42 +75,57 @@ export function ConnectionActions({
   onDelete: () => void;
   onToggle: () => void;
   run: (r: unknown) => Promise<void>;
+  /**
+   * The phone card's form: named buttons that share the width. The switch
+   * has its own place in the card's header.
+   */
+  bar?: boolean;
   /** Lets a card swipe open this row's menu. */
   menuOpen?: boolean;
   onMenuOpenChange?: (open: boolean) => void;
 }) {
   const t = useT();
-  const toggle = `${t(row.enabled ? "disable" : "enable")} ${row.name}`;
   const [diagnosing, setDiagnosing] = useState(false);
   return (
     <div
-      className="row-actions"
+      className={bar ? "card-actions" : "row-actions"}
       role="group"
       aria-label={`${t("actions")} ${row.name}`}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex min-h-9 items-center px-1.5">
-            <Switch
-              size="sm"
-              aria-label={toggle}
-              checked={row.enabled}
-              disabled={busy}
-              onCheckedChange={onToggle}
-            />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{toggle}</TooltipContent>
-      </Tooltip>
-      <ActionButton
-        variant="ghost"
-        size="icon"
-        label={`${t("edit")} ${row.name}`}
-        disabled={busy}
-        onClick={() => onEdit(row)}
-      >
-        <Pencil />
-      </ActionButton>
+      {bar ? (
+        <>
+          <Button
+            variant="ghost"
+            disabled={busy}
+            aria-label={`${t("edit")} ${row.name}`}
+            onClick={() => onEdit(row)}
+          >
+            <Pencil data-icon="inline-start" />
+            {t("edit")}
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label={`${t("connectionDetails")} ${row.name}`}
+            onClick={onDetails}
+          >
+            <Info data-icon="inline-start" />
+            {t("detailsShort")}
+          </Button>
+        </>
+      ) : (
+        <>
+          <ConnectionSwitch row={row} busy={busy} onToggle={onToggle} />
+          <ActionButton
+            variant="ghost"
+            size="icon"
+            label={`${t("edit")} ${row.name}`}
+            disabled={busy}
+            onClick={() => onEdit(row)}
+          >
+            <Pencil />
+          </ActionButton>
+        </>
+      )}
       <ActionMenu
         label={`${t("moreActions")} ${row.name}`}
         title={row.name}

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { api, type HostTelemetry } from "@/lib/api";
-import { pushSample } from "@/lib/sparkline";
+import { minuteSamples, pushSample } from "@/lib/sparkline";
 import { usePoll } from "@/lib/use-poll";
+import { refreshSeconds, useRefresh } from "@/lib/refresh";
 
 /** Recent readings for the trend lines, newest last. Kept in memory only, for this page view. */
 export type TelemetryTrends = {
@@ -17,20 +18,27 @@ const noTrends: TelemetryTrends = {
   sent: [],
 };
 
-function addTrends(t: TelemetryTrends, s: HostTelemetry): TelemetryTrends {
+function addTrends(
+  t: TelemetryTrends,
+  s: HostTelemetry,
+  keep: number,
+): TelemetryTrends {
   const memory = s.memory_total
     ? (100 * (s.memory_total - s.memory_available)) / s.memory_total
     : null;
   return {
-    cpu: pushSample(t.cpu, s.cpu_percent),
-    memory: pushSample(t.memory, memory),
-    received: pushSample(t.received, s.received_per_second),
-    sent: pushSample(t.sent, s.sent_per_second),
+    cpu: pushSample(t.cpu, s.cpu_percent, keep),
+    memory: pushSample(t.memory, memory, keep),
+    received: pushSample(t.received, s.received_per_second, keep),
+    sent: pushSample(t.sent, s.sent_per_second, keep),
   };
 }
 
-/** Poll only this mounted, visible dashboard; never overlap requests. */
-export function useHostTelemetry(enabled: boolean, interval: number) {
+/** Poll only this mounted, visible dashboard at the shared live pace (lib/refresh); never overlap requests. */
+export function useHostTelemetry() {
+  const { choice, nonce } = useRefresh("live");
+  const paused = choice === "off";
+  const samples = minuteSamples(refreshSeconds(choice));
   const [sample, setSample] = useState<HostTelemetry>();
   const [trends, setTrends] = useState(noTrends);
   const [error, setError] = useState(false);
@@ -44,7 +52,7 @@ export function useHostTelemetry(enabled: boolean, interval: number) {
         );
         if (!signal.aborted) {
           setSample(value);
-          setTrends((t) => addTrends(t, value));
+          setTrends((t) => addTrends(t, value, samples));
           setError(false);
         }
       } catch {
@@ -52,7 +60,13 @@ export function useHostTelemetry(enabled: boolean, interval: number) {
         if (!document.hidden) setError(true);
       }
     },
-    { seconds: interval, enabled },
+    {
+      seconds: refreshSeconds(choice),
+      // Off freezes the readings; Refresh now still takes one sample.
+      enabled: !paused || nonce > 0,
+      manual: paused,
+      restartOn: nonce,
+    },
   );
-  return { sample, trends, error };
+  return { sample, trends, samples, error };
 }

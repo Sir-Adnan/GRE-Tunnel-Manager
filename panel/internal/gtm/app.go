@@ -15,6 +15,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/control"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/install"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/release"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/tui"
@@ -31,6 +32,9 @@ type App struct {
 	// Getenv reads the environment (secrets are passed by variable name).
 	Getenv   func(string) string
 	Discover func(context.Context) (string, error)
+	// Broker reaches the running panel for backup and restore; nil uses its
+	// local socket.
+	Broker control.Client
 }
 
 // ErrReported is a failure that was already shown to the operator (for
@@ -71,6 +75,8 @@ func (a *App) commands() map[string]command {
 		"password":   a.password,
 		"2fa":        a.twoFactor,
 		"logs":       a.logs,
+		"backup":     a.backup,
+		"restore":    a.restore,
 		"agent":      a.agent,
 		"controller": a.controller,
 		"remove":     a.remove,
@@ -97,6 +103,8 @@ Usage
   gtm password [--user NAME]  Set a new login password
   gtm 2fa off                 Turn two-factor sign-in off (lost phone)
   gtm logs     [UNIT] [-f]    panel, broker, certificate, update or agent logs
+  gtm backup   [FILE]         Save an encrypted backup of the whole setup
+  gtm restore  FILE           Restore a backup and turn its tunnels on
   gtm agent    install|remove|status
   gtm controller enable --url https://IP_OR_DOMAIN:9443
   gtm remove                  Remove the panel; tunnels keep running

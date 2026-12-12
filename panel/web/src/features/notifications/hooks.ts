@@ -8,6 +8,8 @@ export function useNotifications() {
 
 /** Event title with its connection or plan name. */
 export function eventTitle(e: NotifyEvent, t: (key: string) => string) {
-  return t(`ntf_${e.kind}`).replace("{name}", e.name || e.owner || "");
+  const name = e.args?.resource
+    ? t(`load_${e.args.resource}`)
+    : e.name || e.owner || "";
+  return t(`ntf_${e.kind}`).replace("{name}", name);
 }
-

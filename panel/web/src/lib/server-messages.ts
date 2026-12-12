@@ -13,6 +13,17 @@ export const exactMessages: Record<string, string> = {
   "not found": "srvNotFound",
   "Node not found": "srvNodeNotFound",
   "job not found": "srvJobNotFound",
+  // Restore
+  "no restored setup is waiting; turn the items on from their own pages":
+    "srvRestoreNothing",
+  "server changed; review the backup again": "srvRestoreChanged",
+  "restore needs an empty local managed installation and, when selected, an empty paused traffic ledger":
+    "srvRestoreNotEmpty",
+  // Tunnel Lab
+  "Another lab is running": "srvLabRunning",
+  "This lab has finished": "srvLabFinished",
+  "Lab not found": "srvLabGone",
+  "Choose a GRE ID (1–250) free on every server": "labNoGRE",
   "panel busy": "srvBusy",
   "method not allowed": "srvInvalidRequest",
   "use application/json": "srvInvalidRequest",

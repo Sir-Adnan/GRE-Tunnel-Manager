@@ -14,6 +14,14 @@ func TestBuiltInPresetsUseSupportedAdapterContracts(t *testing.T) {
 			if p.MTU < 1280 || p.MTU > 1452 {
 				t.Fatal(p)
 			}
+		case "backhaul":
+			if !BackhaulProtocol(p.Transport, p.Protocol) || p.Mux == nil {
+				t.Fatal(p)
+			}
+		case "gost":
+			if !contains(GostTransports, p.Transport) || !contains([]string{"tcp", "udp", "both"}, p.Protocol) || p.Mux == nil {
+				t.Fatal(p)
+			}
 		case "frp", "rathole":
 			if !contains([]string{"tcp", "udp", "both"}, p.Protocol) || p.Mux == nil || !contains([]string{"tcp", "websocket", "wss", "quic"}, p.Transport) {
 				t.Fatal(p)
@@ -40,7 +48,7 @@ func TestBuiltInPresetsUseSupportedAdapterContracts(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 21 {
+	if len(seen) != 27 {
 		t.Fatal("catalog missing engine families")
 	}
 	counts := map[string]int{}

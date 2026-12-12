@@ -8,6 +8,11 @@ import (
 // These routes inherit session, CSRF, Origin and no-store checks. Larger bodies
 // are limited to recovery; normal operation limits remain unchanged.
 func (s *Server) backupRoutes(w http.ResponseWriter, r *http.Request) {
+	// Progress is a small read: it must answer while a restore is running.
+	if r.URL.Path == "/api/backups/progress" && r.Method == "GET" {
+		s.forward(w, r, control.Request{Action: "backup-progress"})
+		return
+	}
 	select {
 	case s.backupGate <- struct{}{}:
 		defer func() { <-s.backupGate }()

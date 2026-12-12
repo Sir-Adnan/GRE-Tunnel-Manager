@@ -21,6 +21,8 @@ export type LatencyHistory = {
   step_seconds: number;
   points: LatencyPoint[];
   summary: LatencyPoint;
+  /** The 24 local hours of a day, over ranges of a week or more. */
+  daily?: LatencyPoint[];
 };
 
 export type LatencyRow = {

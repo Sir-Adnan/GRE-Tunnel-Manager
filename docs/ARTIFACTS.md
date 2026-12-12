@@ -1,6 +1,6 @@
 # Server Artifacts
 
-Portable `.gtm-backup` files are encrypted downloads stored by the operator, not persistent server-side archives. Recovery stages known files in a private `/run/gre-manager/recovery.*` directory and publishes only manager-owned state/configuration/unit paths. It neither copies imported executable units nor enables services. Staging files are removed after a checked return; a machine interruption can leave private staging files for inspection. See [Backup and restore](BACKUP-RESTORE.md).
+Portable `.gtm-backup` files are encrypted downloads stored by the operator, not persistent server-side archives. Recovery stages known files in a private `/run/gre-manager/recovery.*` directory and publishes only manager-owned state/configuration/unit paths. It neither copies imported executable units nor enables services; a restore that turns items on does so afterwards through the normal service actions and writes no files of its own. `gtm backup` writes one new file (mode 600) where the operator asks. Staging files are removed after a checked return; a machine interruption can leave private staging files for inspection. See [Backup and restore](BACKUP-RESTORE.md).
 
 ## v1 managed resources
 
@@ -27,34 +27,40 @@ Portable `.gtm-backup` files are encrypted downloads stored by the operator, not
 | `/etc/gre-manager/backups/{cleanup,retired-tuning,tuning-import}-*/` | Private pre-operation artifacts for scoped deletion, historical retirement or the v1.3.7 tuning import |
 | `/etc/systemd/system/gtm-F*.service` | Opt-in per-connection relay service; removed when disabled/deleted |
 | `/usr/local/lib/gre-manager/apply.sh` | Generated self-contained boot reconciler; root-only executable |
-| `/usr/local/lib/gre-manager/downloads/` | Root-only (700) staging for a Realm, FRP or rathole download while its checksum and version are checked; each download's directory is removed afterwards. Not under `/run`, which Ubuntu and Debian mount noexec |
+| `/usr/local/lib/gre-manager/downloads/` | Root-only (700) staging for a Realm, FRP, rathole, Backhaul or GOST download while its checksum and version are checked; each download's directory is removed afterwards. Not under `/run`, which Ubuntu and Debian mount noexec |
 | `/etc/systemd/system/gre-manager-forwarding.service` | Oneshot kernel reconcile, not a manager daemon |
 | `/etc/gre-manager/gtm-frp-*.toml` | FRP entrance/destination config, including secret token |
 | `/etc/systemd/system/gtm-frp-*.service` | Optional FRP services |
 | `/etc/gre-manager/gtm-rathole-{entrance,destination}-NAME.toml` | Optional reverse config; secret token and entrance private key / destination public key |
+| `/etc/gre-manager/gtm-rathole-{entrance,destination}-NAME.{crt,key,p12}` | rathole TLS/WSS only (made by the hub): the tunnel certificate on both ends; the entrance also keeps its key and a PKCS#12 bundle (password = token). Mode 600, removed with the instance |
 | `/etc/systemd/system/gtm-rathole-{entrance,destination}-NAME.service` | Optional rathole services, removed only for the selected local instance |
+| `/etc/gre-manager/gtm-backhaul-{entrance,destination}-NAME.toml` | Optional Backhaul reverse config (mode 600); secret token. `skip_optz`, `sniffer = false` and `web_port = 0` are always written |
+| `/etc/gre-manager/gtm-backhaul-entrance-NAME.{crt,key}` | Self-signed P-256 certificate and key (mode 600) for a WSS/WSS mux entrance, created and removed with it |
+| `/etc/systemd/system/gtm-backhaul-{entrance,destination}-NAME.service` | Optional Backhaul services, removed only for the selected local instance |
+| `/etc/gre-manager/gtm-gost-{entrance,destination}-NAME.yaml` | Optional GOST reverse config (mode 600); secret token. Starts with `# public:` and `# protocol:` comments that GOST ignores and the manager reads; no API, metrics or profiling section is ever written |
+| `/etc/systemd/system/gtm-gost-{entrance,destination}-NAME.service` | Optional GOST services, removed only for the selected local instance |
 | `/etc/gre-manager/gtm-gateway-*.conf` | WSS HAProxy gateway config; references operator-owned certificate |
 | `/etc/systemd/system/gtm-gateway-*.service` | WSS TLS gateway tied to entrance lifecycle |
-| `/usr/local/bin/{realm,frpc,frps,rathole}` | Optional pinned downloads, SHA-256 verified; retained after connection removal |
+| `/usr/local/bin/{realm,frpc,frps,rathole,backhaul,gost}` | Optional pinned downloads, SHA-256 verified; retained after connection removal |
 | `/etc/gre-manager/engine-backups/update.*` | Private previous-binary copies retained by explicit engine installation/maintenance; not a live tunnel config or portable panel backup |
 
 Config/state is root-owned with mode 600, containing directory 700. Temporary generation/download files use `/run/gre-manager` and private permissions. The manager does not delete operator certificates, unrelated services or optional binaries when deleting a connection. Backups are retained until the operator removes them.
 
-Kernel resources: iptables `GTM_PRE`, `GTM_POST`, `GTM_FWD`, `GTM_MSS`, `GTM_RTM` (mangle `PREROUTING`) and their parent jumps (`GTM_FWD` and its `FORWARD` jump also in the other iptables backend, legacy or nft, while its `FORWARD` policy is `DROP`); nftables `table inet gre_manager` including per-target branch chains and the `rtmark` chain; nftables `table inet gtm_guard` (Firewall page: `access`, `egress_fwd` and `egress_out` chains with their sets; removed when no setting asks for a rule); IPv4/IPv6 `ip rule` entries at preferences 31001-31015 that match `fwmark 0x?000000/0xf000000`. Connection-mark bits `0xf000000` are set only on flows that enter through an address with its own routing table. Disabling/deleting the final record empties owned chains/table rather than flushing host rules. Existing conntrack flows may live until their normal expiration; the manager does not flush the host conntrack table.
+Kernel resources: iptables `GTM_PRE`, `GTM_POST`, `GTM_FWD`, `GTM_MSS`, `GTM_RTM` and `GTM_INV` (both mangle `PREROUTING`) and their parent jumps (`GTM_FWD` and its `FORWARD` jump also in the other iptables backend, legacy or nft, while its `FORWARD` policy is `DROP`); nftables `table inet gre_manager` including per-target branch chains and the `rtmark` chain; nftables `table inet gtm_guard` (Firewall page: `access`, `egress_fwd` and `egress_out` chains with their sets; removed when no setting asks for a rule); IPv4/IPv6 `ip rule` entries at preferences 31001-31015 that match `fwmark 0x?000000/0xf000000`. Connection-mark bits `0xf000000` are set only on flows that enter through an address with its own routing table. Disabling/deleting the final record empties owned chains/table rather than flushing host rules. Existing conntrack flows may live until their normal expiration; the manager does not flush the host conntrack table.
 
-The nftables table also owns a forward-hook MSS chain at priority -150, scoped to original-direction managed TCP DNAT flows. FRP/rathole secrets remain outside TSV snapshots; the encrypted portable recovery file includes recognized reverse definitions and keys. Their local deletion does not contact or delete the peer on another server.
+The nftables table also owns a forward-hook MSS chain at priority -150, scoped to original-direction managed TCP DNAT flows, and a prerouting-hook `gtm_invalid` chain at priority -150 that drops conntrack-INVALID TCP segments to owned listeners and from owned destinations. FRP/rathole/Backhaul/GOST secrets remain outside TSV snapshots; the encrypted portable recovery file includes recognized reverse definitions and keys. Their local deletion does not contact or delete the peer on another server.
 
 IPv4 forwarding is enabled when required and re-enabled by the boot runner. IPv6 forwarding must be deliberately configured by the operator, including RA behavior where relevant. Global forwarding settings are not automatically reverted on deletion.
 
 ## Legacy resources
 
-The v13.x scripts created the artifacts below. Current versions create only `gre-tun-$TID.service` (through the shared GRE engine); the others are retired with the `legacy-retire` engine operation when recognized, without guessed runtime rollback; see [Retiring old installations](RETIRING-OLD-INSTALLS.md).
+The v13.x scripts created the artifacts below. Current versions create only `gre-tun-$TID.service` (through the shared GRE engine); the others are retired with the `legacy-retire` engine operation when recognized, without guessed runtime rollback; see [Retiring old installations](REMOVAL.md#retire-old-installations).
 
 ## Files & services
 
 | Path | Created by | Purpose | Removed by |
 | --- | --- | --- | --- |
-| `/etc/systemd/system/gre-tun-$TID.service` | GRE create (panel or engine API) | builds tunnel device at boot (oneshot, RemainAfterExit) | GRE delete; refused while forwards use it |
+| `/etc/systemd/system/gre-tun-$TID.service` | GRE create (panel or engine API) | builds tunnel device at boot (oneshot, RemainAfterExit); edits rewrite only its tunnel and MTU lines. Optional lines from `gre-options`: a return route (`ip rule from INNER lookup 5200+ID pref 5200+ID` and a default route in that table, IPv4 and IPv6, removed at stop) and GRE over UDP (`ip fou add port P ipproto 47`, `encap fou` on the device, `ip fou del` at stop) | GRE delete; refused while forwards use it |
 | `/etc/systemd/system/gre-keepalive-$TID.service` | v13.x setup | watchdog loop (PartOf gre-tun-$TID) | GRE delete |
 | `/etc/sysctl.d/99-gre-tuning.conf` | v13.x; no longer created | old ip_forward, BBR+fq, 16 MB TCP buffers | recognized historical retirement; customized files kept |
 | `/usr/local/bin/gre_firewall.sh` | v13.x fix_firewall | idempotent shared rules: GRE INPUT, MSS clamp, ESTABLISHED accept (v4+v6) | manual only |
@@ -73,7 +79,7 @@ The v13.x scripts created the artifacts below. Current versions create only `gre
 | `/usr/local/bin/igre` | setup_shortcut; Tools menu until v1.5 | copy of gre.sh; since v1.6.0 the installer replaces a recognized copy with a three-line script that opens `gtm` | panel removal (installer's script only); otherwise manual |
 | `/run/gre-manager/{v4,v6}.cache` | detect_local_ips | public IP cache, 60 min TTL | menu 6, reboot (tmpfs) |
 | `/run/gre-manager/{v4,v6}.miss` | detect_local_ips | negative cache, 10 min TTL | menu 6, reboot |
-| `/etc/gre-manager/dns-cache.tsv`, `dns-policy.tsv` | domain destinations | last addresses per name/family; refresh interval and mode per name (mode 600) | names no record uses are dropped at the next refresh |
+| `/etc/gre-manager/dns-cache.tsv`, `dns-ttl.tsv`, `dns-policy.tsv` | domain destinations | last addresses per name/family; the answer TTL per name/family; refresh interval (0 = follow the TTL) and mode per name (mode 600) | names no record uses are dropped at the next refresh |
 | `/etc/gre-manager/dns-pending` | domain destinations | private retry marker for a DNS/policy reconciliation interrupted or not successfully applied | removed only after successful reconciliation |
 | `/etc/systemd/system/gre-manager-dns.{service,timer}` | first domain destination, or a pinned SNAT source | minute timer running `apply.sh --dns-refresh`; also reapplies kernel rules when pinned source addresses drift | removed when no record uses a domain and no source is pinned |
 | `/run/gre-manager/snat-sources.tsv` | kernel apply | IPv4 destinations whose SNAT source is pinned on a multi-address uplink, and that source | every apply; reboot (tmpfs) |
@@ -84,6 +90,7 @@ The v13.x scripts created the artifacts below. Current versions create only `gre
 | `/etc/gre-manager/ufw-opened.tsv` | Open in UFW | UFW rules this manager added (`ID proto port`); only these are ever deleted | rules close with their connection |
 | UFW rules commented `gtm-F000001` | Open in UFW | `allow proto P to any port N`; never added when another rule already opens the port | switch off, disable or delete the connection |
 | `/etc/gre-manager/dns/` (`servers`, `original`, `resolv.conf.orig`) | Server DNS | chosen servers and the exact original | Restore original |
+| `/etc/gre-manager/dns/tls` | Server DNS | encrypted DNS mode of the managed drop-in (`off`, `opportunistic`, `strict`; mode 600); staged with the other DNS files | Restore original |
 | `/etc/gre-manager/dns/resolved.conf.{orig,present}` | Server DNS | original owned-path drop-in and presence marker; checked transactions stage/restore known files only | Restore original |
 | `/usr/local/lib/gre-manager/resolv.sh`, `gre-manager-resolv.service` | Server DNS on plain resolv.conf | writes `/etc/resolv.conf` again after network-online | Restore original |
 
@@ -104,11 +111,11 @@ The v13.x scripts created the artifacts below. Current versions create only `gre
 
 Units and sysctl drop-ins are configured to restore at boot; verify real network readiness and host firewall ordering during rollout. `/run` caches vanish and are re-probed.
 
-Shared gre-firewall unit/script and UFW's GRE allow remain outside the new journal and survive tunnel removal. Review these retained policies for the host's needs. Old tuning files need explicit retirement. Managed forwarding references block standard GRE/Simple GRE removal where recognized. Manual rules/custom routes and historical runtime RPS/NOTRACK still need operator inspection. New cleanup never calls an unscoped `systemctl reset-failed`.
+Shared gre-firewall unit/script and UFW's GRE allow remain outside the new journal and survive tunnel removal. Review these retained policies for the host's needs. Old tuning files need explicit retirement. Managed forwarding references block standard GRE/Simple GRE removal where recognized. Manual rules/custom routes and historical runtime RPS/NOTRACK still need operator inspection. New cleanup never calls an unscoped `systemctl reset-failed`; after a removal it clears only *not-found failed* units whose names match the manager's own patterns (`gtm-F??????`, `gtm-frp-*`, `gtm-rathole-*`, `gtm-backhaul-*`, `gtm-gost-*`, `gtm-gateway-*`, `gtm-addr-N`, `gre-tun-N`, `gre-keepalive-N`).
 
 ## Optional web panel
 
-Panel-only removal uses a closed file manifest and stopped-state journal checks. It preserves all tunnel/forwarding artifacts, removes only the optional panel counter table, and retains the restricted system account and OS journal records. Unresolved paired work or an Agent sharing the executable/helper blocks removal. See [PANEL-REMOVAL.md](PANEL-REMOVAL.md).
+Panel-only removal uses a closed file manifest and stopped-state journal checks. It preserves all tunnel/forwarding artifacts, removes only the optional panel counter table, and retains the restricted system account and OS journal records. Unresolved paired work or an Agent sharing the executable/helper blocks removal. See [Removal](REMOVAL.md#remove-the-panel).
 
 | Path/resource | Ownership and lifecycle |
 | --- | --- |
@@ -132,6 +139,7 @@ Panel-only removal uses a closed file manifest and stopped-state journal checks.
 | `gtm-previous-*`, `gtm-update-*` in the system temp directory | Private copy of the installed release during an update (for rollback) and the downloaded package; removed when the command ends |
 | `/run/gre-manager-panel/broker.sock` | Group-protected local socket, mode 660 inside mode-750 runtime directory |
 | `/var/lib/gre-manager-panel/metrics.json` | Root-only optional traffic settings and checkpoints, mode 600 |
+| `/var/lib/gre-manager-panel/usage.json` | Root-only bounded record behind the Traffic charts and forecasts, mode 600; exists only while history is kept; removed with the panel |
 | `/var/lib/gre-manager-panel/audit.jsonl{,.1}` | Root-only bounded action metadata; no tokens, keys, passwords or request bodies |
 | `/var/lib/gre-manager-panel/health.json` | Root-only optional health settings, current probe state, hourly rollups and outages, mode 600; bounded by the retention setting (1–90 days, 128 targets, 1,000 outages, 32 MiB) |
 | `/var/lib/gre-manager-panel/ui-order.json` | Custom order of the connections list (set with **Reorder**), at most 1,024 IDs per list; presentation only. Older files may also hold GRE, reverse, Nodes and Overview lists, which are still accepted but no longer used |
@@ -148,7 +156,7 @@ Stopping the panel does not delete tunnels, credentials, certificates or totals.
 
 | Path/resource | Ownership and lifecycle |
 | --- | --- |
-| `/var/lib/gre-manager-nodes/controller.json` | grepanel-owned mode 600 in mode-700 directory; optional private authority/key, endpoint, registry/revocations and hashed expiring invitations |
+| `/var/lib/gre-manager-nodes/controller.json` | grepanel-owned mode 600 in mode-700 directory; optional private authority/key, endpoint, registry/revocations and hashed expiring invitations (a shared invitation also counts its remaining and used enrollments; Nodes it enrolled carry `auto_name` until their first report) |
 | `/var/lib/gre-manager-nodes/controller.lock` | Process-held exclusive state lock; retained empty file, not a stale PID lease |
 | `/etc/systemd/system/gre-manager-panel.service.d/nodes.conf` | Root-owned optional write-path exception for Controller state |
 | `/var/lib/gre-manager-agent/identity.json` | greagent-owned mode 600 in mode-700 directory; per-node private key, certificate and pinned authority |
@@ -164,7 +172,7 @@ The Agent reuses the matching `gtm-panel` binary and root-only Bash helper paths
 
 | Path/resource | Ownership and lifecycle |
 | --- | --- |
-| `/var/lib/gre-manager-nodes/pairs.json` | grepanel mode 600; up to 32 retained Controller jobs, per-node outcomes and private FRP request tokens; back up privately |
+| `/var/lib/gre-manager-nodes/pairs.json` | grepanel mode 600; up to 32 retained Controller jobs (including queued hub jobs with their `batch` ID), per-node outcomes and the generated reverse-tunnel tokens, rathole keys and certificate keys; back up privately |
 | `/var/lib/gre-manager-node-operations/{ID}.json` | root mode 600 in a mode-700 directory; up to 256 broker receipts with typed settings, preparation revisions, fingerprints, outcomes and leases |
 | `/var/lib/gre-manager-node-operations/broker.lock` | Exclusive process-held Linux flock; one privileged operation broker per journal |
 
@@ -186,7 +194,8 @@ Units without that header are never listed or changed. Removal is refused while 
 
 | Resource | Ownership and lifecycle |
 | --- | --- |
-| `/etc/gre-manager/resource-names.tsv` | Optional root-managed display names; fingerprint-bound to GRE/reverse units; locked atomic updates preserve all rows |
+| `/etc/gre-manager/resource-names.tsv` | Optional root-managed display names; fingerprint-bound to GRE/reverse units (GRE edits, IP changes and restores move a name to the rewritten unit); locked atomic updates preserve all rows |
+| `/etc/gre-manager/backups/gre/STAMP-SERIAL-gre-tun-ID-ACTION.service` | GRE restore points: the unit as it was before `update`, `delete`, `readdress` or `restore`, after a `# GTM display name:` line; mode 600, newest 60 kept; read by `gre-history`, put back by `gre-restore` |
 | `/etc/gre-manager/resource-names.tsv.bak` | Previous display metadata; retained for manual recovery |
 | `/etc/gre-manager/certificates/ID.pem` | Operator-provisioned chain/private key; root:root, file 600 and directory 700; never uploaded/read back/deleted by panel operations |
 | `/var/lib/gre-manager-panel/metrics.json` | Existing ledger extended with cycle baselines, customer policies, bounded optional histories and completed cycle summaries; removed with the panel |

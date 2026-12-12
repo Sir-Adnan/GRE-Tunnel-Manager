@@ -1,54 +1,274 @@
-/* Dashboard (Overview): host header, figures, connections with live speed,
-   server load, tunnel health and attention. See docs/INTERFACE.md. */
+/* Dashboard (Overview): host header, then the sections of
+   lib/dashboard-layout: figures, the server's load, what needs attention, the
+   network map, the connections and tunnel health. See docs/INTERFACE.md. */
 @layer components {
   /* Host header meta: short items that wrap as a group on phones. */
   .host-meta-item {
     @apply inline-flex min-w-0 items-center gap-1.5 [&>svg]:size-3.5;
   }
-  .host-meta-item + .host-meta-item::before {
-    content: "·";
-    @apply me-0.5 text-muted-foreground/60;
-  }
   .host-meta-item.is-address {
     @apply gap-0.5;
   }
-  .host-meta-item.is-address::before {
-    @apply me-1;
+  /* Below this the facts wrap, where a separator would start a line. */
+  @media (min-width: 64rem) {
+    .host-meta-item + .host-meta-item::before {
+      content: "·";
+      @apply me-0.5 text-muted-foreground/60;
+    }
+    .host-meta-item.is-address::before {
+      @apply me-1;
+    }
   }
 
   /* Figures: a muted tile is a feature that is off (one tap turns it on). */
   .kpi.is-muted .kpi-value {
     @apply text-muted-foreground;
   }
-  .kpi-trend {
-    @apply mt-1 block w-full;
-  }
-  .kpi-trend .sparkline {
-    @apply h-7;
-  }
   .kpi-rates {
-    @apply font-mono text-[11px];
+    @apply inline-flex flex-wrap gap-x-2.5 tabular-nums;
+  }
+  .kpi-rates > span {
+    @apply inline-flex items-center gap-0.5 [&_svg]:size-3;
+  }
+  .kpi-rates [data-way="in"] svg {
+    color: var(--success-text);
+  }
+  .kpi-rates [data-way="out"] svg {
+    color: var(--primary-text);
+  }
+  /* The drawings at the foot of the tiles share one height and one gap. */
+  .kpi-segments,
+  .kpi-hours {
+    @apply flex h-2 w-full gap-[3px];
+  }
+  .kpi-hours {
+    @apply max-sm:gap-[2px];
+  }
+  .kpi-segments > i,
+  .kpi-hours > i {
+    @apply min-w-[2px] flex-1 rounded-full;
+  }
+  .kpi-segments > i {
+    background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  }
+  .kpi-segments > i[data-tone="ok"] {
+    background: var(--success);
+  }
+  .kpi-segments > i[data-tone="warn"] {
+    background: var(--warning);
+  }
+  .kpi-segments > i[data-tone="problem"] {
+    background: var(--destructive);
   }
 
-  /* Two columns on wide screens: connections and server load on the main
-     side, attention and tunnel health beside them. One column below. */
-  .dash-grid {
-    @apply grid min-w-0 items-start;
-    gap: var(--page-gap);
+  /* The sections (features/overview/DashboardGrid) in the user's order. The
+     script places them in one column or two by the page's own room; a section
+     never knows which. */
+  .dash-frame {
+    container: dash / inline-size;
   }
-  .dash-main,
-  .dash-side {
+  .dash-frame,
+  .dash-flow {
     @apply flex min-w-0 flex-col;
     gap: var(--page-gap);
   }
-  @media (min-width: 80rem) {
-    .dash-grid {
-      grid-template-columns: minmax(0, 1.75fr) minmax(20rem, 1fr);
+  .dash-flow > * {
+    @apply min-w-0;
+  }
+  .dash-columns {
+    @apply grid items-start;
+    gap: var(--page-gap);
+    grid-template-columns: minmax(0, 1fr) minmax(20.5rem, 33.3%);
+  }
+  /* One wide column: load and what to fix share a row when they are neighbours. */
+  @container dash (width >= 44rem) and (width < 62rem) {
+    .dash-flow {
+      @apply grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .dash-flow > * {
+      grid-column: 1 / -1;
+    }
+    .dash-flow > [data-section="server"]:has(+ [data-section="attention"]),
+    .dash-flow > [data-section="server"] + [data-section="attention"],
+    .dash-flow > [data-section="attention"]:has(+ [data-section="server"]),
+    .dash-flow > [data-section="attention"] + [data-section="server"] {
+      @apply col-auto [&>*]:h-full;
     }
   }
 
-  /* Connection rows: identity, route, live speed, state. The row is a route
-     host (components.css), so a narrow row stacks the route. */
+  /* The layout editor (features/overview/ArrangeDashboard) */
+  /* The page behind stays sharp: it shows every change at once. */
+  [data-slot="dialog-overlay"]:has(+ .arrange-dialog) {
+    backdrop-filter: none !important;
+  }
+  .arrange-title {
+    @apply mb-1 text-xs font-medium text-muted-foreground;
+  }
+  .arrange-list {
+    @apply m-0 flex list-none flex-col p-0;
+  }
+  .arrange-row {
+    @apply flex min-h-13 min-w-0 items-center gap-2.5 rounded-lg bg-popover py-1.5;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  .arrange-row + .arrange-row {
+    border-top: 1px solid var(--surface-line);
+  }
+  .arrange-row[data-dragging] {
+    @apply cursor-grabbing border-transparent select-none;
+    box-shadow:
+      0 0 0 1.5px var(--primary),
+      var(--elevation-3);
+  }
+  .arrange-row > .drag-handle,
+  .arrange-no-handle {
+    @apply m-0 -ms-1.5 w-8 shrink-0;
+  }
+  .arrange-icon {
+    @apply grid size-8 shrink-0 place-items-center rounded-lg transition-colors [&_svg]:size-4;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  .arrange-row[data-off] .arrange-icon {
+    @apply bg-muted text-muted-foreground;
+  }
+  .arrange-row[data-off] .font-medium {
+    @apply text-muted-foreground;
+  }
+  .arrange-arrows {
+    @apply flex shrink-0;
+  }
+  /* On touch a press and hold on the row drags it; the arrows do the rest. */
+  @media (pointer: coarse) {
+    .arrange-row > .drag-handle,
+    .arrange-no-handle {
+      display: none;
+    }
+    .arrange-arrows > [data-button] {
+      @apply size-10;
+    }
+  }
+
+  /* Server load: four readings with the same lines, divided by hairlines on
+     the card's own surface. Two by two, or in one row where there is room. */
+  .vitals-card {
+    @apply @container;
+  }
+  .vitals {
+    @apply m-0 grid grid-cols-2;
+  }
+  .vital {
+    --vital: var(--primary-text);
+    @apply grid min-w-0 content-start gap-x-2.5;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "ring name"
+      "ring value"
+      "fact fact"
+      "trend trend";
+  }
+  .vital[data-tone="warn"] {
+    --vital: var(--warning-text);
+  }
+  .vital[data-tone="problem"] {
+    --vital: var(--destructive-text);
+  }
+  .vital[data-way="in"] {
+    --vital: var(--success-text);
+  }
+  .vital:nth-child(even) {
+    @apply ps-4;
+    border-inline-start: 1px solid var(--surface-line);
+  }
+  .vital:nth-child(odd) {
+    @apply pe-4;
+  }
+  .vital:nth-child(n + 3) {
+    @apply mt-4 pt-4;
+    border-top: 1px solid var(--surface-line);
+  }
+  .vital dt {
+    @apply contents;
+  }
+  .vital-ring {
+    grid-area: ring;
+    @apply relative grid size-11 place-items-center rounded-full;
+    color: var(--vital);
+    background: color-mix(in srgb, var(--vital) 8%, transparent);
+  }
+  .vital-ring > svg:first-child {
+    @apply absolute inset-0 size-full -rotate-90;
+    fill: none;
+    stroke: color-mix(in srgb, var(--vital) 20%, transparent);
+    stroke-width: 3;
+  }
+  .vital-ring > svg:last-child {
+    @apply size-4.5;
+  }
+  .vital-fill {
+    stroke: var(--vital);
+    stroke-linecap: round;
+    transition: stroke-dasharray var(--motion-slow) var(--ease-out);
+  }
+  .vital-name {
+    grid-area: name;
+    @apply self-end truncate text-xs leading-4 text-muted-foreground;
+  }
+  .vital-value {
+    grid-area: value;
+    @apply m-0 text-xl leading-7 font-semibold tracking-tight whitespace-nowrap tabular-nums;
+  }
+  .vital-value small {
+    @apply text-xs font-normal tracking-normal text-muted-foreground;
+  }
+  .vital-fact {
+    grid-area: fact;
+    @apply m-0 mt-2 truncate text-xs leading-4 text-muted-foreground tabular-nums;
+  }
+  .vital-trend {
+    grid-area: trend;
+    @apply m-0 mt-1.5 h-7;
+  }
+  .vital-trend .sparkline {
+    @apply h-7;
+    --spark: var(--vital);
+  }
+  @container (width >= 44rem) {
+    .vitals {
+      @apply grid-cols-4;
+    }
+    .vital:nth-child(n) {
+      @apply mt-0 border-t-0 px-5 pt-0;
+    }
+    .vital + .vital {
+      border-inline-start: 1px solid var(--surface-line);
+    }
+    .vital:first-child {
+      @apply ps-0;
+    }
+    .vital:last-child {
+      @apply pe-0;
+    }
+  }
+
+  .attention-mark {
+    @apply inline-block size-2 shrink-0 rounded-full;
+    background: var(--warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 18%, transparent);
+  }
+  .attention-mark[data-tone="problem"] {
+    background: var(--destructive);
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--destructive) 18%, transparent);
+  }
+
+  /* Connection rows: who it is and its state, then the route with the live
+     speed (route-line.css). The engine shortcuts need room beside the title. */
+  .dash-engines {
+    @apply hidden items-center gap-1 md:flex;
+  }
   .dash-conn-list {
     @apply flex min-w-0 flex-col;
   }
@@ -57,11 +277,17 @@
   }
   .dash-conn-grid {
     @apply grid min-w-0 items-center gap-x-3 gap-y-2;
-    padding-block: var(--row-pad);
+    padding-block: calc(var(--row-pad) + 0.125rem);
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "id actions"
-      "route live";
+      "route route";
+  }
+  .dash-conn-row:first-child > .dash-conn-grid {
+    @apply pt-0;
+  }
+  .dash-conn-row:last-child > .dash-conn-grid {
+    @apply pb-0;
   }
   .dash-conn-id {
     grid-area: id;
@@ -70,23 +296,11 @@
   .dash-conn-route {
     grid-area: route;
     @apply min-w-0;
-  }
-  .dash-conn-live {
-    grid-area: live;
-    @apply justify-self-end;
+    --route-gap: 0.625rem;
   }
   .dash-conn-actions {
     grid-area: actions;
     @apply flex items-center gap-1 justify-self-end;
-  }
-  @container (min-width: 40rem) {
-    .dash-conn-grid {
-      grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.5fr) 6.5rem auto;
-      grid-template-areas: "id route live actions";
-    }
-    .dash-conn-live {
-      justify-self: start;
-    }
   }
 
   /* Tunnel health: name and state, 24 hourly bars, uptime. */
@@ -116,7 +330,7 @@
   }
   /* The name's button covers the row, so the whole row opens Health. */
   .dash-health-link {
-    @apply min-w-0 truncate text-start outline-none;
+    @apply min-w-0 text-start outline-none;
   }
   .dash-health-link::after {
     content: "";
@@ -142,5 +356,26 @@
   .dash-health-chevron {
     grid-area: chevron;
     @apply size-4 text-muted-foreground;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vital-ring .vital-fill {
+    animation: vital-fill 900ms var(--ease-out) backwards;
+  }
+  .kpi-segments > i,
+  .kpi-hours > i {
+    animation: kpi-grow 420ms var(--ease-out) 160ms backwards;
+  }
+}
+@keyframes vital-fill {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+@keyframes kpi-grow {
+  from {
+    opacity: 0;
+    scale: 0 1;
   }
 }

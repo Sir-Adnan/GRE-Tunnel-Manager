@@ -255,12 +255,12 @@
     "id": "gre-1430",
     "engine": "gre",
     "label": {
-      "en": "Standard",
-      "fa": "معمول"
+      "en": "Recommended",
+      "fa": "پیشنهادی"
     },
     "help": {
-      "en": "Both peers need compatible MTU. This does not discover path MTU, encrypt GRE or change global routing.",
-      "fa": "دو سمت باید MTU سازگار داشته باشند. این انتخاب اندازهٔ واقعی مسیر را کشف نمی‌کند و رمزنگاری یا مسیریابی سراسری را تغییر نمی‌دهد."
+      "en": "The middle of the best measured band (1400–1460) with room for one extra layer. Both servers should use the same MTU; this does not discover the path MTU.",
+      "fa": "وسط بهترین بازهٔ اندازه‌گیری‌شده (1400 تا 1460) با جا برای یک لایهٔ اضافه. هر دو سرور بهتر است یک MTU داشته باشند؛ این انتخاب اندازهٔ واقعی مسیر را کشف نمی‌کند."
     },
     "mtu": 1430
   },
@@ -268,12 +268,12 @@
     "id": "gre-1400",
     "engine": "gre",
     "label": {
-      "en": "Lower MTU",
-      "fa": "MTU کمتر"
+      "en": "Safe",
+      "fa": "امن"
     },
     "help": {
-      "en": "Both peers need compatible MTU. This does not discover path MTU, encrypt GRE or change global routing.",
-      "fa": "دو سمت باید MTU سازگار داشته باشند. این انتخاب اندازهٔ واقعی مسیر را کشف نمی‌کند و رمزنگاری یا مسیریابی سراسری را تغییر نمی‌دهد."
+      "en": "For unknown paths or extra encapsulation; it had the steadiest jitter in measurements. Both servers should use the same MTU.",
+      "fa": "برای مسیر ناشناخته یا کپسوله‌سازی اضافه؛ در اندازه‌گیری‌ها پایدارترین جیتر را داشت. هر دو سرور بهتر است یک MTU داشته باشند."
     },
     "mtu": 1400
   },
@@ -281,12 +281,12 @@
     "id": "gre-1280",
     "engine": "gre",
     "label": {
-      "en": "Conservative",
-      "fa": "محافظه‌کار"
+      "en": "Compatibility",
+      "fa": "سازگاری"
     },
     "help": {
-      "en": "Both peers need compatible MTU. This does not discover path MTU, encrypt GRE or change global routing.",
-      "fa": "دو سمت باید MTU سازگار داشته باشند. این انتخاب اندازهٔ واقعی مسیر را کشف نمی‌کند و رمزنگاری یا مسیریابی سراسری را تغییر نمی‌دهد."
+      "en": "Last resort for paths smaller than 1500 bytes; about 15% slower in measurements. Both servers should use the same MTU.",
+      "fa": "آخرین راه برای مسیرهای کوچک‌تر از 1500 بایت؛ در اندازه‌گیری‌ها حدود 15٪ کندتر بود. هر دو سرور بهتر است یک MTU داشته باشند."
     },
     "mtu": 1280
   },
@@ -379,6 +379,96 @@
     "protocol": "both",
     "transport": "tcp",
     "mux": false
+  },
+  {
+    "id": "backhaul-tcp",
+    "engine": "backhaul",
+    "label": {
+      "en": "Fastest (TCP)",
+      "fa": "سریع‌ترین (TCP)"
+    },
+    "help": {
+      "en": "Plain TCP link: the most throughput per CPU in the Iran–Europe tests (about 2 Gbit/s each way). Not encrypted; carry traffic that is already encrypted.",
+      "fa": "اتصال TCP ساده: بیشترین سرعت به ازای CPU در تست‌های ایران–اروپا (حدود 2 گیگابیت در هر جهت). رمزنگاری ندارد؛ برای ترافیکی که خودش رمزشده است."
+    },
+    "protocol": "tcp",
+    "transport": "tcp",
+    "mux": false
+  },
+  {
+    "id": "backhaul-tcpmux",
+    "engine": "backhaul",
+    "label": {
+      "en": "Many connections (TCP mux)",
+      "fa": "اتصال‌های زیاد (TCP mux)"
+    },
+    "help": {
+      "en": "Streams share a few TCP links: about twice the new connections per second and half the setup time of plain TCP, for many short connections such as web and panels.",
+      "fa": "جریان‌ها روی چند اتصال TCP مشترک می‌روند: حدود دو برابر اتصال جدید در ثانیه و نصف زمان برقراری نسبت به TCP ساده، برای اتصال‌های کوتاه و زیاد مثل وب و پنل‌ها."
+    },
+    "protocol": "tcp",
+    "transport": "tcpmux",
+    "mux": true
+  },
+  {
+    "id": "backhaul-wssmux",
+    "engine": "backhaul",
+    "label": {
+      "en": "Looks like HTTPS (WSS mux)",
+      "fa": "شبیه HTTPS (WSS mux)"
+    },
+    "help": {
+      "en": "WebSocket over TLS with shared streams, for paths that filter unknown TCP. The entrance makes its own certificate. Costs more CPU than TCP.",
+      "fa": "WebSocket روی TLS با جریان‌های مشترک، برای مسیرهایی که TCP ناشناخته را فیلتر می‌کنند. گواهی را خود ورودی می‌سازد. CPU بیشتری از TCP مصرف می‌کند."
+    },
+    "protocol": "tcp",
+    "transport": "wssmux",
+    "mux": true
+  },
+  {
+    "id": "gost-tcp",
+    "engine": "gost",
+    "label": {
+      "en": "Fastest (TCP)",
+      "fa": "سریع‌ترین (TCP)"
+    },
+    "help": {
+      "en": "GOST relay over plain TCP: the least CPU and delay (about 240 Mbit/s in a Germany–Iran test). Not encrypted; carry traffic that is already encrypted. TCP and UDP services both work.",
+      "fa": "رله GOST روی TCP ساده: کمترین مصرف CPU و تأخیر (حدود 240 مگابیت در تست آلمان–ایران). رمزنگاری ندارد؛ برای ترافیکی که خودش رمزشده است. سرویس TCP و UDP هر دو کار می‌کنند."
+    },
+    "protocol": "tcp",
+    "transport": "tcp",
+    "mux": false
+  },
+  {
+    "id": "gost-mwss",
+    "engine": "gost",
+    "label": {
+      "en": "Looks like HTTPS (WSS mux)",
+      "fa": "شبیه HTTPS (WSS mux)"
+    },
+    "help": {
+      "en": "WebSocket over TLS with shared streams, for paths that filter unknown TCP. GOST serves its own certificate; the shared token authenticates. Costs more CPU than TCP, yet reached about 320 Mbit/s in a Germany–Iran test.",
+      "fa": "WebSocket روی TLS با جریان‌های مشترک، برای مسیرهایی که TCP ناشناخته را فیلتر می‌کنند. GOST گواهی خودش را ارائه می‌کند و احراز هویت با توکن مشترک است. CPU بیشتری از TCP مصرف می‌کند، ولی در تست آلمان–ایران به حدود 320 مگابیت رسید."
+    },
+    "protocol": "tcp",
+    "transport": "mwss",
+    "mux": true
+  },
+  {
+    "id": "gost-grpc",
+    "engine": "gost",
+    "label": {
+      "en": "Looks like an API (gRPC)",
+      "fa": "شبیه API (gRPC)"
+    },
+    "help": {
+      "en": "gRPC over TLS: many streams on one HTTP/2 connection, like ordinary API traffic. An alternative where WebSocket is blocked (about 150 Mbit/s in a Germany–Iran test).",
+      "fa": "gRPC روی TLS: جریان‌های زیاد روی یک اتصال HTTP/2، مثل ترافیک معمولی API. جایگزینی برای وقتی که WebSocket مسدود است (حدود 150 مگابیت در تست آلمان–ایران)."
+    },
+    "protocol": "tcp",
+    "transport": "grpc",
+    "mux": true
   },
   {
     "id": "nftables-both",

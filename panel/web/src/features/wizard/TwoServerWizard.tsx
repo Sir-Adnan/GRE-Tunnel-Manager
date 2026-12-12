@@ -45,6 +45,7 @@ import {
   wizardErrors,
 } from "./model";
 import type { Protocol, WizardDraft, WizardErrors } from "./model";
+import { MtuPicker } from "@/features/gre/MtuPicker";
 
 const steps = ["wizStepTunnel", "wizStepForward", "wizStepReview"] as const;
 
@@ -299,19 +300,13 @@ export function TwoServerWizard({
                     error={error("id")}
                     onChange={(e) => change("id", Number(e.target.value))}
                   />
-                  <TextField
+                  <MtuPicker
                     id="wiz-mtu"
-                    label={t("mtu")}
-                    description={t("wizMTUHelp").replace(
-                      "{max}",
-                      String(maxMTU(draft.remote)),
-                    )}
-                    type="number"
-                    min={1280}
+                    className="sm:col-span-2"
+                    value={draft.mtu}
                     max={maxMTU(draft.remote)}
-                    value={draft.mtu || ""}
                     error={error("mtu")}
-                    onChange={(e) => change("mtu", Number(e.target.value))}
+                    onChange={(mtu) => change("mtu", mtu)}
                   />
                 </FieldGroup>
               ) : step === 1 ? (
@@ -491,7 +486,7 @@ function FarSide({ far }: { far: ReturnType<typeof farSide> }) {
   const t = useT();
   const rows: [string, string][] = [
     ["tunnelID", String(far.id)],
-    ["role", "Kharej / Side A"],
+    ["role", t("greRoleKharej")],
     ["peerIP", far.remote],
     ["bind", far.bind],
     ["mtu", String(far.mtu)],

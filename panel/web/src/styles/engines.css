@@ -1,0 +1,69 @@
+/* Tunnel engines (features/engines): one compact card per engine. */
+@layer components {
+  .engine-group {
+    @apply flex min-w-0 flex-col gap-3;
+  }
+  .engine-group h2 {
+    @apply flex items-center gap-2 text-sm font-semibold;
+  }
+  .engine-grid {
+    @apply grid items-start gap-3;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  }
+  .engine-card {
+    @apply surface flex min-w-0 flex-col rounded-xl;
+  }
+  .engine-card-head {
+    @apply flex min-w-0 items-center gap-3 p-3.5;
+  }
+  .engine-card-head h3 {
+    @apply text-sm leading-5 font-semibold;
+  }
+  .engine-card-head p {
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+  .engine-card-icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground;
+  }
+  .engine-card[data-installed] .engine-card-icon {
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  .engine-version {
+    @apply shrink-0 rounded-md px-2 font-mono text-xs leading-6 tabular-nums;
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+  .engine-card-note {
+    @apply mx-3.5 mb-3 text-xs;
+    color: var(--warning-text);
+  }
+  .engine-facts {
+    @apply border-t text-xs leading-5;
+    border-color: var(--surface-line);
+  }
+  .engine-facts > summary {
+    @apply flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-b-xl px-3.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden;
+  }
+  .engine-facts > summary::after {
+    content: "";
+    @apply ms-auto me-0.5 size-1.5 shrink-0 rotate-45 border-r-[1.5px] border-b-[1.5px] border-current transition-transform;
+  }
+  .engine-facts[open] > summary::after {
+    transform: rotate(-135deg);
+  }
+  .engine-facts > div {
+    @apply flex flex-col gap-3 px-3.5 pt-1 pb-3.5;
+  }
+  .engine-facts dl {
+    @apply m-0 flex flex-col gap-1;
+  }
+  .engine-facts dl > div {
+    @apply flex flex-wrap justify-between gap-x-3;
+  }
+  .engine-facts :is(dt, ul) {
+    @apply text-muted-foreground;
+  }
+  .engine-facts ul {
+    @apply flex list-disc flex-col gap-1 ps-4;
+  }
+}

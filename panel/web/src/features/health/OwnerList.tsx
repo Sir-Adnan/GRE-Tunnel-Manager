@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { ChevronDown, Stethoscope } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,19 +12,33 @@ import type {
 } from "@/features/operations/types";
 import { StatusPill, Sparkline, UptimeBars } from "./Indicators";
 import { DiagnoseDialog } from "@/features/diagnose/DiagnoseDialog";
-import { FailoverNotice, FlowDistribution, MTUTest, QualityTest } from "./TunnelTools";
+import {
+  FailoverNotice,
+  FlowDistribution,
+  MTUTest,
+  QualityTest,
+} from "./TunnelTools";
 import type { FarSideCheck } from "./farSide";
 import { LatencyHistory } from "./LatencyHistory";
+import { DailyPattern } from "./DailyPattern";
+import { QualityFigures, QualityPill } from "./QualityPill";
+import { TimeAxis } from "./TimeAxis";
+import { barTime, type HealthSpan } from "./timeline";
+import { useFlip } from "@/lib/use-flip";
 import { dayLabel, milliseconds, percent, stamp, uptimeTone } from "./format";
 
 const kindKey = {
   tcp: "healthKindTcp",
   icmp: "healthKindIcmp",
   service: "healthKindService",
+  link: "healthKindLink",
 } as const;
 
 function endpoint(target: HealthTarget) {
   if (target.kind === "service") return target.unit ?? "";
+  // A reverse tunnel's own connection: who is on the other end of it.
+  if (target.kind === "link")
+    return `${target.peer ?? target.address ?? ""}:${target.port ?? ""}`;
   if (!target.port) return target.address ?? "";
   return target.address?.includes(":")
     ? `[${target.address}]:${target.port}`
@@ -56,23 +70,19 @@ function UptimeTriple({ owner }: { owner: HealthOwner }) {
 
 function Targets({
   owner,
-  time,
   timezone,
   failover,
   endpoints,
 }: {
   owner: HealthOwner;
-  time: string;
   timezone: string;
   failover?: FailoverStatus;
   endpoints: string[];
 }) {
   const t = useT();
   const locale = useContext(LocaleContext);
-  const today = new Date(time);
   const [diagnosing, setDiagnosing] = useState(false);
-  const diagnosable =
-    owner.engine === "gre" || /^F[0-9]{6}$/.test(owner.owner);
+  const diagnosable = owner.engine === "gre" || /^F[0-9]{6}$/.test(owner.owner);
   return (
     <div className="health-detail">
       {diagnosable && (
@@ -86,7 +96,7 @@ function Targets({
             {t("diagOpen")}
           </Button>
           <DiagnoseDialog
-        key={String(diagnosing)}
+            key={String(diagnosing)}
             owner={diagnosing ? owner.owner : undefined}
             name={owner.name}
             onClose={() => setDiagnosing(false)}
@@ -98,26 +108,16 @@ function Targets({
         endpoints={endpoints}
         timezone={timezone}
       />
-      {owner.targets.some((target) => target.kind !== "service") && (
-        <LatencyHistory owner={owner.owner} timezone={timezone} />
-      )}
-      <div className="flex flex-col gap-2">
-        <span className="text-xs text-muted-foreground">
-          {t("healthLast30d").replace("{n}", String(owner.days.length))}
-        </span>
-        <UptimeBars
-          className="is-days"
-          cells={owner.days}
-          label={t("healthLast30d").replace("{n}", String(owner.days.length))}
-          cellLabel={(i) =>
-            dayLabel(
-              today.getTime() - (owner.days.length - 1 - i) * 86400000,
-              locale,
-              timezone,
-            )
-          }
-        />
+      <div className="health-facts">
+        <UptimeTriple owner={owner} />
+        {owner.quality && <QualityFigures quality={owner.quality} />}
       </div>
+      {owner.targets.some((target) => target.kind !== "service") && (
+        <>
+          <LatencyHistory owner={owner.owner} timezone={timezone} />
+          <DailyPattern owner={owner.owner} />
+        </>
+      )}
       <ul className="health-targets">
         {owner.targets.map((target) => (
           <li key={target.key}>
@@ -195,7 +195,8 @@ function Targets({
   );
 }
 
-/** Status board: one row per tunnel; destinations and 30-day history on expand. */
+/** Status board: one row per path on a shared time axis; its checks, latency
+ * history and busy hours on expand. Rows glide when their order changes. */
 export function OwnerList({
   owners,
   time,
@@ -203,8 +204,15 @@ export function OwnerList({
   failover,
   farSide = {},
   endpoints,
+  span = "24h",
+  open,
+  onOpen,
 }: {
   owners: HealthOwner[];
+  span?: HealthSpan;
+  /** The opened row, shared by every section of the page. */
+  open?: string;
+  onOpen: (owner?: string) => void;
   time: string;
   timezone: string;
   failover: Record<string, FailoverStatus>;
@@ -214,16 +222,29 @@ export function OwnerList({
 }) {
   const t = useT();
   const locale = useContext(LocaleContext);
-  const [open, setOpen] = useState<string>();
-  const hourStart = Math.floor(new Date(time).getTime() / 3600000) * 3600000;
+  const list = useRef<HTMLUListElement>(null);
+  useFlip(list, owners.map((o) => o.owner).join());
+  const cells = (owner: HealthOwner) =>
+    span === "24h" ? owner.hours : owner.days;
+  const count = owners.length ? cells(owners[0]).length : 0;
+  const rowRef = useRef<HTMLLIElement>(null);
+  // Opened from a problem card or the dashboard: bring the row into view.
+  useEffect(() => {
+    rowRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [open]);
   return (
-    <ul className="health-list">
+    <ul className="health-list" ref={list}>
+      <li className="health-axis-row" role="presentation">
+        <TimeAxis span={span} time={time} timezone={timezone} count={count} />
+      </li>
       {owners.map((owner) => {
         const expanded = open === owner.owner;
-        const main = owner.targets.find((x) => x.kind !== "service");
+        const uptime = span === "24h" ? owner.uptime_24h : owner.uptime_30d;
         return (
           <li
             key={owner.owner}
+            ref={expanded ? rowRef : undefined}
+            data-flip={owner.owner}
             className="health-row"
             data-status={owner.status}
           >
@@ -250,10 +271,16 @@ export function OwnerList({
                         data-ok={farSide[owner.owner].ok}
                         title={t("farSideChipTitle")
                           .replace("{node}", farSide[owner.owner].node)
-                          .replace("{t}", stamp(farSide[owner.owner].seen, locale, timezone))}
+                          .replace(
+                            "{t}",
+                            stamp(farSide[owner.owner].seen, locale, timezone),
+                          )}
                       >
                         {farSide[owner.owner].ok
-                          ? t("farSideChipOk").replace("{ms}", milliseconds(farSide[owner.owner].rtt_ms, locale))
+                          ? t("farSideChipOk").replace(
+                              "{ms}",
+                              milliseconds(farSide[owner.owner].rtt_ms, locale),
+                            )
                           : t("farSideChipBad")}
                       </span>
                     )}
@@ -261,27 +288,35 @@ export function OwnerList({
                 </div>
               </div>
               <div className="health-latency">
-                {main ? (
-                  <Sparkline
-                    points={main.recent}
-                    label={`${t("healthRecentChecks")} · ${owner.name}`}
-                  />
-                ) : (
-                  <span />
-                )}
-                <span className="tabular-nums text-sm font-medium">
-                  <bdi dir="ltr">{milliseconds(owner.latency_ms, locale)}</bdi>
-                </span>
+                <QualityPill quality={owner.quality} />
+                <strong className="tabular-nums">
+                  <bdi dir="ltr">
+                    {milliseconds(
+                      owner.quality?.ping_ms ?? owner.latency_ms,
+                      locale,
+                    )}
+                  </bdi>
+                </strong>
               </div>
               <UptimeBars
-                className="health-hours"
-                cells={owner.hours}
-                label={`${t("healthLast24h")} · ${owner.name}`}
-                cellLabel={(i) =>
-                  stamp(hourStart - (23 - i) * 3600000, locale, timezone, false)
+                className={
+                  span === "24h" ? "health-hours" : "health-hours is-days"
                 }
+                live
+                cells={cells(owner)}
+                stamp={(i) => barTime(span, time, count, i)}
+                label={`${span === "24h" ? t("healthLast24h") : t("healthLast30d").replace("{n}", String(count))} · ${owner.name}`}
+                cellLabel={(i) => {
+                  const at = barTime(span, time, count, i);
+                  return span === "24h"
+                    ? stamp(at, locale, timezone, false)
+                    : dayLabel(at, locale, timezone);
+                }}
               />
-              <UptimeTriple owner={owner} />
+              <span className="health-uptime" data-tone={uptimeTone(uptime)}>
+                <small>{t("healthUptime")}</small>
+                <bdi dir="ltr">{percent(uptime, locale)}</bdi>
+              </span>
               <Button
                 variant="ghost"
                 size="sm"
@@ -290,7 +325,7 @@ export function OwnerList({
                 aria-label={t(
                   expanded ? "healthHideChecks" : "healthShowChecks",
                 )}
-                onClick={() => setOpen(expanded ? undefined : owner.owner)}
+                onClick={() => onOpen(expanded ? undefined : owner.owner)}
               >
                 <span className="text-xs">
                   {t("healthDestinations")} ·{" "}
@@ -305,7 +340,6 @@ export function OwnerList({
             {expanded && (
               <Targets
                 owner={owner}
-                time={time}
                 timezone={timezone}
                 failover={failover[owner.owner]}
                 endpoints={endpoints[owner.owner] ?? []}

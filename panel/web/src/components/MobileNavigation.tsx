@@ -69,6 +69,11 @@ export function MobileNavigation({
   refresh: () => void;
 }) {
   const t = useT();
+  // A page may have a shorter name for the bottom bar (key <page>Short).
+  const shortLabel = (id: string) => {
+    const short = t(`${id}Short`);
+    return short === `${id}Short` ? t(id) : short;
+  };
   const [more, setMore] = useState(false);
   const [focused, setFocused] = useState(false);
   const scrolledAway = useHiddenOnScroll();
@@ -112,7 +117,7 @@ export function MobileNavigation({
               <item.icon className="size-[18px]" />
               {alert(item.id) && <span className="mobile-nav-dot" />}
             </span>
-            <span className="max-w-full truncate">{t(item.id)}</span>
+            <span className="max-w-full truncate">{shortLabel(item.id)}</span>
             {alert(item.id) && (
               <span className="sr-only">{t("needsAttention")}</span>
             )}

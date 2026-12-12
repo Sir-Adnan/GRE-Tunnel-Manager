@@ -44,7 +44,12 @@ export type NotifyView = {
 export type NotifySettingsInput = {
   kinds: string[];
   language: "en" | "fa";
-  webhook: { enabled: boolean; url?: string; secret?: string; forget?: boolean };
+  webhook: {
+    enabled: boolean;
+    url?: string;
+    secret?: string;
+    forget?: boolean;
+  };
   telegram: {
     enabled: boolean;
     token?: string;

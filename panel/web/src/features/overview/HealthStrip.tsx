@@ -10,6 +10,8 @@ import { StatusPill, UptimeBars } from "@/features/health/Indicators";
 import { filterOwners } from "@/features/health/filter";
 import { percent, stamp, uptimeTone } from "@/features/health/format";
 import type { HealthView } from "@/features/operations/types";
+import { groupOf } from "@/lib/connection-groups";
+import { groupIcons } from "@/components/group-icons";
 
 const shown = 6;
 
@@ -59,40 +61,47 @@ export function HealthStrip({
           </div>
         ) : (
           <ul className="dash-health-list">
-            {owners.slice(0, shown).map((owner) => (
-              <li key={owner.owner} className="dash-health-row">
-                <span className="dash-health-name">
-                  <button
-                    type="button"
-                    className="dash-health-link"
-                    onClick={() => navigate("health")}
+            {owners.slice(0, shown).map((owner) => {
+              const KindIcon = groupIcons[groupOf(owner.engine)];
+              return (
+                <li key={owner.owner} className="dash-health-row">
+                  <span className="dash-health-name">
+                    <KindIcon
+                      className="dash-health-kind"
+                      aria-label={t(`group_${groupOf(owner.engine)}`)}
+                    />
+                    <button
+                      type="button"
+                      className="dash-health-link truncate"
+                      onClick={() => navigate("health", { focus: owner.owner })}
+                    >
+                      <bdi>{owner.name}</bdi>
+                    </button>
+                    <StatusPill status={owner.status} />
+                  </span>
+                  <span
+                    className="dash-health-uptime"
+                    data-tone={uptimeTone(owner.uptime_24h)}
                   >
-                    <bdi>{owner.name}</bdi>
-                  </button>
-                  <StatusPill status={owner.status} />
-                </span>
-                <span
-                  className="dash-health-uptime"
-                  data-tone={uptimeTone(owner.uptime_24h)}
-                >
-                  <bdi dir="ltr">{percent(owner.uptime_24h, locale)}</bdi>
-                </span>
-                <UptimeBars
-                  className="dash-health-bars"
-                  cells={owner.hours}
-                  label={`${t("healthLast24h")} · ${owner.name}`}
-                  cellLabel={(i) =>
-                    stamp(
-                      hourStart - (23 - i) * 3600000,
-                      locale,
-                      view.timezone,
-                      false,
-                    )
-                  }
-                />
-                <Chevron aria-hidden className="dash-health-chevron" />
-              </li>
-            ))}
+                    <bdi dir="ltr">{percent(owner.uptime_24h, locale)}</bdi>
+                  </span>
+                  <UptimeBars
+                    className="dash-health-bars"
+                    cells={owner.hours}
+                    label={`${t("healthLast24h")} · ${owner.name}`}
+                    cellLabel={(i) =>
+                      stamp(
+                        hourStart - (23 - i) * 3600000,
+                        locale,
+                        view.timezone,
+                        false,
+                      )
+                    }
+                  />
+                  <Chevron aria-hidden className="dash-health-chevron" />
+                </li>
+              );
+            })}
           </ul>
         )}
       </CardContent>

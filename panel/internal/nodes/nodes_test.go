@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -72,7 +73,7 @@ func newFixture(t *testing.T) *fixture {
 }
 func (f *fixture) enroll(t *testing.T, name string) (identity, string) {
 	t.Helper()
-	inv, e := f.h.Invite(name)
+	inv, e := f.h.Invite(name, 1)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -162,7 +163,7 @@ func TestMultipleNodesStalenessAndPreservedInventory(t *testing.T) {
 }
 func TestInvitationPinExpiryAndNoSecretPersistence(t *testing.T) {
 	f := newFixture(t)
-	inv, e := f.h.Invite("Test")
+	inv, e := f.h.Invite("Test", 1)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -194,7 +195,7 @@ func TestInvitationPinExpiryAndNoSecretPersistence(t *testing.T) {
 	if string(before) != string(after) {
 		t.Fatal("identity changed")
 	}
-	other, e := f.h.Invite("Expired")
+	other, e := f.h.Invite("Expired", 1)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -351,7 +352,7 @@ func TestIssuedCredentialCannotOutliveAuthority(t *testing.T) {
 }
 func TestConcurrentEnrollmentConsumesOnce(t *testing.T) {
 	f := newFixture(t)
-	inv, e := f.h.Invite("One")
+	inv, e := f.h.Invite("One", 1)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -576,15 +577,88 @@ func TestValidationAndBounds(t *testing.T) {
 	}
 	f := newFixture(t)
 	for i := 0; i < 16; i++ {
-		if _, e := f.h.Invite("Node"); e != nil {
+		if _, e := f.h.Invite("Node", 1); e != nil {
 			t.Fatal(e)
 		}
 	}
-	if _, e := f.h.Invite("Overflow"); e == nil {
+	if _, e := f.h.Invite("Overflow", 1); e == nil {
 		t.Fatal("unbounded tickets")
 	}
 	var p *Problem
 	if !errors.As(problem("code", "message"), &p) {
 		t.Fatal("structured problem")
+	}
+}
+
+func TestSharedInvitationEnrollsSeveralServersNamedAfterTheirHostnames(t *testing.T) {
+	f := newFixture(t)
+	if _, e := f.h.Invite("Exit", MaxInvitationUses+1); e == nil {
+		t.Fatal("an invitation for 17 servers was accepted")
+	}
+	inv, e := f.h.Invite("Exit", 3)
+	if e != nil || inv.Uses != 3 || inv.Expires.Sub(f.h.now()) < 29*time.Minute {
+		t.Fatalf("shared invitation: %+v %v", inv, e)
+	}
+	var ids []identity
+	for i := 0; i < 3; i++ {
+		path := filepath.Join(t.TempDir(), "identity.json")
+		if e = Enroll(context.Background(), path, inv.Code); e != nil {
+			t.Fatalf("enrollment %d: %v", i+1, e)
+		}
+		var id identity
+		if e = readJSON(path, &id); e != nil {
+			t.Fatal(e)
+		}
+		ids = append(ids, id)
+	}
+	if e = Enroll(context.Background(), filepath.Join(t.TempDir(), "identity.json"), inv.Code); e == nil {
+		t.Fatal("a fourth server enrolled with a three-server invitation")
+	}
+	if len(f.h.state.Tickets) != 0 {
+		t.Fatalf("used invitation retained: %+v", f.h.state.Tickets)
+	}
+	names := []string{}
+	for _, n := range f.h.state.Nodes {
+		names = append(names, n.Name)
+		if !n.AutoName {
+			t.Fatalf("shared enrollment not marked for naming: %+v", n)
+		}
+	}
+	if strings.Join(names, ",") != "Exit 1,Exit 2,Exit 3" {
+		t.Fatalf("numbered names: %v", names)
+	}
+	// The first report brings the hostname; a duplicate keeps the number.
+	if e = send(t, f, ids[0], sample(t)); e != nil {
+		t.Fatal(e)
+	}
+	if e = send(t, f, ids[1], sample(t)); e != nil {
+		t.Fatal(e)
+	}
+	reopened, e := Open(f.dir)
+	if e == nil {
+		reopened.Close()
+		t.Fatal("state lock was not held")
+	}
+	got := []string{}
+	for _, n := range f.h.state.Nodes {
+		got = append(got, n.Name+"/"+strconv.FormatBool(n.AutoName))
+	}
+	if strings.Join(got, ",") != "edge-01/false,Exit 2/false,Exit 3/true" {
+		t.Fatalf("hostname naming: %v", got)
+	}
+	var saved state
+	if e = readJSON(filepath.Join(f.dir, "controller.json"), &saved); e != nil || saved.Nodes[0].Name != "edge-01" || saved.validate() != nil {
+		t.Fatalf("saved naming: %+v %v", saved.Nodes, e)
+	}
+	if sharedName(strings.Repeat("é", 64), 16) != strings.Repeat("é", 61)+" 16" {
+		t.Fatal("long shared names are not trimmed to 64 characters")
+	}
+}
+
+func TestValidEnrollCodeKeepsTheShellQuoteSafe(t *testing.T) {
+	for code, want := range map[string]bool{"eyJ1cmwiOi_-09": true, "": false, "a'b": false, "a b": false, "a$b": false} {
+		if ValidEnrollCode(code) != want {
+			t.Fatalf("%q: want %v", code, want)
+		}
 	}
 }

@@ -1,13 +1,27 @@
 // A live picture of the connection being built: incoming ports, this server,
 // each destination (with what a domain resolves to) and the protection on it.
 import { useContext } from "react";
-import { ArrowDown, Globe, HeartPulse, Server, ShieldCheck, Undo2, Users } from "lucide-react";
+import {
+  ArrowDown,
+  Globe,
+  HeartPulse,
+  Server,
+  ShieldCheck,
+  Undo2,
+  Users,
+} from "lucide-react";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { number } from "@/lib/format";
 import { engineName } from "@/lib/format";
 import { EngineGlyph } from "@/components/shared";
 import type { Connection } from "@/lib/api";
-import { isHostname, parseSpans, remoteSpans, spanText, totalPorts } from "@/lib/ports";
+import {
+  isHostname,
+  parseSpans,
+  remoteSpans,
+  spanText,
+  totalPorts,
+} from "@/lib/ports";
 import type { Protection } from "./protection";
 
 export function RouteMap({
@@ -29,7 +43,12 @@ export function RouteMap({
     locale = useContext(LocaleContext);
   const kernel = value.engine === "nftables" || value.engine === "iptables";
   const { spans, error } = parseSpans(value.ports, kernel);
-  const remote = remoteSpans(spans, value.port_mode || "", value.remote_ports || "", value.targets[0]?.port || 0);
+  const remote = remoteSpans(
+    spans,
+    value.port_mode || "",
+    value.remote_ports || "",
+    value.targets[0]?.port || 0,
+  );
   const ports = totalPorts(spans);
   const rules = kernel ? spans.length : ports;
   const monitored = healthOn && protection.monitor;
@@ -41,15 +60,20 @@ export function RouteMap({
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground">{t("routeClients")}</p>
           {value.ports && !error ? (
-            <p className="truncate font-mono text-sm" dir="ltr">
-              :{value.ports} <span className="text-muted-foreground">{value.protocol.toUpperCase()}</span>
+            <p className="ltr-value truncate font-mono text-sm" dir="ltr">
+              :{value.ports}{" "}
+              <span className="text-muted-foreground">
+                {value.protocol.toUpperCase()}
+              </span>
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">{t("routeNoPorts")}</p>
           )}
           {!error && ports > 0 && (
             <p className="text-xs text-muted-foreground">
-              {t("routePorts").replace("{n}", number(ports, locale)).replace("{r}", number(rules, locale))}
+              {t("routePorts")
+                .replace("{n}", number(ports, locale))
+                .replace("{r}", number(rules, locale))}
             </p>
           )}
         </div>
@@ -83,26 +107,58 @@ export function RouteMap({
                   ? spanText(remote.spans[0])
                   : ""
                 : String(target.port || "—");
-          const portWords = port ? "" : t(value.port_mode === "same" ? "portModeSameShort" : "routeMapped");
+          const portWords = port
+            ? ""
+            : t(
+                value.port_mode === "same"
+                  ? "portModeSameShort"
+                  : "routeMapped",
+              );
           return (
             <li key={i} className="route-target">
               <span className="route-index">{i + 1}</span>
               <div className="min-w-0 flex-1">
-                <p className="flex min-w-0 items-center gap-1 font-mono text-sm" dir="ltr">
-                  {host && <Globe className="size-3.5 shrink-0 text-primary-text" aria-hidden />}
+                <p
+                  className="ltr-value flex min-w-0 items-center gap-1 font-mono text-sm"
+                  dir="ltr"
+                >
+                  {host && (
+                    <Globe
+                      className="size-3.5 shrink-0 text-primary-text"
+                      aria-hidden
+                    />
+                  )}
                   {target.ip ? (
                     <span className="truncate">{target.ip}</span>
                   ) : (
-                    <span className="truncate font-sans text-muted-foreground" dir="auto">
+                    <span
+                      className="truncate font-sans text-muted-foreground"
+                      dir="auto"
+                    >
                       {t("targetNoAddress")}
                     </span>
                   )}
-                  {port && target.ip && <span className="shrink-0 text-muted-foreground">:{port}</span>}
+                  {port && target.ip && (
+                    <span className="shrink-0 text-muted-foreground">
+                      :{port}
+                    </span>
+                  )}
                 </p>
-                {portWords && <p className="text-xs text-muted-foreground">{t("remotePort")}: {portWords}</p>}
+                {portWords && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("remotePort")}: {portWords}
+                  </p>
+                )}
                 {host && (
-                  <p className="truncate text-xs text-muted-foreground" dir="ltr">
-                    {addresses === undefined ? t("routeResolving") : addresses.length ? addresses.join(", ") : t("dnsNoAddress")}
+                  <p
+                    className="ltr-value truncate text-xs text-muted-foreground"
+                    dir="ltr"
+                  >
+                    {addresses === undefined
+                      ? t("routeResolving")
+                      : addresses.length
+                        ? addresses.join(", ")
+                        : t("dnsNoAddress")}
                   </p>
                 )}
                 {value.targets.length > 1 && (
@@ -120,12 +176,15 @@ export function RouteMap({
           <HeartPulse aria-hidden />
           {t(monitored ? "routeMonitored" : "routeNotMonitored")}
         </li>
-        {monitored && protection.failover && value.targets.length > 1 && kernel && (
-          <li data-on>
-            <ShieldCheck aria-hidden />
-            {t("protectFailover")}
-          </li>
-        )}
+        {monitored &&
+          protection.failover &&
+          value.targets.length > 1 &&
+          kernel && (
+            <li data-on>
+              <ShieldCheck aria-hidden />
+              {t("protectFailover")}
+            </li>
+          )}
         {safeMinutes > 0 && (
           <li data-on>
             <Undo2 aria-hidden />

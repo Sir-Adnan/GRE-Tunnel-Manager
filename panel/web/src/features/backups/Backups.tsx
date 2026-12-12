@@ -31,7 +31,7 @@ export function Backups({
       <Tabs
         value={tab}
         onValueChange={(value) =>
-          updateParams({ tab: value === "create" ? "" : value })
+          updateParams({ tab: value === "create" ? "" : value, snapshot: "" })
         }
         dir={locale === "fa" ? "rtl" : "ltr"}
         className="gap-5"
@@ -73,13 +73,22 @@ export function Backups({
               forceMount
               className="data-[state=inactive]:hidden"
             >
-              <RestoreBackup inventory={inventory} refreshed={refreshed} />
+              <RestoreBackup
+                inventory={inventory}
+                refreshed={refreshed}
+                snapshot={params.get("snapshot") ?? ""}
+              />
             </TabsContent>
             <TabsContent
               value="schedule"
               className="data-[state=inactive]:hidden"
             >
-              <Snapshots run={run} />
+              <Snapshots
+                run={run}
+                onRestore={(snapshot) =>
+                  updateParams({ tab: "restore", snapshot })
+                }
+              />
             </TabsContent>
           </div>
           <BackupScope />

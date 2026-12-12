@@ -1,6 +1,5 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { HelpCircle, Link2, Plus, RefreshCw } from "lucide-react";
-import { CopyButton } from "@/components/CopyButton";
 import { api } from "@/lib/api";
 import { errorMessage, LocaleContext, useT } from "@/lib/i18n";
 import { number } from "@/lib/format";
@@ -23,19 +22,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ActionButton, HelpTip } from "@/components/help";
 
 import type { Node, Listing, Invitation } from "./types";
-import { CommandBlock } from "@/components/CommandBlock";
 import { NodeGuide } from "./NodeGuide";
-import { agentCommand } from "./setup";
+import { EnrollSetup } from "./EnrollSetup";
 import { NodeCard } from "./NodeCard";
 import { NodeDetails } from "./NodeDetails";
 import { PairedConnections } from "./PairedConnections";
-
+import { Hub } from "./Hub";
+import { TunnelLab } from "@/features/lab/TunnelLab";
 
 export function Nodes() {
   const t = useT();
   const locale = useContext(LocaleContext);
   const { params, updateParams } = usePanelRoute();
-  const section = params.get("tab") === "pairs" ? "pairs" : "servers";
+  const tab = params.get("tab");
+  const section =
+    tab === "pairs" || tab === "hub" || tab === "lab" ? tab : "servers";
   const [list, setList] = useState<Listing>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,7 @@ export function Nodes() {
   const [revoking, setRevoking] = useState<Node>();
   const [help, setHelp] = useState(false);
   const orderedNodes = list?.nodes ?? [];
+  const joined = orderedNodes.some((node) => !node.local);
   const refresh = useCallback(async () => {
     const value = await api<Listing>("nodes");
     setList(value);
@@ -83,12 +85,6 @@ export function Nodes() {
       setBusy(false);
     }
   }
-  const date = (value?: string) =>
-    value
-      ? new Date(value).toLocaleString(
-          locale === "fa" ? "fa-IR-u-nu-latn" : "en-US",
-        )
-      : t("notReported");
   const closeAdd = () => {
     setAdding(false);
     setInvitation(undefined);
@@ -156,20 +152,38 @@ export function Nodes() {
       {!list && !error && <Skeleton className="h-60 w-full" />}
       <Tabs
         dir={locale === "fa" ? "rtl" : "ltr"}
-        value={list?.enabled ? section : "servers"}
+        value={list?.enabled || section === "hub" ? section : "servers"}
         onValueChange={(tab) =>
           updateParams({ tab: tab === "servers" ? "" : tab })
         }
         className="gap-5"
       >
-        <TabsList variant="line" aria-label={t("nodes")}>
+        <TabsList layout="fill" aria-label={t("nodes")}>
           <TabsTrigger value="servers">{t("nodes")}</TabsTrigger>
+          <TabsTrigger value="hub">{t("hub")}</TabsTrigger>
           <TabsTrigger value="pairs" disabled={!list?.enabled}>
             {t("pairedConnections")}
           </TabsTrigger>
+          <TabsTrigger value="lab" disabled={!list?.enabled}>
+            {t("lab")}
+          </TabsTrigger>
         </TabsList>
-        <TabsContent value="servers">
-          <div className="grid min-w-0 gap-5 lg:grid-cols-2 xl:grid-cols-3">
+        <TabsContent value="servers" className="flex min-w-0 flex-col gap-5">
+          {list && !joined && (
+            <section className="node-start" aria-labelledby="node-start-title">
+              <div className="node-start-head">
+                <h2 id="node-start-title">{t("nodeStartTitle")}</h2>
+                <p>{t("nodeStartHelp")}</p>
+              </div>
+              <NodeGuide
+                enabled={list.enabled}
+                joined={joined}
+                refresh={() => void perform(refresh)}
+                onAdd={() => setAdding(true)}
+              />
+            </section>
+          )}
+          <div className="card-grid">
             {orderedNodes.map((node) => (
               <NodeCard
                 key={node.id}
@@ -181,8 +195,20 @@ export function Nodes() {
             ))}
           </div>
         </TabsContent>
+        <TabsContent value="hub">
+          {list && (
+            <Hub
+              nodes={list.nodes}
+              enabled={list.enabled}
+              onSetup={() => setHelp(true)}
+            />
+          )}
+        </TabsContent>
         <TabsContent value="pairs">
           {list?.enabled && <PairedConnections nodes={list.nodes} />}
+        </TabsContent>
+        <TabsContent value="lab">
+          {list?.enabled && <TunnelLab nodes={list.nodes} />}
         </TabsContent>
       </Tabs>
       <Dialog
@@ -234,42 +260,7 @@ export function Nodes() {
                 </FieldGroup>
               </form>
             ) : (
-              <div className="flex min-w-0 flex-col gap-4">
-                {location.protocol === "http:" && (
-                  <Alert>
-                    <AlertDescription>
-                      {t("invitationHttpHelp")}
-                    </AlertDescription>
-                  </Alert>
-                )}
-                <p className="text-sm">
-                  {t("expires")} · {date(invitation.expires)}
-                </p>
-                <CommandBlock text={agentCommand} />
-                <p className="text-xs leading-6 text-muted-foreground">
-                  {t("agentPackageNotice")}
-                </p>
-                <label className="text-sm font-medium" htmlFor="node-code">
-                  {t("enrollmentCode")}
-                </label>
-                <textarea
-                  id="node-code"
-                  readOnly
-                  value={invitation.code}
-                  dir="ltr"
-                  rows={5}
-                  className="w-full min-w-0 rounded-md border bg-background p-3 font-mono text-xs"
-                  onFocus={(e) => e.target.select()}
-                />
-                <CopyButton
-                  variant="outline"
-                  text={invitation.code}
-                  label={t("copy")}
-                />
-                <p className="text-xs leading-6 text-muted-foreground">
-                  {t("manualCopyHelp")}
-                </p>
-              </div>
+              <EnrollSetup invitation={invitation} />
             )}
           </DialogBody>
         </DialogContent>
@@ -322,7 +313,12 @@ export function Nodes() {
           <DialogBody>
             <NodeGuide
               enabled={!!list?.enabled}
+              joined={joined}
               refresh={() => void perform(refresh)}
+              onAdd={() => {
+                setHelp(false);
+                setAdding(true);
+              }}
             />
           </DialogBody>
         </DialogContent>

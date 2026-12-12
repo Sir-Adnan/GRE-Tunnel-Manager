@@ -17,8 +17,14 @@ export const history = {
     "بازگردانی اول وضعیت فعلی را ذخیره می‌کند؛ پس خودش هم از همین‌جا قابل برگشت است.",
   ],
   histLatest: ["Latest", "آخرین"],
-  histSummary: ["{n} connections changed · {c} before", "{n} اتصال تغییر کرد · {c} قبل از آن"],
-  histInvalid: ["This restore point cannot be read.", "این نقطهٔ بازگردانی خوانا نیست."],
+  histSummary: [
+    "{n} connections changed · {c} before",
+    "{n} اتصال تغییر کرد · {c} قبل از آن",
+  ],
+  histInvalid: [
+    "This restore point cannot be read.",
+    "این نقطهٔ بازگردانی خوانا نیست.",
+  ],
   histRestore: ["Restore to before this", "برگرداندن به قبل از این تغییر"],
   histRestoreShort: ["Restore", "برگرداندن"],
   histShowAll: ["Show all {n}", "نمایش هر {n} مورد"],
@@ -45,8 +51,14 @@ export const history = {
     "Returns forwarding to how it was before the change at {t}.",
     "فورواردها به وضعیت قبل از تغییرِ {t} برمی‌گردند.",
   ],
-  histRestoreChanges: ["Restoring changes these connections now:", "با بازگردانی، این اتصال‌ها الان تغییر می‌کنند:"],
-  histNothing: ["The current state already matches this point.", "وضعیت فعلی با این نقطه یکی است."],
+  histRestoreChanges: [
+    "Restoring changes these connections now:",
+    "با بازگردانی، این اتصال‌ها الان تغییر می‌کنند:",
+  ],
+  histNothing: [
+    "The current state already matches this point.",
+    "وضعیت فعلی با این نقطه یکی است.",
+  ],
   histRestoreWarn: [
     "Rules and relays are reapplied; connections through changed forwards may reconnect.",
     "قوانین و رله‌ها دوباره اعمال می‌شوند؛ اتصال‌هایی که از فورواردهای تغییرکرده عبور می‌کنند ممکن است دوباره وصل شوند.",
@@ -59,9 +71,15 @@ export const history = {
     "A read-only check from this server: nothing is changed.",
     "بررسی فقط‌خواندنی از همین سرور؛ هیچ چیزی تغییر نمی‌کند.",
   ],
-  diagRunning: ["Checking rules, services, routes and reachability…", "در حال بررسی قوانین، سرویس‌ها، مسیرها و دسترسی…"],
+  diagRunning: [
+    "Checking rules, services, routes and reachability…",
+    "در حال بررسی قوانین، سرویس‌ها، مسیرها و دسترسی…",
+  ],
   diagProblems: ["Needs attention: {n}", "نیاز به بررسی: {n}"],
-  diagAllGood: ["Everything this server can check looks fine", "هر چیزی که از این سرور قابل بررسی است سالم است"],
+  diagAllGood: [
+    "Everything this server can check looks fine",
+    "هر چیزی که از این سرور قابل بررسی است سالم است",
+  ],
   diagAt: ["Checked {t}", "بررسی در {t}"],
   diagLastOutage: ["Last outage started {t}.", "آخرین قطعی از {t} شروع شد."],
   diagOpenOutage: ["Down since {t}.", "از {t} قطع است."],
@@ -94,16 +112,22 @@ export const history = {
   "diag_peer-inner": ["Reachability through the tunnel", "دسترسی از داخل تونل"],
   diag_entrance: ["Entrance address", "آدرس ورودی"],
   "diag_forward-policy": ["Forward firewall policy", "سیاست فایروال فوروارد"],
-  "diag_source-address": ["Source address seen by the destination", "آدرس مبدأ از دید مقصد"],
+  "diag_source-address": [
+    "Source address seen by the destination",
+    "آدرس مبدأ از دید مقصد",
+  ],
   diagFix_entrance: [
     "The listen address is no longer on this server (an IP change?). Edit the connection and choose All local addresses, or the current IP.",
-    "آدرس شنود دیگر روی این سرور نیست (تغییر IP؟). اتصال را ویرایش کنید و «همهٔ آدرس‌های محلی» یا IP فعلی را انتخاب کنید.",
+    "آدرس شنود دیگر روی این سرور نیست (آی‌پی عوض شده؟). اتصال را ویرایش کنید و «همهٔ آدرس‌های محلی» یا آی‌پی فعلی را انتخاب کنید.",
   ],
   "diagFix_forward-policy": [
     "Docker or UFW drops forwarded packets and this forward's owned accept is missing. Open Firewall and choose Fix.",
-    "Docker یا UFW بسته‌های فورواردی را رد می‌کند و قانون پذیرش این فوروارد وجود ندارد. صفحه‌ی فایروال را باز کنید و «رفع» را بزنید.",
+    "Docker یا UFW بسته‌های فورواردی را رد می‌کند و قانون پذیرش این فوروارد وجود ندارد. صفحهٔ فایروال را باز کنید و «رفع» را بزنید.",
   ],
-  diagFix_enabled: ["Turn the connection on from Connections.", "اتصال را از صفحهٔ اتصال‌ها روشن کنید."],
+  diagFix_enabled: [
+    "Turn the connection on from Connections.",
+    "اتصال را از صفحهٔ اتصال‌ها روشن کنید.",
+  ],
   diagFix_forwarding: [
     "Kernel forwarding is off. Reapply from Maintenance (refresh) or set net.ipv4.ip_forward=1; IPv6 forwarding is the operator's choice.",
     "فوروارد هسته خاموش است. از نگهداری «تازه‌سازی» را اجرا کنید یا net.ipv4.ip_forward=1 را تنظیم کنید؛ فوروارد IPv6 انتخاب خود شماست.",
@@ -112,12 +136,18 @@ export const history = {
     "The rules of this forward are missing; another tool may have flushed the firewall. Run Refresh kernel rules from Maintenance.",
     "قوانین این فوروارد وجود ندارد؛ ممکن است ابزار دیگری فایروال را پاک کرده باشد. از نگهداری «بازاعمال قوانین هسته» را اجرا کنید.",
   ],
-  diagFix_component: ["Install the firewall tool from Components.", "ابزار فایروال را از صفحهٔ اجزا نصب کنید."],
+  diagFix_component: [
+    "Install the firewall tool from Components.",
+    "ابزار فایروال را از صفحهٔ اجزا نصب کنید.",
+  ],
   diagFix_failover: [
     "Health failover keeps unanswering destinations out of new flows; they return when they recover.",
     "جابه‌جایی خودکار، مقصدهای بی‌پاسخ را از اتصال‌های جدید کنار می‌گذارد و بعد از بهبود برمی‌گرداند.",
   ],
-  diagFix_service: ["Start or restart it, then check its logs from the row menu.", "آن را اجرا یا دوباره راه‌اندازی کنید و لاگ را از منوی همان ردیف ببینید."],
+  diagFix_service: [
+    "Start or restart it, then check its logs from the row menu.",
+    "آن را اجرا یا دوباره راه‌اندازی کنید و لاگ را از منوی همان ردیف ببینید.",
+  ],
   diagFix_listener: [
     "Nothing listens on the port: the relay failed to start or another program took the port. Check the logs.",
     "چیزی روی این پورت گوش نمی‌دهد: رله اجرا نشده یا برنامهٔ دیگری پورت را گرفته است. لاگ را بررسی کنید.",
@@ -132,7 +162,7 @@ export const history = {
   ],
   diagFix_destination: [
     "The destination does not accept connections from this server: it is down, the port is closed or its firewall blocks this IP.",
-    "مقصد از این سرور اتصال نمی‌پذیرد: خاموش است، پورت بسته است یا فایروالش IP این سرور را مسدود کرده است.",
+    "مقصد از این سرور اتصال نمی‌پذیرد: خاموش است، پورت بسته است یا فایروالش آی‌پی این سرور را مسدود کرده است.",
   ],
   "diagFix_destination-ping": [
     "UDP cannot be probed reliably; the destination does not answer ping, which some servers block on purpose.",
@@ -144,9 +174,12 @@ export const history = {
   ],
   "diagFix_local-address": [
     "The tunnel's local address is no longer on this server (an IP change?). Recreate the tunnel with the current address.",
-    "آدرس محلی تونل دیگر روی این سرور نیست (تغییر IP؟). تونل را با آدرس فعلی دوباره بسازید.",
+    "آدرس محلی تونل دیگر روی این سرور نیست (آی‌پی عوض شده؟). تونل را با آدرس فعلی دوباره بسازید.",
   ],
-  "diagFix_inner-address": ["The inner address is missing. Restart the GRE service.", "آدرس داخلی تنظیم نشده است. سرویس GRE را دوباره راه‌اندازی کنید."],
+  "diagFix_inner-address": [
+    "The inner address is missing. Restart the GRE service.",
+    "آدرس داخلی تنظیم نشده است. سرویس GRE را دوباره راه‌اندازی کنید.",
+  ],
   "diagFix_rp-filter": [
     "Strict reverse-path filtering can drop tunnel traffic. Apply Tunnels & routing on Optimization (loose mode).",
     "فیلتر سخت‌گیرانهٔ مسیر برگشت ممکن است ترافیک تونل را رد کند. گروه «تونل و مسیریابی» را در بهینه‌سازی اعمال کنید.",
@@ -174,9 +207,15 @@ export const history = {
   snapLast: ["Last", "آخرین"],
   snapStored: ["Stored", "ذخیره‌شده"],
   snapOff: ["Off", "خاموش"],
-  snapLastError: ["The last snapshot failed: {e}", "آخرین نسخه ناموفق بود: {e}"],
+  snapLastError: [
+    "The last snapshot failed: {e}",
+    "آخرین نسخه ناموفق بود: {e}",
+  ],
   snapEnable: ["Back up on a schedule", "پشتیبان‌گیری طبق زمان‌بندی"],
-  snapEnableHelp: ["Times use the maintenance time zone ({zone}).", "زمان‌ها بر اساس منطقهٔ زمانی نگهداری ({zone}) هستند."],
+  snapEnableHelp: [
+    "Times use the maintenance time zone ({zone}).",
+    "زمان‌ها بر اساس منطقهٔ زمانی نگهداری ({zone}) هستند.",
+  ],
   snapFrequency: ["Frequency", "تکرار"],
   snapDaily: ["Daily", "روزانه"],
   snapWeekly: ["Weekly", "هفتگی"],
@@ -191,7 +230,10 @@ export const history = {
   snapSave: ["Save schedule", "ذخیرهٔ زمان‌بندی"],
   snapList: ["Snapshots on this server", "نسخه‌های روی این سرور"],
   snapEmpty: ["No snapshots yet.", "هنوز نسخه‌ای نیست."],
-  snapItem: ["{c} connections · {r} resources · {size}", "{c} اتصال · {r} منبع · {size}"],
+  snapItem: [
+    "{c} connections · {r} resources · {size}",
+    "{c} اتصال · {r} منبع · {size}",
+  ],
   snapDownload: ["Download", "دانلود"],
   snapDownloadTitle: ["Download snapshot", "دانلود نسخه"],
   snapDownloadBody: [
@@ -199,7 +241,10 @@ export const history = {
     "نسخه با این رمز در قالب فایل ‎.gtm-backup رمزگذاری می‌شود؛ روی نصب تازه از پشتیبان‌گیری ← بازیابی برگردانده می‌شود.",
   ],
   snapDeleteTitle: ["Delete snapshot?", "نسخه حذف شود؟"],
-  snapDeleteBody: ["The file is removed from this server.", "فایل از این سرور حذف می‌شود."],
+  snapDeleteBody: [
+    "The file is removed from this server.",
+    "فایل از این سرور حذف می‌شود.",
+  ],
 
   promTitle: ["Metrics export (Prometheus)", "خروجی متریک (Prometheus)"],
   promIntro: [
@@ -212,10 +257,16 @@ export const history = {
     "به‌طور پیش‌فرض خاموش است. جمع‌کننده به توکن نیاز دارد و چیز دیگری در دسترس قرار نمی‌گیرد.",
   ],
   promBusy: ["Saving…", "در حال ذخیره…"],
-  promTokenOnce: ["Copy the token now — it is shown only once", "توکن را همین حالا کپی کنید؛ فقط یک بار نمایش داده می‌شود"],
+  promTokenOnce: [
+    "Copy the token now — it is shown only once",
+    "توکن را همین حالا کپی کنید؛ فقط یک بار نمایش داده می‌شود",
+  ],
   promEndpoint: ["Scrape address:", "آدرس جمع‌آوری:"],
   promRotate: ["New token", "توکن جدید"],
-  promRotateHelp: ["A new token replaces the old one at once.", "توکن جدید فوراً جای قبلی را می‌گیرد."],
+  promRotateHelp: [
+    "A new token replaces the old one at once.",
+    "توکن جدید فوراً جای قبلی را می‌گیرد.",
+  ],
   promHttpWarn: [
     "This panel uses HTTP: the token travels unencrypted. Scrape over a private network or enable HTTPS.",
     "این پنل با HTTP کار می‌کند و توکن بدون رمزگذاری منتقل می‌شود. از شبکهٔ خصوصی استفاده کنید یا HTTPS را فعال کنید.",

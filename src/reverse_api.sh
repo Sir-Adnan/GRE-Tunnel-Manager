@@ -19,17 +19,28 @@ gtm_api_reverse() {
         rathole)
             RATH_NAME=$name; RATH_ROLE=$role; RATH_HOST=$host; RATH_CONTROL=$control; RATH_PUBLIC=$public
             RATH_LOCAL_IP=$local_ip; RATH_LOCAL_PORT=$local_port; RATH_PROTO=$proto; RATH_TOKEN=$token; RATH_KEY=$key
-            if [[ $role == entrance ]]; then
+            RATH_TRANSPORT=$transport; RATH_CERT=''; RATH_TLS_KEY=''
+            if [[ $transport == tls || $transport == wss ]]; then
+                RATH_KEY=''; [[ $cert == - ]] || RATH_CERT=$cert; [[ $key == - ]] || RATH_TLS_KEY=$key
+            elif [[ $role == entrance && $transport != plain && $transport != websocket ]]; then
                 keys=$(rathole --genkey) || { gtm_unlock; return 1; }
                 RATH_KEY=$(awk '/^Private Key:/ {getline; print; exit}' <<< "$keys")
                 public_key=$(awk '/^Public Key:/ {getline; print; exit}' <<< "$keys")
                 gtm_rathole_key "$public_key" || { gtm_unlock; return 1; }
             fi
             gtm_rathole_create; result=$?
-            if ((result==0)) && [[ $role == entrance ]]; then printf 'Noise public key: %s\n' "$public_key"; fi;;
+            if ((result==0)) && [[ $role == entrance && -n $public_key ]]; then printf 'Noise public key: %s\n' "$public_key"; fi;;
+        backhaul)
+            BH_NAME=$name; BH_ROLE=$role; BH_HOST=$host; BH_CONTROL=$control; BH_PUBLIC=$public
+            BH_LOCAL_IP=$local_ip; BH_LOCAL_PORT=$local_port; BH_PROTO=$proto; BH_TRANSPORT=$transport; BH_TOKEN=$token
+            gtm_backhaul_create; result=$?;;
+        gost)
+            GT_NAME=$name; GT_ROLE=$role; GT_HOST=$host; GT_CONTROL=$control; GT_PUBLIC=$public
+            GT_LOCAL_IP=$local_ip; GT_LOCAL_PORT=$local_port; GT_PROTO=$proto; GT_TRANSPORT=$transport; GT_TOKEN=$token
+            gtm_gost_create; result=$?;;
         *) result=1;;
     esac
-    unset RATH_KEY RATH_TOKEN P_TOKEN keys token key
+    unset RATH_KEY RATH_TLS_KEY RATH_TOKEN P_TOKEN BH_TOKEN GT_TOKEN keys token key
     gtm_unlock
     return "$result"
 }
@@ -85,9 +96,13 @@ gtm_frp_create() {
 
 gtm_reverse_delete() {
     local id=$1 gateway
-    [[ $id =~ ^gtm-(frp|rathole)-(entrance|destination)-[a-zA-Z0-9_-]{1,32}$ ]] || return 1
-    [[ -f $GTM_SERVICE_DIR/$id.service && -f $GTM_CONFIG_DIR/$id.toml ]] || return 1
+    gtm_reverse_id "$id" || return 1
+    local config="$GTM_CONFIG_DIR/$id.toml"
+    [[ $id != gtm-gost-* ]] || config="$GTM_CONFIG_DIR/$id.yaml"
+    [[ -f $GTM_SERVICE_DIR/$id.service && -f $config ]] || return 1
     if [[ $id == gtm-rathole-* ]]; then gtm_rathole_cleanup "$id" && gtm_metadata_forget "$id"; return $?; fi
+    if [[ $id == gtm-backhaul-* ]]; then gtm_backhaul_cleanup "$id" && gtm_metadata_forget "$id"; return $?; fi
+    if [[ $id == gtm-gost-* ]]; then gtm_gost_cleanup "$id" && gtm_metadata_forget "$id"; return $?; fi
     systemctl disable --now "$id" || return 1
     if [[ $id == gtm-frp-entrance-* ]]; then
         gateway="gtm-gateway-${id#gtm-frp-entrance-}"
@@ -96,5 +111,6 @@ gtm_reverse_delete() {
             rm -f "$GTM_SERVICE_DIR/$gateway.service" "$GTM_CONFIG_DIR/$gateway.conf" || return 1
         fi
     fi
-    rm -f "$GTM_SERVICE_DIR/$id.service" "$GTM_CONFIG_DIR/$id.toml" && gtm_metadata_forget "$id" && systemctl daemon-reload
+    rm -f "$GTM_SERVICE_DIR/$id.service" "$GTM_CONFIG_DIR/$id.toml" && gtm_metadata_forget "$id" && systemctl daemon-reload || return 1
+    gtm_units_reset_stale
 }

@@ -126,6 +126,29 @@ func TestUpdateKeepsConfigurationAndCertificates(t *testing.T) {
 	h.host.Index(t, "systemctl stop "+BrokerUnit+" "+PanelUnit)
 }
 
+func TestUpdateReappliesSavedForwardingWithTheNewEngine(t *testing.T) {
+	h := newHarness(t)
+	h.freshInstall(PanelOptions{})
+	refresh := "/bin/bash " + h.path(Engine) + " --api kernel-refresh"
+	if strings.Contains(h.host.Log(), refresh) {
+		t.Fatal("a host without saved forwards must not be refreshed")
+	}
+	writeFile(t, h.path(Runner), "#!/usr/bin/env bash\n")
+	h.host.Calls = nil
+	if _, e := h.in.InstallPanel(context.Background(), PanelOptions{Source: h.pkg}); e != nil {
+		t.Fatal(e)
+	}
+	if h.host.Index(t, refresh) < h.host.Index(t, "systemctl enable --now "+BrokerUnit) {
+		t.Fatal("forwarding must be refreshed after the new release runs")
+	}
+	// A failed refresh keeps the update: the previous rules stay in place.
+	h.host.Calls = nil
+	h.host.Fail[refresh] = errors.New("nft failed")
+	if _, e := h.in.InstallPanel(context.Background(), PanelOptions{Source: h.pkg}); e != nil {
+		t.Fatalf("a failed refresh must not fail the update: %v", e)
+	}
+}
+
 func TestBrokenConfigurationStopsNothing(t *testing.T) {
 	h := newHarness(t)
 	h.freshInstall(PanelOptions{})
@@ -433,5 +456,20 @@ func TestOwnedPanelFileManifest(t *testing.T) {
 		if ownedPanelFile(p) != want {
 			t.Errorf("%s: want %v", p, want)
 		}
+	}
+}
+
+func TestAgentInstallEnrollsWithTheCodeFromTheCommand(t *testing.T) {
+	h := newHarness(t)
+	o, e := h.in.InstallAgent(context.Background(), h.pkg, AgentOptions{Operations: true, Code: "abc_DEF-123"})
+	if e != nil {
+		t.Fatalf("%v\n%s", e, h.host.Log())
+	}
+	h.host.Index(t, "runuser -u greagent -- "+h.pkg.Binary+" nodes enroll")
+	if len(h.host.Env) != 1 || h.host.Env[0] != "GTM_ENROLL_CODE=abc_DEF-123" || strings.Contains(h.host.Log(), "abc_DEF") {
+		t.Fatalf("the code must reach enrollment in the environment only: %v\n%s", h.host.Env, h.host.Log())
+	}
+	if o.Code != "" {
+		t.Fatal("the code was returned with the saved options")
 	}
 }

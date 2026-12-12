@@ -80,7 +80,7 @@ export function EngineUpdates({ run }: { run: (r: unknown) => Promise<void> }) {
         </Alert>
       )}
       {releases && (
-        <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="card-grid">
           {releases.map((r) => (
             <div
               key={r.id}
@@ -178,7 +178,7 @@ export function EngineUpdates({ run }: { run: (r: unknown) => Promise<void> }) {
             </DialogTitle>
             <DialogDescription>{t("engineUpdateConfirm")}</DialogDescription>
           </DialogHeader>
-          <p className="font-mono" dir="ltr">
+          <p className="ltr-value font-mono" dir="ltr">
             {selected?.installed} → {selected?.supported}
           </p>
           {error && (

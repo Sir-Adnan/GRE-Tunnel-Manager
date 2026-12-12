@@ -1,6 +1,6 @@
 # Server optimization
 
-The panel's **Optimization** page offers server-wide kernel and network-card settings for tunnel and forwarding servers: a [profile](#profiles) (Conservative, Balanced or Aggressive, for general use, many users or low latency) and five opt-in groups. Nothing changes until a group is reviewed and applied; any value can be [customized](#custom-values) within safe bounds. Every change is journaled, can be undone step by step, and **Reset everything** returns each setting to its original value and deletes the panel's files.
+The panel's **Optimization** page offers server-wide kernel and network-card settings for tunnel and forwarding servers: a [profile](#profiles) (Conservative, Balanced or Aggressive, for general use, many users, low latency or relaying abroad) and five opt-in groups. Nothing changes until a group is reviewed and applied; any value can be [customized](#custom-values) within safe bounds. Every change is journaled, can be undone step by step, and **Reset everything** returns each setting to its original value and deletes the panel's files.
 
 This module replaces the tuning menu of v1.3.7 and earlier; its values and method were not carried over. Settings applied with that menu are imported on the first change (see [Upgrading](#upgrading-from-v137)).
 
@@ -36,6 +36,7 @@ A profile is an intensity level and a goal. The page previews any profile before
 | General | Nothing beyond the level |
 | Many users | `ip_local_port_range` `16384 65535`, `tcp_max_tw_buckets` 262144 / 524288 / 1048576 by level, accept and SYN queues at least 16384 |
 | Low latency | `tcp_notsent_lowat` 16 KiB, UDP 120 s and UDP stream 300 s |
+| Relay abroad | Many users and Low latency together, for an entrance in Iran that relays many users to a server abroad; the foreign server usually fits General or Many users |
 
 Every profile lists the same keys. A key a profile does not use (the port range outside Many users, for example) is shown as **Not used by this profile** and stays at, or returns to, its original value.
 
@@ -53,7 +54,7 @@ A custom value that is worse than the server's original value (by the same never
 
 ## The page
 
-The top card is a control center: a ring with the share of the viewed profile already in place, the applied profile (or "Previewing another profile"), **Apply all** for every group with changes, **Review recommendations** for the groups that fit what this server runs, the profile as a three-stop intensity and three goal cards, and the server facts (memory, tracked flows, congestion control, uplinks). Groups follow as expandable rows with their own **Review & apply**; safety notes, undo history and the panel's files sit in a column beside them on wide screens. **More actions** also offers Apply all, Undo and Reset.
+The top card is a control center: a ring with the share of the viewed profile already in place, the applied profile (or "Previewing another profile"), **Apply all** for every group with changes, **Review recommendations** for the groups that fit what this server runs, the profile as a three-stop intensity and four goal cards, and the server facts (memory, tracked flows, congestion control, uplinks). Groups follow as expandable rows with their own **Review & apply**; safety notes, undo history and the panel's files sit in a column beside them on wide screens. **More actions** also offers Apply all, Undo and Reset.
 
 ## After applying
 
@@ -65,7 +66,7 @@ With Health monitoring on, the review offers **Undo automatically if tunnels go 
 
 ## Server DNS
 
-The page's **DNS** tab sets the server's own resolvers. It is not a kernel group: **Apply all**, **Undo** and **Reset** never change DNS, and it has its own restore. See [Port ranges, domain destinations and server DNS](PORTS-AND-DNS.md#server-dns-optimization--dns).
+The page's **DNS** tab sets the server's own resolvers: a suggestion for the server's role (Iran or abroad), a backup provider, optional DNS-over-TLS and a speed and answer test from the server. It is not a kernel group: **Apply all**, **Undo** and **Reset** never change DNS, and it has its own restore. See [Port ranges, domain destinations and server DNS](PORTS-AND-DNS.md#server-dns-optimization--dns).
 
 ## Groups and values
 
@@ -83,6 +84,9 @@ Fixes ping and jitter that rise over hours and clear after a reboot: the kernel 
 | `nf_conntrack_tcp_timeout_time_wait` / `fin_wait` / `close_wait` | 30 s | lower | Closing connections are freed quickly |
 | `nf_conntrack_udp_timeout` | 60 s | raise | One-way UDP mappings last a little longer |
 | `nf_conntrack_udp_timeout_stream` | 180 s | raise | WireGuard and QUIC sessions stay mapped |
+| `nf_conntrack_tcp_be_liberal` | 1 | raise | Long VPN connections survive a lossy or reordering link |
+
+`nf_conntrack_tcp_be_liberal` stops connection tracking from marking TCP segments outside the window it expects as invalid. A long international link or a GRE underlay retransmits and reorders segments; with the default `0` such segments are not NATed and a forward can stall until the client reconnects (videos keep playing from their buffer, new requests hang). Every forward also drops these segments itself (see [Firewall](FIREWALL.md#invalid-segments)), so turning this on mainly keeps them flowing instead of being dropped and retransmitted.
 
 A 1 GiB server gets 131072 flows (about 44 MiB if completely full; entries use memory only while connections exist), 4 GiB gets 524288. The limit is never set below the flows tracked right now.
 
@@ -167,7 +171,7 @@ When [ServerTools](https://github.com/Sir-Adnan/server-tools) is installed, the 
 
 ## Upgrading from v1.3.7
 
-`/etc/gre-manager/tuning.tsv` and `/etc/sysctl.d/99-z-gre-manager-owned.conf` from the old tuning menu are imported on the first apply or restore: their original values become the reset target (group *previous*), the old drop-in is replaced by the new one and both are copied to `backups/tuning-import-*`. Historical files of v13.x (`99-gre-tuning.conf`, `98-gre-highload.conf`) are retired separately; see [Retiring old installations](RETIRING-OLD-INSTALLS.md).
+`/etc/gre-manager/tuning.tsv` and `/etc/sysctl.d/99-z-gre-manager-owned.conf` from the old tuning menu are imported on the first apply or restore: their original values become the reset target (group *previous*), the old drop-in is replaced by the new one and both are copied to `backups/tuning-import-*`. Historical files of v13.x (`99-gre-tuning.conf`, `98-gre-highload.conf`) are retired separately; see [Retiring old installations](REMOVAL.md#retire-old-installations).
 
 ## Verification
 

@@ -1,4 +1,5 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useIndicator } from "@/lib/use-indicator";
 import { cn } from "@/lib/utils";
 
 export type SegmentedOption = {
@@ -22,6 +23,8 @@ export function Segmented({
   onChange: (value: string) => void;
   className?: string;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  useIndicator(row, '[data-state="on"]');
   // Radio-group keyboard model: one tab stop, arrows move and select (mirrored in RTL), Home/End jump.
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const index = options.findIndex((option) => option.value === value);
@@ -49,8 +52,13 @@ export function Segmented({
       .querySelectorAll<HTMLButtonElement>('[role="radio"]')
       [next]?.focus();
   }
+  // With nothing chosen yet the first option takes the tab stop.
+  const focusable = options.some((option) => option.value === value)
+    ? value
+    : options[0]?.value;
   return (
     <div
+      ref={row}
       onKeyDown={move}
       role="radiogroup"
       aria-label={label}
@@ -62,7 +70,7 @@ export function Segmented({
           type="button"
           role="radio"
           aria-checked={option.value === value}
-          tabIndex={option.value === value ? 0 : -1}
+          tabIndex={option.value === focusable ? 0 : -1}
           data-state={option.value === value ? "on" : "off"}
           onClick={() => onChange(option.value)}
         >

@@ -1,13 +1,16 @@
 package control
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/health"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/model"
 )
 
@@ -94,4 +97,32 @@ func (d *Demo) portTaken(c model.Connection) error {
 		}
 	}
 	return nil
+}
+
+// demoDials answers for the form's dry run: documentation addresses reply,
+// port 81 refuses and anything else behaves like an ordinary far server.
+type demoDials struct{}
+
+func (demoDials) Probe(_ context.Context, t health.Target) health.Result {
+	if t.Port == 81 {
+		return health.Result{Error: "refused"}
+	}
+	if strings.HasPrefix(t.Address, "192.0.2.") {
+		return health.Result{Error: "timeout"}
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(t.Address))
+	return health.Result{OK: true, RTT: 24 + float64(h.Sum32()%900)/10}
+}
+
+func (d *Demo) connectionTestDemo(c ConnectionTest) (json.RawMessage, error) {
+	p, e := c.plan()
+	if e != nil {
+		return nil, e
+	}
+	report := ConnectionTestReport{Conflicts: c.conflicts(p, d.inventory, ""), Targets: c.reach(context.Background(), demoDials{})}
+	if p.has(22) && oneOf(c.Protocol, "tcp", "both") {
+		report.Conflicts = append(report.Conflicts, PortConflict{Port: 22, Protocol: "tcp", Process: "sshd"})
+	}
+	return json.Marshal(report)
 }

@@ -348,6 +348,38 @@ grep -q '203.0.113.10,203.0.113.11' "$GTM_CONFIG_DIR/dns-cache.tsv" || exit 13
 ''', [record(engine='realm', targets='a.example:443@1')])
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
 
+    def test_refresh_follows_the_answer_ttl_unless_an_interval_is_set(self):
+        result = self.run_in(r'''
+gtm_prepare() { :; }; gtm_lock() { :; }; gtm_unlock() { :; }; gtm_preflight() { :; }
+gtm_kernel_apply() { :; }; gtm_relays_apply() { :; }
+ttl() { cat "$GTM_CONFIG_DIR/ttl" 2>/dev/null; }
+GTM_DNS_TTL_LOOKUP=ttl
+printf '120\n' > "$GTM_CONFIG_DIR/ttl"
+gtm_load_records && gtm_dns_ensure || exit 10
+grep -qx $'a.example\t4\t120' "$GTM_CONFIG_DIR/dns-ttl.tsv" || exit 11
+# The cache keeps the four-column format earlier releases read.
+[[ $(awk -F'\t' '{print NF}' "$GTM_CONFIG_DIR/dns-cache.tsv") == 4 ]] || exit 12
+gtm_dns_view | grep -qx $'name\ta.example\t4\t[0-9]*\t0\tall\t203.0.113.10,203.0.113.11\t120' || exit 13
+# A TTL of two minutes: not due after one minute, due after three.
+gtm_dns_refresh | grep -q $'\tcached\t' || exit 14
+sed -i "s/^a.example\t4\t[0-9]*\t/a.example\t4\t$(( $(date +%s) - 180 ))\t/" "$GTM_CONFIG_DIR/dns-cache.tsv"
+printf '3600\n' > "$GTM_CONFIG_DIR/ttl"
+gtm_dns_refresh | grep -q $'\tsame\t' || exit 15
+grep -qx $'a.example\t4\t3600' "$GTM_CONFIG_DIR/dns-ttl.tsv" || exit 16
+# Long TTLs are checked at least every 15 minutes; a failed TTL lookup keeps the last.
+rm "$GTM_CONFIG_DIR/ttl"
+GTM_DNS_LOADED=''; gtm_dns_load && [[ $(gtm_dns_interval a.example 4) == 15 ]] || exit 17
+gtm_dns_ttl_update a.example 4 && [[ ${GTM_DNS_TTL[a.example/4]} == 3600 ]] || exit 18
+# A fixed interval wins over the TTL; an unknown TTL means five minutes.
+gtm_api dns-policy a.example 2 all > /dev/null || exit 19
+GTM_DNS_LOADED=''; gtm_dns_load && [[ $(gtm_dns_interval a.example 4) == 2 ]] || exit 20
+gtm_api dns-policy a.example 0 all > /dev/null || exit 21
+GTM_DNS_LOADED=''; gtm_dns_load && unset 'GTM_DNS_TTL[a.example/4]' && [[ $(gtm_dns_interval a.example 4) == 5 ]] || exit 22
+gtm_api dns-policy a.example 61 all 2> /dev/null && exit 23
+exit 0
+''', [record(targets='a.example:443@1')])
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+
     def test_timer_follows_domain_records(self):
         result = self.run_in(r'''
 systemctl() { printf '%s\n' "$*" >> "$GTM_CONFIG_DIR/calls"; }
@@ -486,6 +518,39 @@ grep -q "zzz-other.conf" "$GTM_CONFIG_DIR/err" && grep -q 'previous configuratio
 # Ports, interfaces and TLS names in newer resolvectl output still verify.
 gtm_sysdns_resolved_query() { printf '1.1.1.1:53 1.0.0.1#cloudflare-dns.com\n'; }
 gtm_api dns-apply 1.1.1.1 1.0.0.1 || exit 17
+exit 0
+''')
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+
+
+    def test_encrypted_dns_needs_resolved_names_and_an_answer(self):
+        result = self.run_in(r'''
+mkdir -p "$GTM_CONFIG_DIR/run/systemd/resolve"; touch "$GTM_CONFIG_DIR/run/systemd/resolve/stub-resolv.conf" "$GTM_CONFIG_DIR/resolved-on"
+ln -s "$GTM_CONFIG_DIR/run/systemd/resolve/stub-resolv.conf" "$GTM_RESOLV"
+printf 'nameserver 10.0.0.53\n' > "$GTM_RESOLVED_UPSTREAM"
+drop=$GTM_RESOLVED_DIR/zz-gre-manager.conf
+gtm_sysdns_resolves() { [[ ! -f $GTM_CONFIG_DIR/tls-down ]]; }
+gtm_api dns-apply --tls=strict 1.1.1.1 2> "$GTM_CONFIG_DIR/err" && exit 10
+grep -q 'certificate name' "$GTM_CONFIG_DIR/err" || exit 11
+gtm_api dns-apply --tls=bogus 1.1.1.1 2> /dev/null && exit 12
+gtm_api dns-apply --tls=strict '1.1.1.1#bad_name' 2> /dev/null && exit 13
+gtm_api dns-apply --tls=strict 1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com || exit 14
+grep -qx 'DNS=1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com' "$drop" && grep -qx 'DNSOverTLS=yes' "$drop" || exit 15
+gtm_api dns-status > "$GTM_CONFIG_DIR/status"
+grep -qx $'tls\tstrict' "$GTM_CONFIG_DIR/status" && grep -qx $'servers\t1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com' "$GTM_CONFIG_DIR/status" || exit 16
+# No answer over TLS restores the previous drop-in.
+cp "$drop" "$GTM_CONFIG_DIR/before"; touch "$GTM_CONFIG_DIR/tls-down"
+gtm_api dns-apply --tls=opportunistic 9.9.9.9 2> "$GTM_CONFIG_DIR/err" && exit 17
+grep -q 'port 853' "$GTM_CONFIG_DIR/err" && cmp -s "$drop" "$GTM_CONFIG_DIR/before" || exit 18
+gtm_api dns-status | grep -qx $'tls\tstrict' || exit 19
+# Plain DNS drops names and turns a host-wide TLS setting off for these servers.
+gtm_api dns-apply 9.9.9.9#dns.quad9.net || exit 20
+grep -qx 'DNS=9.9.9.9' "$drop" && grep -qx 'DNSOverTLS=no' "$drop" && gtm_api dns-status | grep -qx $'tls\toff' || exit 21
+gtm_api dns-restore && [[ ! -e $GTM_CONFIG_DIR/dns/tls ]] && gtm_api dns-status | grep -qx $'tls\toff' || exit 22
+# A plain resolv.conf cannot encrypt.
+rm "$GTM_RESOLV"; printf 'nameserver 10.0.0.2\n' > "$GTM_RESOLV"
+gtm_api dns-apply --tls=strict 1.1.1.1#cloudflare-dns.com 2> "$GTM_CONFIG_DIR/err" && exit 23
+grep -q 'needs systemd-resolved' "$GTM_CONFIG_DIR/err" && grep -qx 'nameserver 10.0.0.2' "$GTM_RESOLV" || exit 24
 exit 0
 ''')
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)

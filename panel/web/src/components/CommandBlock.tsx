@@ -27,7 +27,9 @@ export function CommandBlock({ text }: { text: string }) {
         className="min-w-0 whitespace-pre-wrap text-start text-xs leading-6 [overflow-wrap:anywhere]"
         aria-label={t("command")}
       >
-        <code>{text}</code>
+        {/* A leading space (kept out of shell history) is copied, not shown:
+            it would wrap the first word onto its own line. */}
+        <code>{text.trimStart()}</code>
       </pre>
       {status && (
         <p className="text-xs text-muted-foreground" role="status">

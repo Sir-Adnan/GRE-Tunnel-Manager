@@ -48,6 +48,26 @@ func parseDNSRefresh(out string) []DNSRefresh {
 	return items
 }
 
+const dnsPolicyError = "choose a refresh interval of 1–60 minutes (or follow the TTL) and all or first address"
+
+// applyServers validates a dns-apply request: one to four servers and an
+// encrypted DNS mode (empty means off).
+func (in DNSInput) applyServers() ([]string, string, error) {
+	tls := in.TLS
+	if tls == "" {
+		tls = "off"
+	}
+	if !oneOf(tls, "off", "opportunistic", "strict") {
+		return nil, "", errors.New("encrypted DNS must be off, opportunistic or strict")
+	}
+	servers, e := in.servers(4)
+	if e != nil {
+		return nil, "", e
+	}
+	servers, e = tlsServers(servers, tls)
+	return servers, tls, e
+}
+
 func dnsFamily(f int) (string, error) {
 	switch f {
 	case 0, 4:
@@ -87,16 +107,16 @@ func (m *Manager) dns(ctx context.Context, r Request) (any, error) {
 		f, _ := strconv.Atoi(family)
 		return DNSResolve{Name: in.Name, Family: f, Addresses: addressList(out)}, nil
 	case "dns-apply":
-		servers, e := in.servers(4)
+		servers, tls, e := in.applyServers()
 		if e != nil {
 			return nil, e
 		}
-		return m.call(ctx, "dns-apply", "", servers...)
+		return m.call(ctx, "dns-apply", "", append([]string{"--tls=" + tls}, servers...)...)
 	case "dns-restore":
 		return m.call(ctx, "dns-restore", "")
 	case "dns-policy":
 		if in.Policy == nil || !in.Policy.valid() {
-			return nil, errors.New("choose a refresh interval of 1–60 minutes and all or first address")
+			return nil, errors.New(dnsPolicyError)
 		}
 		return m.call(ctx, "dns-policy", "", in.Policy.Name, strconv.Itoa(in.Policy.Every), in.Policy.Mode)
 	case "dns-refresh":

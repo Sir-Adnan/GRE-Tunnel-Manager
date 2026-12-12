@@ -19,6 +19,30 @@
     0 24px 48px -12px
       color-mix(in srgb, var(--shadow-color, #000) 35%, transparent);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Motion has three lengths: a control answering (fast), something arriving or
+     moving (base) and a value settling, such as a bar (slow). */
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 480ms;
+  /* Categorical series for charts, in fixed order. Checked for color blindness
+     and contrast on the card surface of every preset, so they do not follow
+     the preset's own hues; a connection keeps its slot, never its rank. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-other: #8b929c;
+}
+[data-style][data-mode="dark"] {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-other: #6f7681;
 }
 
 @layer base {
@@ -33,18 +57,15 @@
   html[data-mode="light"] {
     color-scheme: light;
   }
-  /* Narrow phones (and phones whose system text or display size is enlarged,
-     which narrows the page) scale spacing, icons, the header and the bottom
-     bar with the root size. Text keeps a floor (system.css), inputs stay at
-     16px and touch targets at 44px (forms.css), so only the chrome tightens. */
-  @media (max-width: 25.99rem) {
+  /* Phones scale spacing, icons, headings, the header and the bottom bar with
+     the root size, smoothly with the screen's width: 15px from about 448px,
+     14.2px on a 390px phone, 13.75px at 360px and 12.6px at 280px, which is
+     what a phone with an enlarged system display size reports. Text keeps a
+     floor (system.css), inputs stay at 16px and touch targets at 44px
+     (forms.css), so only the chrome tightens. */
+  @media (max-width: 39.99rem) {
     html {
-      font-size: 15px;
-    }
-  }
-  @media (max-width: 22.49rem) {
-    html {
-      font-size: 14.5px;
+      font-size: clamp(12.5px, 8.6px + 1.43vw, 15px);
     }
   }
   body {

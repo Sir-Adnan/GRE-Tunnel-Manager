@@ -84,18 +84,24 @@ func nodeCommand(ctx context.Context, args []string) error {
 			return e
 		}
 		if fs.NArg() != 0 {
-			return errors.New("invitation must be entered at the hidden terminal prompt")
+			return errors.New("invitation must be entered at the hidden terminal prompt or passed in " + nodes.EnrollCodeEnv)
 		}
-		if !term.IsTerminal(int(os.Stdin.Fd())) {
-			return errors.New("enrollment requires a terminal; never pass invitation secrets as arguments")
+		// The panel's copy-paste command passes the code in the environment.
+		code := strings.TrimSpace(os.Getenv(nodes.EnrollCodeEnv))
+		_ = os.Unsetenv(nodes.EnrollCodeEnv)
+		if code == "" {
+			if !term.IsTerminal(int(os.Stdin.Fd())) {
+				return errors.New("enrollment requires a terminal; never pass invitation secrets as arguments")
+			}
+			fmt.Print("One-time enrollment code (hidden): ")
+			b, e := term.ReadPassword(int(os.Stdin.Fd()))
+			fmt.Println()
+			if e != nil {
+				return e
+			}
+			code = strings.TrimSpace(string(b))
 		}
-		fmt.Print("One-time enrollment code (hidden): ")
-		b, e := term.ReadPassword(int(os.Stdin.Fd()))
-		fmt.Println()
-		if e != nil {
-			return e
-		}
-		if e = nodes.Enroll(ctx, *path, strings.TrimSpace(string(b))); e != nil {
+		if e := nodes.Enroll(ctx, *path, code); e != nil {
 			return e
 		}
 		fmt.Println("Agent enrolled. Identity saved privately; no remote writes are enabled.")

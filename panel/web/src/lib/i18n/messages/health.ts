@@ -4,8 +4,8 @@ import type { Messages } from "./types";
 export const health = {
   health: ["Health", "سلامت"],
   healthIntro: [
-    "Checks every destination, GRE peer and managed service on a schedule and keeps uptime, latency and outage history on this server. Off by default; while off, nothing runs in the background.",
-    "همهٔ مقصدها، طرف مقابل GRE و سرویس‌های مدیریت‌شده را به‌صورت دوره‌ای بررسی می‌کند و تاریخچهٔ آپتایم، تأخیر و قطعی را روی همین سرور نگه می‌دارد. به‌طور پیش‌فرض خاموش است و در حالت خاموش هیچ کاری در پس‌زمینه انجام نمی‌شود.",
+    "Live state, the likely cause of every problem, and the uptime and latency history of each path.",
+    "وضعیت زنده، علت احتمالی هر مشکل و تاریخچهٔ آپتایم و تأخیر هر مسیر.",
   ],
   healthMonitoring: ["Health monitoring", "پایش سلامت"],
   healthOffTitle: ["Health monitoring is off", "پایش سلامت خاموش است"],
@@ -14,7 +14,6 @@ export const health = {
     "برای دیدن وضعیت زنده، آپتایم و قطعی‌ها آن را روشن کنید. هر بررسی برای هر مقصد فقط یک اتصال TCP باز می‌کند (پیش از ارسال هر داده بسته می‌شود) یا یک پینگ می‌فرستد؛ مصرف CPU و RAM ناچیز است.",
   ],
   healthTurnOn: ["Turn on monitoring", "روشن کردن پایش"],
-  healthEvery: ["Every {n} s", "هر {n} ثانیه"],
   healthWaiting: [
     "Waiting for the first checks…",
     "در انتظار نخستین بررسی‌ها…",
@@ -41,24 +40,18 @@ export const health = {
     "1–90 days of hourly rollups and outages, in one bounded file.",
     "1 تا 90 روز خلاصهٔ ساعتی و قطعی‌ها، در یک فایل با حجم محدود.",
   ],
+  loadSection: ["Server load warning", "هشدار فشار سرور"],
+  loadHelp: [
+    "Warns when the average of a resource stays at or above its limit for this long, and again when it is back to normal. 0 turns one off.",
+    "وقتی میانگین مصرف در این مدت به حد تعیین‌شده برسد هشدار می‌دهد و بعد از عادی شدن هم خبر می‌دهد. 0 یعنی خاموش.",
+  ],
+  loadMinutes: ["For (minutes)", "مدت (دقیقه)"],
   healthUp: ["Up", "وصل"],
   healthDegraded: ["Degraded", "کند یا ناقص"],
   healthDown: ["Down", "قطع"],
   healthUnknown: ["Not checked yet", "هنوز بررسی نشده"],
-  healthUptime7d: ["Uptime · 7 days", "آپتایم · 7 روز"],
   healthUptime24hDetail: ["Last 24 h: {v}", "24 ساعت اخیر: {v}"],
-  healthTunnelsUp: ["Tunnels up", "تونل‌های وصل"],
-  healthTunnelsDetail: [
-    "{down} down · {degraded} degraded",
-    "{down} قطع · {degraded} کند یا ناقص",
-  ],
-  healthOpenOutages: ["Open outages", "قطعی‌های جاری"],
-  healthOpenNone: ["None right now", "در این لحظه هیچ"],
   healthLatency: ["Average latency", "میانگین تأخیر"],
-  healthLatencyDetail: [
-    "TCP connect or ping from this server",
-    "اتصال TCP یا پینگ از همین سرور",
-  ],
   healthStatusTab: ["Status", "وضعیت"],
   healthOutagesTab: ["Outages", "قطعی‌ها"],
   healthReportTab: ["Weekly report", "گزارش هفتگی"],
@@ -76,6 +69,7 @@ export const health = {
   healthKindTcp: ["TCP", "TCP"],
   healthKindIcmp: ["Ping", "پینگ"],
   healthKindService: ["Service", "سرویس"],
+  healthKindLink: ["Tunnel link", "اتصال تونل"],
   healthSince: ["Since {t}", "از {t}"],
   healthNoData: ["No data", "بدون داده"],
   healthHourCell: ["{t}: {v} uptime", "{t}: آپتایم {v}"],
@@ -108,6 +102,10 @@ export const health = {
   "reason_removed from configuration": [
     "Removed from configuration",
     "از پیکربندی حذف شد",
+  ],
+  "reason_not connected": [
+    "The other side is not connected",
+    "طرف مقابل وصل نیست",
   ],
   "reason_monitoring turned off": ["Monitoring turned off", "پایش خاموش شد"],
   healthReportWeek: ["Week", "هفته"],
@@ -151,10 +149,10 @@ export const health = {
   healthEntries: ["Entries", "رکوردها"],
   healthBuckets: ["Hash buckets", "سطل‌های هش"],
   healthEstablished: ["Idle TCP kept for", "نگهداری TCP بی‌ترافیک"],
-  healthCpu: ["Processor", "پردازنده"],
+  healthCpu: ["Server load", "فشار سرور"],
   healthCpuHelp: [
-    "Steal is CPU time the provider gave to other guests; softirq is packet processing. Values are since the previous check.",
-    "Steal زمانی از CPU است که میزبان به ماشین‌های دیگر داده؛ softirq پردازش بسته‌هاست. مقادیر نسبت به بررسی قبلی است.",
+    "Steal is CPU time the provider gave to other guests; softirq is packet processing. Processor values are since the previous check; memory and disk are in use now.",
+    "Steal زمانی از CPU است که میزبان به ماشین‌های دیگر داده؛ softirq پردازش بسته‌هاست. مقدارهای پردازنده از بررسی قبلی تا حالا است؛ حافظه و دیسک مقدار فعلی را نشان می‌دهند.",
   ],
   healthSinceLast: ["since the last check", "از بررسی قبلی"],
   healthAllGood: [
@@ -200,7 +198,7 @@ export const health = {
   ],
   healthSessions: ["{n} sessions", "{n} نشست"],
   healthBackup: ["Backup", "پشتیبان"],
-  healthLoss: ["Loss {v}", "اتلاف {v}"],
+  healthLoss: ["Loss {v}", "افت بسته {v}"],
   healthFailover: ["Failover", "جایگزینی خودکار"],
   healthFailoverExcluded: [
     "Destination {list} gets no new connections until it recovers.",
@@ -264,14 +262,6 @@ export const health = {
     "فوروارد مناسبی نیست. این گزینه به فوروارد فعال nftables یا iptables با دو مقصد یا بیشتر نیاز دارد؛ HAProxy خودش مقصدهایش را بررسی می‌کند.",
   ],
   healthFailoverDestinations: ["{n} destinations", "{n} مقصد"],
-  healthAttention: [
-    "{n} tunnels need attention",
-    "{n} تونل نیاز به بررسی دارد",
-  ],
-  healthAllUp: [
-    "All monitored tunnels are up",
-    "همهٔ تونل‌های پایش‌شده وصل هستند",
-  ],
   latTitle: ["Latency history", "تاریخچهٔ تأخیر"],
   latHelp: [
     "Average round trip of the health checks, its peak band and failed checks.",
@@ -284,8 +274,8 @@ export const health = {
   latRange_30d: ["30 days", "30 روز"],
   latMean: ["Average", "میانگین"],
   latPeak: ["Peak", "بیشینه"],
-  latJitter: ["Jitter", "نوسان"],
-  latLoss: ["Loss", "اتلاف"],
+  latJitter: ["Jitter", "جیتر"],
+  latLoss: ["Loss", "افت بسته"],
   latEmpty: [
     "No checks in this range yet. History grows with every health check.",
     "هنوز بررسی‌ای در این بازه نیست. تاریخچه با هر بررسی سلامت کامل‌تر می‌شود.",
@@ -298,5 +288,180 @@ export const health = {
     "Nothing matches this filter. Choose All to see every connection.",
     "موردی با این فیلتر نیست. برای دیدن همه، «همه» را انتخاب کنید.",
   ],
-  healthAllClear: ["Every check is passing", "همهٔ بررسی‌ها موفق است"],
+
+  heroAllUp: ["All {n} paths are healthy", "هر {n} مسیر سالم است"],
+  heroWaiting: ["Waiting for the first checks", "در انتظار نخستین بررسی‌ها"],
+  heroOneDown: [
+    "{up} of {n} healthy; {name} is down",
+    "{up} از {n} سالم؛ {name} قطع است",
+  ],
+  heroOneDegraded: [
+    "{up} of {n} healthy; {name} is slow or partly down",
+    "{up} از {n} سالم؛ {name} کند یا ناقص است",
+  ],
+  heroOneBlocked: [
+    "{up} of {n} healthy; the firewall blocks {name}",
+    "{up} از {n} سالم؛ فایروال جلوی {name} را گرفته",
+  ],
+  heroProblems: [
+    "{up} of {n} healthy; {k} need attention",
+    "{up} از {n} سالم؛ {k} مورد نیاز به بررسی دارد",
+  ],
+  heroChecked: [
+    "Checked {t} ago · every {n} s",
+    "آخرین بررسی {t} پیش · هر {n} ثانیه",
+  ],
+  heroQuality: ["Average quality", "میانگین کیفیت"],
+  healthSpan: ["Timeline", "بازهٔ خط زمان"],
+  axisNow: ["now", "الان"],
+
+  problemsTitle: ["Fix these first", "اول این‌ها را درست کنید"],
+  cause_engineMissing: ["Its engine is not installed", "موتور آن نصب نیست"],
+  cause_engineMissingHelp: [
+    "The service cannot start without it. Install the engine, then it starts by itself.",
+    "سرویس بدون موتور اجرا نمی‌شود. موتور را نصب کنید تا خودش راه بیفتد.",
+  ],
+  cause_serviceStopped: [
+    "Its service on this server stopped",
+    "سرویس آن روی همین سرور متوقف شده",
+  ],
+  cause_serviceStoppedHelp: [
+    "Open it to read the log and start {unit} again.",
+    "آن را باز کنید، گزارش را ببینید و {unit} را دوباره اجرا کنید.",
+  ],
+  cause_firewallBlocked: [
+    "This server's firewall blocks it",
+    "فایروال همین سرور جلوی آن را گرفته",
+  ],
+  cause_firewallBlockedHelp: [
+    "One button on the Firewall page opens the way, for panel connections only.",
+    "یک دکمه در صفحهٔ فایروال راه را باز می‌کند، فقط برای اتصال‌های پنل.",
+  ],
+  cause_thisServer: [
+    "Nothing answers: look at this server first",
+    "هیچ مسیری پاسخ نمی‌دهد: اول همین سرور را ببینید",
+  ],
+  cause_thisServerHelp: [
+    "Every path failed at once, so this server's own network or its provider is the likely cause, not the far servers.",
+    "همهٔ مسیرها با هم قطع شده‌اند؛ پس احتمالاً مشکل از شبکهٔ همین سرور یا دیتاسنتر آن است، نه سرورهای دور.",
+  ],
+  cause_tunnelDown: [
+    "The tunnel it uses is down",
+    "تونلی که از آن می‌گذرد قطع است",
+  ],
+  cause_tunnelDownHelp: [
+    "It goes through {name}. Once that tunnel is back, this recovers too.",
+    "این اتصال از {name} می‌گذرد. با وصل شدن آن تونل، این هم برمی‌گردد.",
+  ],
+  cause_waiting: ["Waiting for the other server", "در انتظار سرور مقابل"],
+  cause_waitingHelp: [
+    "This side is ready. Set up the other side with the same key and it connects.",
+    "این طرف آماده است. طرف مقابل را با همان کلید راه بیندازید تا وصل شود.",
+  ],
+  cause_linkLost: [
+    "The other server disconnected",
+    "ارتباط سرور مقابل قطع شده",
+  ],
+  cause_linkLostHelp: [
+    "{address} no longer holds its connection. Check that server and its tunnel service first.",
+    "{address} دیگر وصل نیست. اول آن سرور و سرویس تونلش را بررسی کنید.",
+  ],
+  cause_ipBlocked: [
+    "The path is probably blocked, not the server",
+    "احتمالاً مسیر مسدود شده، نه سرور",
+  ],
+  cause_ipBlockedHelp: [
+    "{node} is online and talks to this panel, but does not answer on {address} from here. Its IP or port may be filtered: try another port, another IP or another tunnel method.",
+    "{node} آنلاین است و با پنل حرف می‌زند، اما از اینجا روی {address} پاسخ نمی‌دهد. شاید آی‌پی یا پورت آن فیلتر شده باشد: پورت، آی‌پی یا روش تونل دیگری را امتحان کنید.",
+  ],
+  cause_greBlocked: [
+    "GRE does not pass, but the server is up",
+    "GRE رد نمی‌شود، ولی سرور روشن است",
+  ],
+  cause_greBlockedHelp: [
+    "{address} answers another way. Either the tunnel is off on that server or a provider drops GRE; GRE inside UDP or a reverse tunnel gets around that.",
+    "{address} از راه دیگری پاسخ می‌دهد. یا تونل روی آن سرور خاموش است یا دیتاسنتر جلوی GRE را گرفته؛ GRE داخل UDP یا تونل معکوس این مشکل را دور می‌زند.",
+  ],
+  cause_farServerDown: [
+    "The far server does not answer",
+    "سرور دور پاسخ نمی‌دهد",
+  ],
+  cause_farServerDownHelp: [
+    "No path to {address} works. Check that it is on, that its firewall allows this server, and that its IP is not filtered.",
+    "هیچ مسیری به {address} کار نمی‌کند. ببینید روشن است، فایروالش این سرور را راه می‌دهد و آی‌پی آن فیلتر نشده باشد.",
+  ],
+  cause_refused: [
+    "The server is up, but the port is closed",
+    "سرور روشن است، ولی پورت بسته است",
+  ],
+  cause_refusedHelp: [
+    "{address} refuses port {port}: the program behind it is stopped or listens on another port.",
+    "{address} پورت {port} را رد می‌کند: برنامهٔ پشت آن متوقف است یا روی پورت دیگری گوش می‌دهد.",
+  ],
+  cause_maintenance: ["In HAProxy maintenance", "در حالت نگهداری HAProxy"],
+  cause_maintenanceHelp: [
+    "Someone put this destination in maintenance; it gets no connections until that ends.",
+    "این مقصد دستی در حالت نگهداری گذاشته شده و تا پایان آن اتصالی نمی‌گیرد.",
+  ],
+  cause_noAnswer: [
+    "This port does not answer, the server does",
+    "این پورت پاسخ نمی‌دهد، ولی سرور پاسخ می‌دهد",
+  ],
+  cause_noAnswerHelp: [
+    "Other paths to {address} work. A firewall there or on the way drops this port.",
+    "مسیرهای دیگر به {address} کار می‌کنند. فایروال آن سرور یا مسیر این پورت را دور می‌ریزد.",
+  ],
+  cause_someDown: ["Some destinations are down", "بعضی مقصدها قطع‌اند"],
+  cause_someDownHelp: [
+    "{n} of {total} destinations do not answer. The others still carry its traffic.",
+    "{n} از {total} مقصد پاسخ نمی‌دهد. بقیه همچنان ترافیک را می‌برند.",
+  ],
+  cause_slow: ["Answers slowly", "دیر پاسخ می‌دهد"],
+  cause_slowHelp: [
+    "The round trip is long right now. If it keeps up outside busy hours, try another path or method.",
+    "زمان رفت و برگشت الان زیاد است. اگر بیرون از ساعت‌های شلوغ هم ادامه داشت، مسیر یا روش دیگری را امتحان کنید.",
+  ],
+  cause_jitter: ["Its ping jumps around", "پینگ آن بالا و پایین می‌پرد"],
+  cause_jitterHelp: [
+    "Calls and games suffer first. A congested line or a busy server is the usual cause.",
+    "تماس و بازی زودتر از بقیه آسیب می‌بینند. معمولاً خط شلوغ یا سرور پرکار علت آن است.",
+  ],
+  cause_loss: ["It loses packets", "بسته‌ها در راه گم می‌شوند"],
+  cause_lossHelp: [
+    "Downloads slow down and calls break up. The Tunnel Lab shows which method loses the least on this line.",
+    "دانلود کند و تماس قطع‌ووصل می‌شود. آزمایشگاه تونل نشان می‌دهد کدام روش روی این خط کمترین افت را دارد.",
+  ],
+  cause_unknown: ["Needs a closer look", "نیاز به بررسی دقیق‌تر دارد"],
+  cause_unknownHelp: [
+    "Run the guided check to find where it stops.",
+    "بررسی گام‌به‌گام را اجرا کنید تا معلوم شود کجا متوقف می‌شود.",
+  ],
+  causeOpenEngines: ["Install the engine", "نصب موتور"],
+  causeOpenConnection: ["Open the connection", "باز کردن اتصال"],
+  causeOpenTunnel: ["Open the tunnel", "باز کردن تونل"],
+  causeOpenFirewall: ["Fix in Firewall", "رفع در فایروال"],
+  causeOpenServer: ["Check this server", "بررسی همین سرور"],
+  causeTryLab: ["Find a better method", "پیدا کردن روش بهتر"],
+
+  dailyTitle: ["Busy hours", "ساعت‌های شلوغ"],
+  dailyHelp: [
+    "Average ping in each hour of the day over the last week.",
+    "میانگین پینگ هر ساعت از شبانه‌روز در یک هفتهٔ گذشته.",
+  ],
+  dailyWaiting: [
+    "Shown after about a day of checks.",
+    "پس از حدود یک روز پایش نمایش داده می‌شود.",
+  ],
+  dailyCalm: [
+    "Ping is about the same all day.",
+    "پینگ در تمام ساعت‌های روز تقریباً یکسان است.",
+  ],
+  dailyBusy: [
+    "Slower from {a} to {b}, by about {ms} ms.",
+    "از {a} تا {b} کندتر است؛ حدود {ms} میلی‌ثانیه بیشتر.",
+  ],
+  dailyBusyLoss: [
+    "Slower from {a} to {b}, by about {ms} ms, with {loss} packet loss.",
+    "از {a} تا {b} کندتر است؛ حدود {ms} میلی‌ثانیه بیشتر و {loss} افت بسته.",
+  ],
 } satisfies Messages;

@@ -1,58 +1,35 @@
-// The Traffic page's first view: what is moving now (live), who moves it
-// (busiest), and how much this cycle (totals and quotas). When usage
-// collection is off, one card explains it and turns it on.
-import { useContext, useMemo } from "react";
-import {
-  Activity,
-  ArrowDown,
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  Gauge,
-  Loader2,
-  Sigma,
-  Trophy,
-} from "lucide-react";
+// The live half of the Traffic page: what is moving now and who moves it.
+// When usage collection is off, one card explains it and turns it on.
+import { useContext } from "react";
+import { Activity, ArrowDown, ArrowUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { EngineGlyph } from "@/components/shared";
 import { HelpTip } from "@/components/help";
-import { Sparkline } from "@/components/Sparkline";
-import type { Metrics } from "@/lib/api";
+import { LivePace } from "@/components/LivePace";
 import { bitRate, number, trafficBytes } from "@/lib/format";
 import { LocaleContext, useT } from "@/lib/i18n";
-import { sparkPath, sparkSamples } from "@/lib/sparkline";
-import { cycleUsage, quotaUsage } from "./accounting";
-import { useBusiest, useLive } from "./use-live";
+import { Busiest } from "./Busiest";
+import { LiveChart } from "./LiveChart";
+import { useLive } from "./use-live";
 import type { TrafficResource } from "./resources";
 
-export function TrafficOverview({
-  metrics,
+/** What is moving now: the combined speed over the last minute and the busiest connections. */
+export function LiveOverview({
   resources,
-  busy,
-  onEnable,
   onDetails,
 }: {
-  metrics?: Metrics;
   resources: TrafficResource[];
-  busy: boolean;
-  onEnable: () => void;
   onDetails: (id: string) => void;
 }) {
-  if (!metrics) return <Skeleton className="h-56 w-full rounded-xl" />;
-  if (!metrics.settings.enabled)
-    return <CollectionOff busy={busy} onEnable={onEnable} />;
   return (
     <div className="traffic-overview">
       <LivePanel />
       <Busiest resources={resources} onDetails={onDetails} />
-      <CycleSummary metrics={metrics} resources={resources} />
     </div>
   );
 }
 
-function CollectionOff({
+export function CollectionOff({
   busy,
   onEnable,
 }: {
@@ -83,6 +60,18 @@ function CollectionOff({
   );
 }
 
+/** A speed with its unit set smaller, so the digits lead. */
+function Speed({ value }: { value?: number }) {
+  const locale = useContext(LocaleContext);
+  const [figure, unit] = bitRate(value, locale).split(" ");
+  return (
+    <bdi dir="ltr">
+      {figure}
+      {unit && <small> {unit}</small>}
+    </bdi>
+  );
+}
+
 function LivePanel() {
   const t = useT(),
     locale = useContext(LocaleContext);
@@ -100,18 +89,17 @@ function LivePanel() {
             <CardTitle>{t("liveThroughput")}</CardTitle>
             <HelpTip>{t("liveThroughputHelp")}</HelpTip>
           </div>
-          <span
-            className="traffic-live-state"
-            data-ready={live.ready || undefined}
-          >
-            <span className="live-dot" aria-hidden />
-            {live.ready
-              ? t("liveActive").replace("{n}", number(active, locale))
-              : t("liveMeasuring")}
-          </span>
+          <div className="flex items-center gap-3">
+            {live.ready && (
+              <span className="text-xs text-muted-foreground">
+                {t("liveActive").replace("{n}", number(active, locale))}
+              </span>
+            )}
+            <LivePace state={live.ready ? undefined : "liveMeasuring"} />
+          </div>
         </div>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className="flex flex-1 flex-col gap-4">
         <dl className="traffic-readouts">
           {(
             [
@@ -119,15 +107,13 @@ function LivePanel() {
               ["sent", ArrowUp, sent],
             ] as const
           ).map(([key, Icon, value]) => (
-            <div key={key} className="traffic-readout" data-dir={key}>
+            <div key={key} data-dir={key}>
               <dt>
                 <Icon aria-hidden />
                 {t(key)}
               </dt>
-              <dd className="traffic-readout-value">
-                <bdi dir="ltr">
-                  {bitRate(live.ready ? value : null, locale)}
-                </bdi>
+              <dd>
+                <Speed value={live.ready ? value : undefined} />
               </dd>
               <dd className="traffic-readout-detail">
                 <bdi dir="ltr">
@@ -138,228 +124,26 @@ function LivePanel() {
               </dd>
             </div>
           ))}
+          <div className="traffic-readout-peak">
+            <dt>{t("livePeak")}</dt>
+            <dd>
+              <Speed
+                value={
+                  live.ready && live.total.received.length
+                    ? Math.max(
+                        ...live.total.received.map(
+                          (v, i) => v + (live.total.sent[i] ?? 0),
+                        ),
+                      )
+                    : undefined
+                }
+              />
+            </dd>
+            <dd className="traffic-readout-detail">{t("livePeakHelp")}</dd>
+          </div>
         </dl>
         <LiveChart received={live.total.received} sent={live.total.sent} />
       </CardContent>
     </Card>
-  );
-}
-
-/** Two series over the last minute: received as an area, sent as a line. */
-function LiveChart({
-  received,
-  sent,
-}: {
-  received: readonly number[];
-  sent: readonly number[];
-}) {
-  const width = 300,
-    height = 88;
-  const max = Math.max(1, ...received, ...sent) * 1.15;
-  const down = sparkPath(received, width, height, max);
-  const up = sparkPath(sent, width, height, max);
-  const start = width - (width / (sparkSamples - 1)) * (received.length - 1);
-  return (
-    <div className="traffic-chart" dir="ltr" aria-hidden>
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-        {[0.25, 0.5, 0.75].map((y) => (
-          <line
-            key={y}
-            className="traffic-chart-grid"
-            x1="0"
-            x2={width}
-            y1={height * y}
-            y2={height * y}
-          />
-        ))}
-        {down && (
-          <>
-            <path
-              className="traffic-chart-area"
-              d={`${down} L${width} ${height} L${start.toFixed(1)} ${height} Z`}
-            />
-            <path className="traffic-chart-down" d={down} />
-          </>
-        )}
-        {up && <path className="traffic-chart-up" d={up} />}
-      </svg>
-    </div>
-  );
-}
-
-function Busiest({
-  resources,
-  onDetails,
-}: {
-  resources: TrafficResource[];
-  onDetails: (id: string) => void;
-}) {
-  const t = useT(),
-    locale = useContext(LocaleContext);
-  const live = useLive();
-  const rows = useBusiest(5);
-  const top = rows[0]?.total || 1;
-  const Chevron = locale === "fa" ? ChevronLeft : ChevronRight;
-  return (
-    <Card className="traffic-busiest">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Gauge className="size-4" aria-hidden />
-          {t("busiestNow")}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {!live.ready ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-10 w-full" />
-            ))}
-          </div>
-        ) : rows.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            {t("busiestEmpty")}
-          </p>
-        ) : (
-          <ol className="traffic-rank">
-            {rows.map((r) => {
-              const resource = resources.find((x) => x.id === r.id);
-              return (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    className="traffic-rank-row"
-                    onClick={() => onDetails(r.id)}
-                  >
-                    <span className="traffic-rank-name">
-                      <EngineGlyph
-                        engine={resource?.engine || "gre"}
-                        className="size-3.5 shrink-0 text-muted-foreground"
-                      />
-                      <span className="truncate">{resource?.name || r.id}</span>
-                    </span>
-                    <span className="traffic-rank-rate">
-                      <bdi dir="ltr">{bitRate(r.total, locale)}</bdi>
-                    </span>
-                    <Chevron aria-hidden className="traffic-rank-chevron" />
-                    <span className="traffic-rank-bar" aria-hidden>
-                      <span
-                        style={{ inlineSize: `${(100 * r.total) / top}%` }}
-                      />
-                    </span>
-                    <Sparkline
-                      values={live.trends[r.id] ?? []}
-                      className="traffic-rank-spark"
-                    />
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function CycleSummary({
-  metrics,
-  resources,
-}: {
-  metrics: Metrics;
-  resources: TrafficResource[];
-}) {
-  const t = useT(),
-    locale = useContext(LocaleContext);
-  const summary = useMemo(() => {
-    let received = 0,
-      sent = 0,
-      watched = 0,
-      top = { id: "", total: 0 };
-    let counted = 0,
-      tunnels = 0;
-    for (const [id, c] of Object.entries(metrics.counters)) {
-      const policy = metrics.policies?.[id];
-      if (policy?.limit && quotaUsage(c, policy).percent >= 80) watched++;
-      // GRE interface counters carry the same bytes as the forwards over
-      // them: shown per tunnel, never added to the totals.
-      if (c.source === "interface") {
-        tunnels++;
-        continue;
-      }
-      counted++;
-      const u = cycleUsage(c);
-      received += u.received;
-      sent += u.sent;
-      if (u.received + u.sent > top.total)
-        top = { id, total: u.received + u.sent };
-    }
-    return { received, sent, watched, top, counted, tunnels };
-  }, [metrics]);
-  const total = summary.received + summary.sent;
-  const topName =
-    resources.find((r) => r.id === summary.top.id)?.name || summary.top.id;
-  const tiles = [
-    {
-      key: "received",
-      icon: ArrowDown,
-      value: trafficBytes(summary.received, locale),
-      detail: t("cycleTotals"),
-    },
-    {
-      key: "sent",
-      icon: ArrowUp,
-      value: trafficBytes(summary.sent, locale),
-      detail: t("cycleTotals"),
-    },
-    {
-      key: "total",
-      icon: Sigma,
-      value: trafficBytes(total, locale),
-      detail:
-        t("trackedCount").replace("{n}", number(summary.counted, locale)) +
-        (summary.tunnels
-          ? ` · ${t("tunnelsSeparate").replace("{n}", number(summary.tunnels, locale))}`
-          : ""),
-    },
-    {
-      key: "topUser",
-      icon: Trophy,
-      value: summary.top.id ? topName : "—",
-      detail: summary.top.id
-        ? `${trafficBytes(summary.top.total, locale)} · ${t(
-            "shareOfTotal",
-          ).replace(
-            "{p}",
-            `${number(total ? (100 * summary.top.total) / total : 0, locale)}%`,
-          )}`
-        : summary.watched
-          ? t("quotaWatchBody").replace("{n}", number(summary.watched, locale))
-          : t("quotaWatchClear"),
-      text: true,
-    },
-  ];
-  return (
-    <dl className="traffic-tiles">
-      {tiles.map(({ key, icon: Icon, value, detail, text }) => (
-        <div key={key} className="traffic-tile">
-          <dt>
-            <Icon aria-hidden />
-            {t(key)}
-          </dt>
-          <dd className="traffic-tile-value" data-text={text || undefined}>
-            <bdi dir={text ? "auto" : "ltr"}>{value}</bdi>
-          </dd>
-          <dd className="traffic-tile-detail">
-            <bdi>{detail}</bdi>
-          </dd>
-        </div>
-      ))}
-      {summary.watched > 0 && (
-        <p className="traffic-tiles-note" role="status">
-          {t("quotaWatch")}:{" "}
-          {t("quotaWatchBody").replace("{n}", number(summary.watched, locale))}
-        </p>
-      )}
-    </dl>
   );
 }

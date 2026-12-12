@@ -113,6 +113,8 @@ export function ServerPressure({ host }: { host?: HostPressure }) {
                 ["healthSteal", host.steal_percent, 5, 10],
                 ["healthSoftirq", host.softirq_percent, 15, 25],
                 ["healthIowait", host.iowait_percent, 10, 25],
+                ["vitalMemory", host.memory_percent, 80, 90],
+                ["load_disk", host.disk_percent, 80, 90],
               ] as const
             ).map(([key, value, warn, danger]) => (
               <div key={key} className="flex flex-col gap-1.5">

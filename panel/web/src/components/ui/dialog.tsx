@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { quietOpenFocus } from "@/lib/focus";
+import { useBackClose } from "@/lib/use-back-close";
 import { cn } from "cn";
 import { Dialog as DialogPrimitive } from "radix-ui";
 
@@ -12,6 +13,8 @@ import { useSheetDrag } from "@/hooks/use-sheet-drag";
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  // The browser's Back button closes it, like Escape (lib/back-layers).
+  useBackClose(props.open ?? false, () => props.onOpenChange?.(false));
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 

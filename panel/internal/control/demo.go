@@ -21,27 +21,30 @@ type Demo struct {
 	inventory Inventory
 	counter   int
 	metrics   MetricsView
+	usage     usageLog
 	configs   map[string]string
 	ops       *demoOps
 	optimizer *demoOptimizer
 	notices   *notify.Center
 	points    []demoPoint
 	snaps     *demoSnapshots
+	restored  *RestoreRun
 	prom      *Prometheus
 	extra     *demoExtras
 	admin     *demoAdmin
+	grePoints *demoGREPoints
 }
 
 func NewDemo() *Demo {
-	d := &Demo{counter: 4, inventory: Inventory{Presets: model.Presets(), Version: version.Number, Demo: true, Host: Host{Hostname: "edge-01", OS: "Ubuntu 24.04 LTS", Addresses: []string{"203.0.113.10", "2001:db8::10"}, Uptime: "72h0m", MemoryTotal: 1073741824, MemoryAvailable: 805306368, Load: "0.03 0.02 0.01"}, Capabilities: model.Capabilities(), Resources: []Resource{}, Components: []Component{{ID: "nftables", Installed: true}, {ID: "iptables", Installed: true}, {ID: "haproxy", Installed: true}, {ID: "realm", Installed: true}, {ID: "frp", Installed: false}, {ID: "rathole", Installed: false}}}}
+	d := &Demo{counter: 4, inventory: Inventory{Presets: model.Presets(), Version: version.Number, Demo: true, Host: Host{Hostname: "edge-01", OS: "Ubuntu 24.04 LTS", Addresses: []string{"203.0.113.10", "2001:db8::10"}, Uptime: "72h0m", MemoryTotal: 1073741824, MemoryAvailable: 805306368, Load: "0.03 0.02 0.01"}, Capabilities: model.Capabilities(), Resources: []Resource{}, Components: []Component{{ID: "nftables", Installed: true}, {ID: "iptables", Installed: true}, {ID: "haproxy", Installed: true}, {ID: "realm", Installed: true}, {ID: "frp", Installed: false}, {ID: "rathole", Installed: false}, {ID: "backhaul", Installed: true}, {ID: "gost", Installed: false}}}}
 	d.inventory.EngineProfiles = model.EngineProfiles()
 	for index := range d.inventory.Components {
 		c := &d.inventory.Components[index]
-		c.Version = map[string]string{"haproxy": "2.8.5", "nftables": "1.0.9", "iptables": "1.8.10", "realm": "2.9.6"}[c.ID]
+		c.Version = map[string]string{"haproxy": "2.8.5", "nftables": "1.0.9", "iptables": "1.8.10", "realm": "2.9.6", "backhaul": "0.7.2"}[c.ID]
 		c.Compatibility = compatibility(c.ID, c.Version)
 	}
 	for index, engine := range []string{"haproxy", "nftables", "realm"} {
-		c := model.Connection{ID: fmt.Sprintf("F%06d", index+1), Name: []string{"Reality · Frankfurt", "WireGuard · Stockholm", "Private relay"}[index], Engine: engine, Protocol: []string{"tcp", "udp", "both"}[index], Bind: "203.0.113.10", Ports: []string{"443", "51820", "8443"}[index], Strategy: "single", Enabled: true, SNAT: "masquerade", Interface: "any", Targets: []model.Target{{IP: []string{"198.51.100.20", "198.51.100.30", "198.51.100.40"}[index], Port: []int{443, 51820, 8443}[index], Weight: 1}}, Options: map[string]string{}, Status: "active"}
+		c := model.Connection{ID: fmt.Sprintf("F%06d", index+1), Name: []string{"Reality · Frankfurt", "WireGuard · Stockholm", "Private relay"}[index], Engine: engine, Protocol: []string{"tcp", "udp", "both"}[index], Bind: "203.0.113.10", Ports: []string{"443", "51820", "8443"}[index], Strategy: "single", Enabled: true, SNAT: "masquerade", Interface: "any", Targets: []model.Target{{IP: []string{"198.51.100.21", "198.51.100.30", "10.0.7.1"}[index], Port: []int{443, 51820, 8443}[index], Weight: 1}}, Options: map[string]string{}, Status: "active"}
 		c.Name = []string{"Reality Frankfurt", "WireGuard Stockholm", "Private relay"}[index]
 		rows, _ := c.Rows(c.ID)
 		c.Revision = model.Revision(rows[0])
@@ -53,7 +56,7 @@ func NewDemo() *Demo {
 		pool.Revision = model.Revision(rows[0])
 		d.inventory.Connections = append(d.inventory.Connections, pool)
 	}
-	d.metrics = demoMetrics(d.inventory, time.Now().UTC())
+	d.metrics, d.usage = demoTraffic(demoResources(d.inventory), time.Now().UTC())
 	return d
 }
 func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
@@ -84,6 +87,12 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 		return d.notificationsDemo(r)
 	case "history", "history-review", "history-restore":
 		return d.historyDemo(r)
+	case "gre-create", "gre-update", "gre-create-many", "gre-history", "gre-restore", "gre-options":
+		v, e := d.greDemo(r)
+		if e != nil {
+			return nil, e
+		}
+		return json.Marshal(v)
 	case "diagnose":
 		return d.diagnoseDemo(r.Health.Owner)
 	case "connection-path":
@@ -100,13 +109,25 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 		return d.safeDemo(r)
 	case "health-protect":
 		return json.Marshal(map[string]bool{"ok": true})
+	case "connection-test":
+		return d.connectionTestDemo(r.Test)
 	case "gre-quality":
 		if !greID.MatchString(r.Health.Owner) {
 			return nil, errors.New("the quality test runs on GRE tunnels")
 		}
 		return json.Marshal(runQuality(context.Background(), demoPinger{n: new(int)}, r.Health.Owner, "10.0.1.2", 0))
+	case "backup-progress":
+		return json.Marshal(d.demoRestore(time.Now().UTC()))
+	case "backup-activate":
+		v, e := d.demoActivate(time.Now().UTC())
+		if e != nil {
+			return nil, e
+		}
+		return json.Marshal(v)
 	case "snapshots", "snapshots-configure", "snapshots-run", "snapshots-delete":
 		return d.snapshotsDemo(r)
+	case "quick-setup":
+		return d.quickSetupDemo(r.Setup)
 	case "prometheus", "prometheus-settings", "prometheus-configure":
 		return d.prometheusDemo(r)
 	case "engine-releases":
@@ -204,10 +225,16 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 	case "inventory":
 		result = d.withTunnelEnds()
 	case "metrics":
-		m := Metrics{view: d.metrics}
+		m := Metrics{view: d.metrics, usage: d.usage}
 		result = m.Summary()
+	case "metrics-usage":
+		view, e := d.usage.view(r.Usage, d.metrics.Settings.RetentionHours, time.Now().UTC())
+		if e != nil {
+			return nil, e
+		}
+		result = view
 	case "metrics-live":
-		result = demoLive(d.metrics.Settings, d.inventory, time.Now().UTC())
+		result = demoLive(d.metrics.Settings, demoResources(d.inventory), time.Now().UTC())
 	case "metrics-history":
 		m := Metrics{view: d.metrics}
 		archive, e := m.Archive(r.Traffic.ID)
@@ -336,19 +363,6 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 				}
 			}
 		}
-	case "gre-create":
-		g := r.GRE
-		peer := fmt.Sprintf("10.0.%d.2", g.ID)
-		if g.Role == "iran" {
-			peer = fmt.Sprintf("10.0.%d.1", g.ID)
-		}
-		d.inventory.Resources = append(d.inventory.Resources, Resource{ID: fmt.Sprintf("gre-tun-%d", g.ID), Engine: "gre", Name: fmt.Sprintf("GRE %d", g.ID), Role: g.Role, Status: "active", Configured: true, Interface: fmt.Sprintf("gre%d", g.ID), Peer: peer, Bind: g.Bind, Remote: g.Remote})
-		d.inventory.Resources[len(d.inventory.Resources)-1].Revision = model.Revision("demo unit "+d.inventory.Resources[len(d.inventory.Resources)-1].ID) + ":-"
-		if d.configs == nil {
-			d.configs = map[string]string{}
-		}
-		b, _ := json.MarshalIndent(g, "", "  ")
-		d.configs[d.inventory.Resources[len(d.inventory.Resources)-1].ID] = string(b)
 	case "reverse-create":
 		if _, e := r.Reverse.Input(); e != nil {
 			return nil, e
@@ -370,6 +384,8 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 		for _, v := range d.inventory.Resources {
 			if v.ID != r.Service {
 				next = append(next, v)
+			} else if v.Engine == "gre" {
+				d.greSave(v, "delete")
 			}
 		}
 		d.inventory.Resources = next
@@ -398,8 +414,11 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 		for i := range d.inventory.Resources {
 			if d.inventory.Resources[i].ID == r.Service {
 				d.inventory.Resources[i].Status = "active"
-				if r.Verb == "stop" {
+				if r.Verb == "stop" || r.Verb == "disable" {
 					d.inventory.Resources[i].Status = "inactive"
+				}
+				if r.Verb == "enable" || r.Verb == "disable" {
+					d.inventory.Resources[i].Boot = r.Verb + "d"
 				}
 			}
 		}

@@ -161,7 +161,7 @@
   .opt-stop.is-checked .opt-stop-dot {
     border-color: var(--primary);
     background: var(--primary);
-    color: var(--primary-foreground);
+    color: var(--button-primary-foreground, var(--primary-foreground));
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
   }
   .opt-stop[data-level="aggressive"].is-checked .opt-stop-dot {
@@ -182,14 +182,14 @@
     outline-offset: 2px;
   }
   .opt-level-tag {
-    @apply rounded px-1.5 text-[10px] leading-4 font-medium text-muted-foreground;
+    @apply rounded px-1.5 text-[11px] leading-4 font-medium text-muted-foreground;
     background: var(--muted);
   }
   .opt-goal-field {
     @apply min-w-0;
   }
   .opt-goal-cards {
-    @apply grid grid-cols-3 gap-2;
+    @apply grid grid-cols-2 gap-2;
   }
   .opt-goal-card {
     @apply relative flex min-w-0 cursor-pointer flex-col items-start gap-1 rounded-xl border p-3;
@@ -432,7 +432,7 @@
     color: var(--success-text);
   }
   .opt-managed {
-    @apply ms-2 rounded px-1.5 align-middle text-[10px] leading-4 font-medium uppercase;
+    @apply ms-2 rounded px-1.5 align-middle text-[11px] leading-4 font-medium uppercase;
     background: color-mix(in srgb, var(--success) 14%, transparent);
     color: var(--success-text);
   }
@@ -473,7 +473,7 @@
     @apply text-muted-foreground;
   }
   .opt-side-card code {
-    @apply block truncate font-mono text-xs;
+    @apply block font-mono text-xs break-all;
   }
 
   .opt-plan-summary {
@@ -513,7 +513,7 @@
   }
   .failover-chip {
     @apply rounded-full px-2 text-[11px] leading-5 font-medium;
-    background: color-mix(in srgb, var(--warning) 18%, transparent);
+    background: color-mix(in srgb, var(--warning) 7%, transparent);
     color: var(--warning-text);
   }
   .failover-notice {

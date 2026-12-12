@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/install"
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/nodes"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/release"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/tui"
 )
@@ -29,6 +31,11 @@ func (a *App) agent(ctx context.Context, args []string) error {
 		if e := a.requireRoot(); e != nil {
 			return e
 		}
+		code, e := a.enrollCode()
+		if e != nil {
+			return e
+		}
+		o.Code = code
 		pkg, e := a.agentPackage(ctx, *source)
 		if e != nil {
 			return e
@@ -68,6 +75,17 @@ func (a *App) agentPackage(ctx context.Context, dir string) (release.Package, er
 		os.RemoveAll(tmp)
 	}
 	return p, e
+}
+
+// enrollCode takes the one-time code of the panel's copy-paste command from
+// the environment and removes it there, so no later command inherits it.
+func (a *App) enrollCode() (string, error) {
+	code := strings.TrimSpace(a.Getenv(nodes.EnrollCodeEnv))
+	_ = os.Unsetenv(nodes.EnrollCodeEnv)
+	if code != "" && !nodes.ValidEnrollCode(code) {
+		return "", errors.New(nodes.EnrollCodeEnv + " is not an enrollment code; copy the command from the panel again")
+	}
+	return code, nil
 }
 
 func (a *App) installAgent(ctx context.Context, pkg release.Package, o install.AgentOptions) error {

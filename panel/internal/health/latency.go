@@ -20,8 +20,8 @@ var LatencyRanges = map[string]struct{ Span, Step time.Duration }{
 }
 
 // LatencyPoint summarizes the checks of one step. Mean, Max and Jitter cover
-// answered checks (nil when none answered); Loss is the percentage of failed
-// checks (nil without checks).
+// answered checks (nil when none answered); Loss is the percentage of lost
+// pings (nil without checks).
 type LatencyPoint struct {
 	Time   time.Time `json:"t"`
 	Checks int       `json:"checks"`
@@ -39,11 +39,15 @@ type LatencyHistory struct {
 	Step    int64          `json:"step_seconds"`
 	Points  []LatencyPoint `json:"points"`
 	Summary LatencyPoint   `json:"summary"`
+	// Daily is the same data by hour of the day (24 entries, local time), for
+	// the ranges that span several days: it shows the busy hours of a path.
+	Daily []LatencyPoint `json:"daily,omitempty"`
 }
 
 // latencySum accumulates checks; it maps onto Bucket fields.
 type latencySum struct {
 	checks, ok, pairs int
+	sent, lost        int
 	sum, max, jitter  float64
 }
 
@@ -54,10 +58,13 @@ func (s *latencySum) add(b Bucket) {
 	s.max = math.Max(s.max, b.Max)
 	s.jitter += b.Jitter
 	s.pairs += b.Pairs
+	sent, lost := b.packets()
+	s.sent += sent
+	s.lost += lost
 }
 
 func (s latencySum) point(at time.Time) LatencyPoint {
-	p := LatencyPoint{Time: at, Checks: s.checks, Loss: ratio(s.checks-s.ok, s.checks)}
+	p := LatencyPoint{Time: at, Checks: s.checks, Loss: ratio(s.lost, s.sent)}
 	if s.ok > 0 {
 		mean, peak := round1(s.sum/float64(s.ok)), round1(s.max)
 		p.Mean, p.Max = &mean, &peak
@@ -69,8 +76,9 @@ func (s latencySum) point(at time.Time) LatencyPoint {
 	return p
 }
 
-// Latency returns the latency history of owner over one of LatencyRanges.
-func (m *Monitor) Latency(owner, span string, now time.Time) (LatencyHistory, error) {
+// Latency returns the latency history of owner over one of LatencyRanges;
+// hours of the day follow loc.
+func (m *Monitor) Latency(owner, span string, now time.Time, loc *time.Location) (LatencyHistory, error) {
 	r, ok := LatencyRanges[span]
 	if !ok {
 		return LatencyHistory{}, errors.New("unknown latency range")
@@ -92,6 +100,10 @@ func (m *Monitor) Latency(owner, span string, now time.Time) (LatencyHistory, er
 	start := end - int64(r.Span/time.Second)
 	steps := make([]latencySum, (end-start)/step)
 	var total latencySum
+	var daily [24]latencySum
+	if loc == nil {
+		loc = time.UTC
+	}
 	at := func(t int64) *latencySum {
 		if t < start || t >= end {
 			return nil
@@ -108,10 +120,13 @@ func (m *Monitor) Latency(owner, span string, now time.Time) (LatencyHistory, er
 					previous = p.R
 					continue
 				}
-				b := Bucket{Checks: 1}
+				b := Bucket{Checks: 1, Sent: 100, Lost: 100}
 				if p.R >= 0 {
 					b.OK, b.Sum, b.Max = 1, p.R, p.R
-					if previous >= 0 {
+					b.Lost = int(math.Round(p.L))
+					if p.J != nil {
+						b.Jitter, b.Pairs = *p.J, 1
+					} else if previous >= 0 && st.Kind != KindLink {
 						b.Jitter, b.Pairs = math.Abs(p.R-previous), 1
 					}
 				}
@@ -125,12 +140,18 @@ func (m *Monitor) Latency(owner, span string, now time.Time) (LatencyHistory, er
 			if s := at(b.Hour); s != nil {
 				s.add(b)
 				total.add(b)
+				daily[time.Unix(b.Hour, 0).In(loc).Hour()].add(b)
 			}
 		}
 	}
 	h.Points = make([]LatencyPoint, len(steps))
 	for i, s := range steps {
 		h.Points[i] = s.point(time.Unix(start+int64(i)*step, 0).UTC())
+	}
+	if r.Span >= 7*24*time.Hour {
+		for hour, s := range daily {
+			h.Daily = append(h.Daily, s.point(time.Date(2000, 1, 1, hour, 0, 0, 0, time.UTC)))
+		}
 	}
 	h.Summary = total.point(time.Unix(start, 0).UTC())
 	return h, nil

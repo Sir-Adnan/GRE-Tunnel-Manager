@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/nodes"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/release"
 )
 
@@ -69,13 +70,27 @@ func (in *Installer) InstallAgent(ctx context.Context, p release.Package, o Agen
 			return o, e
 		}
 	}
+	code := o.Code
+	o.Code = ""
 	if !regular(l.Path(agentDir + "/identity.json")) {
 		settle(r)
-		r.Note("Enrolling with the Controller: paste the one-time code from the panel")
-		// The binary reads the invitation from the terminal with echo off.
-		if e = h.Stream(ctx, "runuser", "-u", "greagent", "--", p.Binary, "nodes", "enroll"); e != nil {
+		enroll := []string{"-u", "greagent", "--", p.Binary, "nodes", "enroll"}
+		if code != "" {
+			r.Note("Enrolling with the Controller using the code from the command")
+			e = h.StreamEnv(ctx, []string{nodes.EnrollCodeEnv + "=" + code}, "runuser", enroll...)
+		} else {
+			r.Note("Enrolling with the Controller: paste the one-time code from the panel")
+			// The binary reads the invitation from the terminal with echo off.
+			e = h.Stream(ctx, "runuser", enroll...)
+		}
+		if e != nil {
+			if code != "" {
+				return o, fmt.Errorf("enrollment failed; the code may be used up or expired, so create a new one in the panel: %w", e)
+			}
 			return o, fmt.Errorf("enrollment failed: %w", e)
 		}
+	} else if code != "" {
+		r.Note("This server is already enrolled; the code in the command was not used")
 	}
 	if e = h.Stream(ctx, "runuser", "-u", "greagent", "--", p.Binary, "nodes", "check"); e != nil {
 		return o, fmt.Errorf("the Agent identity is not usable; nothing was stopped: %w", e)
@@ -115,6 +130,9 @@ func (in *Installer) InstallAgent(ctx context.Context, p release.Package, o Agen
 		}
 	}
 	r.Done("Agent is running")
+	if in.forwardingSaved() {
+		in.refreshForwarding(ctx)
+	}
 	return o, nil
 }
 
@@ -145,7 +163,7 @@ func (in *Installer) checkAgentManifest() error {
 	if e := check(agentDir, func(n string) bool { return agentIdentityName.MatchString(n) || tempWrite.MatchString(n) }); e != nil {
 		return e
 	}
-	if e := check(agentTrafficDir, func(n string) bool { return n == "metrics.json" || tempWrite.MatchString(n) }); e != nil {
+	if e := check(agentTrafficDir, func(n string) bool { return n == "metrics.json" || n == "usage.json" || tempWrite.MatchString(n) }); e != nil {
 		return e
 	}
 	return check(operationsDir, func(n string) bool {

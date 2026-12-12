@@ -1,431 +1,147 @@
-import { useContext, useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  FileKey2,
-  Loader2,
-  RotateCcw,
-  Server,
-} from "lucide-react";
-import { api, operate } from "@/lib/api";
-import { errorMessage, LocaleContext, useT } from "@/lib/i18n";
-import type { Inventory } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  Field,
-  FieldLabel,
-  FieldGroup,
-  FieldContent,
-} from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogBody,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { MigrationFields } from "./MigrationFields";
-import { FileField, TextField } from "@/components/shared";
-import { maxBackupBytes, migrationValues } from "./contract";
-import type { BackupReview, BackupInput } from "./contract";
+import { useCallback, useEffect, useState } from "react";
+import { api, operate, type Inventory } from "@/lib/api";
+import { errorMessage, useT } from "@/lib/i18n";
+import { usePanelRoute } from "@/lib/use-panel-route";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RestoreProgress } from "./RestoreProgress";
+import { RestoreReview } from "./RestoreReview";
+import { RestoreSource, type RestoreSourceValue } from "./RestoreSource";
+import { restoreTally } from "./contract";
+import type { BackupReview, RestoreRun } from "./contract";
 
+const emptyRun: RestoreRun = {
+  started: "",
+  host: "",
+  activate: true,
+  steps: [],
+};
+
+/**
+ * Restore in three steps: open a backup, review it against this server, then
+ * watch it come up stage by stage. The stages run on the server, so opening
+ * the page again during or after a restore shows where it is.
+ */
 export function RestoreBackup({
   inventory,
   refreshed,
+  snapshot,
 }: {
   inventory: Inventory;
   refreshed: () => Promise<void>;
+  /** The on-server snapshot to start from, if one was picked. */
+  snapshot: string;
 }) {
   const t = useT();
-  const locale = useContext(LocaleContext);
-  const [archive, setArchive] = useState("");
-  const [filename, setFilename] = useState("");
-  const [password, setPassword] = useState("");
-  const [traffic, setTraffic] = useState(true);
-  const [addresses, setAddresses] = useState<Record<string, string>>({});
-  const [interfaces, setInterfaces] = useState<Record<string, string>>({});
-  const [review, setReview] = useState<BackupReview>();
-  const [reviewed, setReviewed] = useState(false);
+  const { navigate } = usePanelRoute();
+  const [opened, setOpened] = useState<{
+    source: RestoreSourceValue;
+    review: BackupReview;
+  }>();
+  const [run, setRun] = useState<RestoreRun>();
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [confirm, setConfirm] = useState(false);
-  const [finished, setFinished] = useState(false);
   const [warning, setWarning] = useState("");
-  const input = (): BackupInput => ({
-    archive,
-    password,
-    include_traffic: traffic,
-    addresses: migrationValues(addresses),
-    interfaces: migrationValues(interfaces),
-    revision: review?.revision,
-  });
-  const reset = () => {
-    setArchive("");
-    setFilename("");
-    setPassword("");
-    setReview(undefined);
-    setReviewed(false);
-    setAddresses({});
-    setInterfaces({});
-    setError("");
-    setFinished(false);
-    setWarning("");
-  };
-  // A new file starts a new review; the password typed so far is kept.
-  const chooseFile = async (file: File) => {
-    setArchive("");
-    setFilename("");
-    setReview(undefined);
-    setReviewed(false);
-    setError("");
-    if (file.size > maxBackupBytes) {
-      setError(t("backupFileLarge"));
-      return;
-    }
+
+  const load = useCallback(
+    () => api<RestoreRun>("backups/progress").catch(() => undefined),
+    [],
+  );
+  // A restore that is running, failed in part or still off is worth showing
+  // when the page opens; a finished one is history.
+  useEffect(() => {
+    void load().then((next) => {
+      const tally = next && restoreTally(next);
+      if (tally && (tally.running || tally.failed || tally.paused))
+        setRun(next);
+      setReady(true);
+    });
+  }, [load]);
+  const live = busy || Boolean(run && restoreTally(run).running);
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setInterval(() => {
+      void load().then((next) => {
+        if (next?.steps.length) setRun(next);
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [live, load]);
+
+  async function start(
+    request: unknown,
+    path: "operations" | "backups/restore",
+  ) {
     setBusy(true);
+    setError("");
+    setWarning("");
+    // The previous run must not flash while the new one is being created.
+    if (path === "backups/restore") setRun(undefined);
     try {
-      const content = await file.text();
-      JSON.parse(content);
-      setArchive(content);
-      setFilename(file.name);
-    } catch {
-      setError(t("backupInvalidFile"));
+      const job = await operate(request, undefined, path);
+      const result = job.result as { warning?: string } | undefined;
+      setWarning(result?.warning ?? "");
+      // The file and its password leave memory with the review.
+      setOpened(undefined);
+      const next = await load();
+      setRun(next?.steps.length ? next : undefined);
+    } catch (e) {
+      // A refused restore changed nothing: the review stays open.
+      if (path === "backups/restore") setRun(undefined);
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
-  };
-  if (finished)
+    await refreshed().catch(() => setWarning("savedRefreshFailed"));
+  }
+
+  if (!ready) return <Skeleton className="h-64 w-full" />;
+  if (run || busy)
     return (
-      <div className="flex flex-col items-start gap-4 py-4">
-        <span className="flex size-10 items-center justify-center rounded-full bg-secondary">
-          <Check className="size-5" />
-        </span>
-        <h2 className="text-lg font-medium">{t("backupRestored")}</h2>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          {t("backupNextSteps")}
-        </p>
-        {warning && (
-          <Alert>
-            <AlertDescription>{t(warning)}</AlertDescription>
-          </Alert>
-        )}
-        <Button variant="outline" onClick={reset}>
-          {t("backupChooseAnother")}
-        </Button>
-      </div>
+      <RestoreProgress
+        run={run ?? emptyRun}
+        busy={busy}
+        warning={warning}
+        error={error}
+        onActivate={() =>
+          void start({ action: "backup-activate" }, "operations")
+        }
+        onDone={() => {
+          setRun(undefined);
+          setError("");
+          setWarning("");
+        }}
+        onOpen={navigate}
+      />
+    );
+  if (!opened)
+    return (
+      <RestoreSource
+        key={snapshot}
+        initial={snapshot}
+        onOpened={(source, review) => {
+          setOpened({ source, review });
+          setError("");
+        }}
+      />
     );
   return (
-    <div className="flex flex-col gap-6">
-      {!review ? (
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setBusy(true);
-            setError("");
-            try {
-              const next = await api<BackupReview>("backups/review", input());
-              setReview(next);
-              setReviewed(true);
-            } catch (e) {
-              setError(errorMessage(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <div className="flex items-start gap-3">
-            <FileKey2 className="mt-1 size-5 shrink-0 text-primary" />
-            <div className="flex flex-col gap-1">
-              <h2 className="text-base font-medium">{t("backupRestore")}</h2>
-              <p className="max-w-prose text-sm text-muted-foreground">
-                {t("backupRestoreHelp")}
-              </p>
-            </div>
-          </div>
-          <FieldGroup columns>
-            <FileField
-              id="recovery-file"
-              label={t("backupFile")}
-              accept=".gtm-backup,application/json"
-              disabled={busy}
-              required
-              fileName={filename}
-              onFile={(file) => void chooseFile(file)}
-            />
-            <TextField
-              id="recovery-password"
-              label={t("backupPassword")}
-              type="password"
-              autoComplete="off"
-              required
-              minLength={8}
-              maxLength={256}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={busy}
-            />
-          </FieldGroup>
-          <div className="flex justify-end">
-            <Button type="submit" disabled={busy || !archive}>
-              {busy ? (
-                <Loader2 data-icon="inline-start" className="animate-spin" />
-              ) : (
-                <FileKey2 data-icon="inline-start" />
-              )}
-              {t("backupInspect")}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <>
-          <div className="grid min-w-0 gap-4 rounded-xl border bg-muted/20 p-4 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">
-                {t("backupSource")}
-              </p>
-              <p className="truncate font-medium" dir="auto">
-                {review.host}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {new Intl.DateTimeFormat(
-                  locale === "fa" ? "fa-IR-u-nu-latn" : "en-US",
-                  { dateStyle: "medium", timeStyle: "short" },
-                ).format(new Date(review.created))}
-              </p>
-            </div>
-            <ArrowRight className="size-4 rotate-90 text-muted-foreground sm:rotate-0 sm:rtl:rotate-180" />
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">
-                {t("backupDestination")}
-              </p>
-              <p className="truncate font-medium" dir="auto">
-                {inventory.host.hostname}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t("backupPaused")}
-              </p>
-            </div>
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <FileKey2 className="size-4 shrink-0" />
-              <span className="truncate text-xs" dir="auto">
-                {filename}
-              </span>
-              <Badge variant="outline">
-                <bdi>v{review.version}</bdi>
-              </Badge>
-            </div>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={reset}>
-              {t("backupChooseAnother")}
-            </Button>
-          </div>
-          <MigrationFields
-            review={review}
-            addresses={addresses}
-            interfaces={interfaces}
-            disabled={busy}
-            onAddressChange={(from, to) => {
-              setAddresses({ ...addresses, [from]: to });
-              setReviewed(false);
-            }}
-            onInterfaceChange={(from, to) => {
-              setInterfaces({ ...interfaces, [from]: to });
-              setReviewed(false);
-            }}
-          />
-          {Boolean(review.dns_policies) && (
-            <p className="text-sm text-muted-foreground">
-              {t("backupDNSPolicies").replace(
-                "{n}",
-                String(review.dns_policies),
-              )}
-            </p>
-          )}
-          {review.traffic && (
-            <Field orientation="horizontal" className="rounded-lg border p-3">
-              <FieldContent>
-                <FieldLabel htmlFor="restore-traffic">
-                  {t("backupIncludeTraffic")}
-                </FieldLabel>
-              </FieldContent>
-              <Switch
-                id="restore-traffic"
-                checked={traffic}
-                disabled={busy}
-                onCheckedChange={(v) => {
-                  setTraffic(v);
-                  setReviewed(false);
-                }}
-              />
-            </Field>
-          )}
-          <details className="rounded-lg border p-3">
-            <summary className="cursor-pointer font-medium">
-              {t("backupContents")} <bdi>({review.items.length})</bdi>
-            </summary>
-            <ul className="mt-3 flex max-h-56 flex-col gap-2 overflow-y-auto">
-              {review.items.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex min-w-0 items-center justify-between gap-3 text-sm"
-                >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <span className="truncate" dir="auto">
-                      {item.name}
-                    </span>
-                    <code
-                      className="break-all text-xs text-muted-foreground"
-                      dir="ltr"
-                    >
-                      {item.summary}
-                    </code>
-                  </div>
-                  <Badge variant="outline">{item.engine}</Badge>
-                </li>
-              ))}
-            </ul>
-          </details>
-          {review.certificates.length > 0 && (
-            <Alert>
-              <AlertDescription>
-                <p>{t("backupCertificates")}</p>
-                {review.certificates.map((path) => (
-                  <code
-                    key={path}
-                    dir="ltr"
-                    className="block break-all text-xs"
-                  >
-                    {path}
-                  </code>
-                ))}
-              </AlertDescription>
-            </Alert>
-          )}
-          {review.blockers.map((key) => (
-            <Alert variant="destructive" key={key}>
-              <AlertDescription>{t(key)}</AlertDescription>
-            </Alert>
-          ))}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Server className="size-4" />
-              {t("backupPaused")}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError("");
-                  try {
-                    setReview(
-                      await api<BackupReview>("backups/review", input()),
-                    );
-                    setReviewed(true);
-                  } catch (e) {
-                    setReviewed(false);
-                    setError(errorMessage(e));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {busy ? (
-                  <Loader2 className="animate-spin" data-icon="inline-start" />
-                ) : (
-                  <RotateCcw data-icon="inline-start" />
-                )}
-                {t("backupReview")}
-              </Button>
-              <Button
-                disabled={busy || !reviewed || review.blockers.length > 0}
-                onClick={() => setConfirm(true)}
-              >
-                {t("backupRestoreAction")}
-              </Button>
-            </div>
-          </div>
-        </>
-      )}
+    <div className="flex flex-col gap-4">
       {error && (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+        <p role="alert" className="text-body text-destructive-text">
+          {t("restoreRefused")} {error}
+        </p>
       )}
-      <Dialog
-        open={confirm}
-        onOpenChange={(open) => {
-          if (!busy) setConfirm(open);
+      <RestoreReview
+        source={opened.source}
+        opened={opened.review}
+        inventory={inventory}
+        onStart={(input) => void start(input, "backups/restore")}
+        onBack={() => {
+          setOpened(undefined);
+          setError("");
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("backupConfirmRestore")}</DialogTitle>
-            <DialogDescription>{t("backupConfirmHelp")}</DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <p className="text-sm">
-              {t("backupDestination")}: <bdi>{inventory.host.hostname}</bdi>
-            </p>
-            <p className="mt-2 text-sm">
-              {t("backupContents")}: <bdi>{review?.items.length}</bdi>
-            </p>
-          </DialogBody>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setConfirm(false)}
-            >
-              {t("cancel")}
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setError("");
-                try {
-                  const job = await operate(
-                    input(),
-                    undefined,
-                    "backups/restore",
-                  );
-                  const result = job.result as { warning?: string };
-                  setWarning(result?.warning || "");
-                  setFinished(true);
-                  setConfirm(false);
-                  setArchive("");
-                  setPassword("");
-                  try {
-                    await refreshed();
-                  } catch {
-                    setWarning("savedRefreshFailed");
-                  }
-                } catch (e) {
-                  setConfirm(false);
-                  setReviewed(false);
-                  setError(errorMessage(e));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              {busy && (
-                <Loader2 className="animate-spin" data-icon="inline-start" />
-              )}
-              {t(busy ? "working" : "backupRestoreAction")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      />
     </div>
   );
 }

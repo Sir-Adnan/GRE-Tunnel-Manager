@@ -1,4 +1,11 @@
-import { KeyRound, Network, ShieldCheck, History, Info } from "lucide-react";
+import {
+  BellRing,
+  History,
+  Info,
+  KeyRound,
+  Network,
+  ShieldCheck,
+} from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { HelpTip } from "@/components/help";
 
@@ -13,6 +20,7 @@ export function BackupScope() {
           <div className="flex flex-col gap-3">
             <p>{t("backupScopeConnections")}</p>
             <p>{t("backupScopeSecrets")}</p>
+            <p>{t("backupScopeSettings")}</p>
             <p>{t("backupScopeTraffic")}</p>
             <p>{t("backupExcluded")}</p>
           </div>
@@ -27,6 +35,7 @@ export function BackupScope() {
           {[
             { icon: Network, key: "backupScopeConnections" },
             { icon: KeyRound, key: "backupScopeSecrets" },
+            { icon: BellRing, key: "backupScopeSettings" },
             { icon: History, key: "backupScopeTraffic" },
           ].map(({ icon: Icon, key }) => (
             <li key={key} className="flex items-start gap-3">

@@ -26,10 +26,11 @@ import { errorMessage, LocaleContext, useT } from "@/lib/i18n";
 import { engineName, trafficBytes, number } from "@/lib/format";
 import { archiveSamples } from "./history";
 import { trafficResources } from "./resources";
-import { UsageList } from "./UsageList";
+import { UsageList, type UsageKind } from "./UsageList";
+import { groupOf } from "@/lib/connection-groups";
 import { TrafficActions } from "./TrafficActions";
 import { QuotaStatus } from "./QuotaStatus";
-import { cycleUsage, quotaUsage, csvCell } from "./accounting";
+import { cycleUsage, quotaUsage, downloadCSV } from "./accounting";
 const TrafficChart = lazy(() => import("./TrafficChart"));
 
 export function TrafficWorkspace({
@@ -40,10 +41,13 @@ export function TrafficWorkspace({
   run,
   view,
   onDetails,
+  only = "",
 }: {
   inventory: Inventory;
   view: "list" | "details";
   onDetails: () => void;
+  /** Show this one in the list (chosen in the chart's legend). */
+  only?: string;
   metrics?: Metrics;
   busy: boolean;
   refresh: () => Promise<void>;
@@ -52,7 +56,7 @@ export function TrafficWorkspace({
   const t = useT(),
     locale = useContext(LocaleContext);
   const [query, setQuery] = useState(""),
-    [engine, setEngine] = useState("all"),
+    [kind, setKind] = useState<UsageKind>("all"),
     [chosen, setChosen] = useState("");
   const { params, updateParams } = usePanelRoute();
   const chosenID = params.get("resource") || chosen;
@@ -70,12 +74,17 @@ export function TrafficWorkspace({
     counter: metrics?.counters[id],
     policy: metrics?.policies?.[id],
   }));
-  const filtered = rows.filter(
+  const searched = rows.filter(
     (r) =>
-      (engine === "all" || r.resource?.engine === engine) &&
+      (!only || r.id === only) &&
       `${r.resource?.name || r.id} ${r.resource?.port || ""} ${r.policy?.label || ""}`
         .toLocaleLowerCase()
         .includes(query.toLocaleLowerCase()),
+  );
+  // The list filters by kind itself (it shows counts for every kind); the
+  // details picker and the CSV export use the kind filter too.
+  const filtered = searched.filter(
+    (r) => kind === "all" || groupOf(r.resource?.engine) === kind,
   );
   const selected = filtered.find((r) => r.id === chosenID) || filtered[0];
   const c = selected?.counter,
@@ -113,7 +122,7 @@ export function TrafficWorkspace({
       : "—";
   const points = archiveSamples(currentArchive, c?.cycle_start);
   function exportCSV() {
-    const data = [
+    downloadCSV("tunnel-traffic.csv", [
       [
         "ID",
         "Name",
@@ -149,17 +158,7 @@ export function TrafficWorkspace({
           r.counter?.updated || "",
         ];
       }),
-    ]
-      .map((row) => row.map(csvCell).join(","))
-      .join("\r\n");
-    const url = URL.createObjectURL(
-      new Blob(["\uFEFF", data], { type: "text/csv;charset=utf-8" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "tunnel-traffic.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    ]);
   }
   return (
     <section
@@ -190,7 +189,7 @@ export function TrafficWorkspace({
       )}
       {view === "list" ? (
         <UsageList
-          rows={filtered}
+          rows={searched}
           onExport={exportCSV}
           inventory={inventory}
           metrics={metrics}
@@ -199,8 +198,8 @@ export function TrafficWorkspace({
           refresh={refresh}
           query={query}
           onQuery={setQuery}
-          engine={engine}
-          onEngine={setEngine}
+          kind={kind}
+          onKind={setKind}
           onDetails={(id) => {
             setChosen(id);
             updateParams({ resource: id });
@@ -223,15 +222,17 @@ export function TrafficWorkspace({
                 onChange={(e) => setQuery(e.target.value)}
               />
               <Choice
-                id="usage-engine"
-                label={t("method")}
-                value={engine}
-                onChange={setEngine}
+                id="usage-kind"
+                label={t("groupKindLabel")}
+                value={kind}
+                onChange={(v) => setKind(v as UsageKind)}
                 choices={[
-                  { value: "all", label: t("allMethods") },
-                  ...Array.from(new Set(resources.map((r) => r.engine))).map(
-                    (e) => ({ value: e, label: engineName(e) }),
-                  ),
+                  { value: "all", label: t("groupAll") },
+                  ...(["forward", "gre", "reverse"] as const)
+                    .filter((g) =>
+                      resources.some((r) => groupOf(r.engine) === g),
+                    )
+                    .map((g) => ({ value: g, label: t(`group_${g}`) })),
                 ]}
               />
               <div
@@ -296,7 +297,7 @@ export function TrafficWorkspace({
                   setChosen(id);
                   updateParams({ resource: id });
                   setQuery("");
-                  setEngine("all");
+                  setKind("all");
                 }}
                 choices={rows.map((r) => ({
                   value: r.id,
@@ -369,6 +370,7 @@ export function TrafficWorkspace({
                     <QuotaStatus
                       counter={c}
                       policy={p}
+                      forecast={metrics?.forecasts?.[selected.id]}
                       blocked={metrics?.blocked?.[selected.id]}
                     />
                   </div>

@@ -1,6 +1,6 @@
 // Dashboard header: which server this is, that it is up and for how long,
 // and its addresses (the main one copyable at once, the rest in a list).
-import { useContext } from "react";
+import { useContext, type ReactNode } from "react";
 import { Clock3, Copy, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,10 +20,13 @@ export function HostHeader({
   host,
   add,
   navigate,
+  tools,
 }: {
   host: Inventory["host"];
   add: () => void;
   navigate: (page: string) => void;
+  /** Page-level controls shown first among the actions (auto-refresh). */
+  tools?: ReactNode;
 }) {
   const t = useT();
   const locale = useContext(LocaleContext);
@@ -37,7 +40,7 @@ export function HostHeader({
   return (
     <header className="overview-header">
       <div className="flex min-w-0 flex-col gap-2">
-        <p className="eyebrow">{t("overview")}</p>
+        <p className="eyebrow max-sm:hidden">{t("overview")}</p>
         <h1 className="page-title">
           <bdi>{host.hostname}</bdi>
         </h1>
@@ -52,11 +55,6 @@ export function HostHeader({
           <span className="host-meta-item" title={t("uptime")}>
             <Clock3 aria-hidden />
             <bdi>{uptime(host.uptime, locale)}</bdi>
-            {host.load && (
-              <span className="text-muted-foreground/80">
-                · {t("load")} <bdi dir="ltr">{host.load}</bdi>
-              </span>
-            )}
           </span>
           {addresses[0] && (
             <span className="host-meta-item is-address">
@@ -107,6 +105,7 @@ export function HostHeader({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {tools}
         <Button
           variant="outline"
           onClick={() => navigate("connections")}

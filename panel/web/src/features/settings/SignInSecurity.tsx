@@ -117,7 +117,7 @@ export function SignInSecurity({ logout }: { logout: () => void }) {
                 ) : (
                   <ShieldOff aria-hidden className="size-5 shrink-0" />
                 )}
-                <div className="min-w-0 flex-1">
+                <div className="access-summary-text">
                   <p id="two-factor-title" className="font-medium">
                     {t(value.two_factor ? "twoFactorOn" : "twoFactorOff")}
                   </p>

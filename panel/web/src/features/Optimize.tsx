@@ -131,7 +131,11 @@ export function Optimize({
       ]}
     />
   );
-  return tab === "dns" ? <ServerDNS run={run} tabs={tabs} /> : <Performance inventory={inventory} run={run} tabs={tabs} />;
+  return tab === "dns" ? (
+    <ServerDNS run={run} tabs={tabs} resources={inventory.resources} />
+  ) : (
+    <Performance inventory={inventory} run={run} tabs={tabs} />
+  );
 }
 
 /** Opt-in, reversible kernel settings for tunnel and forwarding servers. */
@@ -287,35 +291,40 @@ function Performance({
         facts={<Facts view={view} />}
       />
       <WatchStatus watch={view.watch} />
-      {regressions.length > 0 && view.watch?.result !== "active" && view.watch?.result !== "undone" && (
-        <Alert variant="destructive">
-          <TriangleAlert />
-          <AlertTitle>
-            {t("optRegressionTitle").replace("{n}", String(regressions.length))}
-          </AlertTitle>
-          <AlertDescription className="flex flex-col gap-3">
-            <p>
-              {t("optRegressionBody").replace(
-                "{names}",
-                [...new Set(regressions.map((o) => o.name))].join(
-                  locale === "fa" ? "، " : ", ",
-                ),
+      {regressions.length > 0 &&
+        view.watch?.result !== "active" &&
+        view.watch?.result !== "undone" && (
+          <Alert variant="destructive">
+            <TriangleAlert />
+            <AlertTitle>
+              {t("optRegressionTitle").replace(
+                "{n}",
+                String(regressions.length),
               )}
-            </p>
-            <div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={undo}
-              >
-                <Undo2 data-icon="inline-start" />
-                {t("optUndo")}
-              </Button>
-            </div>
-          </AlertDescription>
-        </Alert>
-      )}
+            </AlertTitle>
+            <AlertDescription className="flex flex-col gap-3">
+              <p>
+                {t("optRegressionBody").replace(
+                  "{names}",
+                  [...new Set(regressions.map((o) => o.name))].join(
+                    locale === "fa" ? "، " : ", ",
+                  ),
+                )}
+              </p>
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={undo}
+                >
+                  <Undo2 data-icon="inline-start" />
+                  {t("optUndo")}
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
       {view.servertools.length > 0 && (
         <Alert>
           <TriangleAlert />

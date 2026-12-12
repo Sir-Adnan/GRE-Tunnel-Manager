@@ -4,6 +4,8 @@ import {
   FileText,
   Pencil,
   Play,
+  Power,
+  PowerOff,
   RotateCw,
   Square,
   Stethoscope,
@@ -19,12 +21,18 @@ export function ResourceActions({
   resource,
   onConfig,
   onRename,
+  onEdit,
+  onTurnOff,
   onDelete,
   run,
 }: {
   resource: Resource;
   onConfig: () => void;
   onRename: () => void;
+  /** GRE: edit name, IPs and MTU in place of a plain rename. */
+  onEdit?: () => void;
+  /** GRE: asks before turning the tunnel off (it may carry forwards). */
+  onTurnOff?: () => void;
   onDelete: () => void;
   run: (request: unknown) => Promise<void>;
 }) {
@@ -58,18 +66,45 @@ export function ResourceActions({
         disabled={busy}
         groups={[
           [
-            {
-              id: "rename",
-              label: t("renameDisplay"),
-              icon: <Pencil />,
-              onSelect: onRename,
-            },
-            {
-              id: "enable",
-              label: t("startAtBoot"),
-              icon: <Play />,
-              onSelect: () => void service("enable"),
-            },
+            onEdit
+              ? {
+                  id: "edit",
+                  label: t("greEdit"),
+                  icon: <Pencil />,
+                  onSelect: onEdit,
+                }
+              : {
+                  id: "rename",
+                  label: t("renameDisplay"),
+                  icon: <Pencil />,
+                  onSelect: onRename,
+                },
+            ...(onTurnOff
+              ? resource.boot === "disabled"
+                ? [
+                    {
+                      id: "turn-on",
+                      label: t("greTurnOn"),
+                      icon: <Power />,
+                      onSelect: () => void service("enable"),
+                    },
+                  ]
+                : [
+                    {
+                      id: "turn-off",
+                      label: t("greTurnOff"),
+                      icon: <PowerOff />,
+                      onSelect: onTurnOff,
+                    },
+                  ]
+              : [
+                  {
+                    id: "enable",
+                    label: t("startAtBoot"),
+                    icon: <Play />,
+                    onSelect: () => void service("enable"),
+                  },
+                ]),
             {
               id: "stop",
               label: t("stop"),

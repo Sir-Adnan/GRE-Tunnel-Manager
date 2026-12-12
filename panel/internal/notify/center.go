@@ -216,6 +216,24 @@ func (c *Center) Configure(in Settings, revision uint64) error {
 	return c.saveLocked()
 }
 
+// Backup returns the settings with their secrets, for an encrypted backup or
+// a root-only snapshot. Never send it to a browser.
+func (c *Center) Backup() Settings { return c.settings() }
+
+// Restore replaces the settings, secrets included, from a reviewed backup.
+func (c *Center) Restore(in Settings) error {
+	in = in.normalized()
+	in.Webhook.Forget, in.Telegram.Forget = false, false
+	if e := in.Validate(); e != nil {
+		return e
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.data.Settings = in
+	c.data.Revision++
+	return c.saveLocked()
+}
+
 func (c *Center) settings() Settings {
 	c.mu.Lock()
 	defer c.mu.Unlock()

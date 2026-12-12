@@ -124,8 +124,8 @@
   @media (min-width: 1280px) {
     .health-row-main {
       grid-template-columns:
-        minmax(10rem, 1.2fr) 12.5rem minmax(8rem, 1fr)
-        14rem 7.5rem;
+        minmax(13rem, 1.6fr) 11rem minmax(7rem, 1fr)
+        12.5rem 7rem;
       grid-template-areas: "name latency hours uptime expand";
     }
   }
@@ -423,7 +423,7 @@
     @apply h-8 rounded-md border px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground;
   }
   .day-chip[aria-pressed="true"] {
-    @apply font-medium text-primary-foreground;
+    @apply font-medium text-[var(--button-primary-foreground,var(--primary-foreground))];
     background: var(--primary);
     border-color: var(--primary);
   }
@@ -441,10 +441,6 @@
   }
   .option-row {
     @apply flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3;
-  }
-
-  .live-interval > button {
-    @apply h-7 px-2 text-xs;
   }
 }
 

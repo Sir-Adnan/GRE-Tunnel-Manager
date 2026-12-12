@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -114,6 +116,25 @@ func healthEvents(c *notify.Center, now time.Time, before, after map[string]heal
 		case known && previous.Status == health.StatusDown && (s.Status == health.StatusUp || s.Status == health.StatusDegraded):
 			down := now.Sub(previous.Since)
 			c.Emit(notify.Event{Time: now, Kind: notify.KindUp, Owner: owner, Name: s.Name, Detail: "down for " + shortDuration(down), Args: map[string]string{"seconds": strconv.FormatInt(int64(down.Seconds()), 10)}})
+		}
+	}
+}
+
+// loadEvents reports what came under sustained load, or left it, in one round.
+func loadEvents(c *notify.Center, now time.Time, minutes int, before, after []health.HighLoad) {
+	missing := func(list []health.HighLoad, resource string) bool {
+		return !slices.ContainsFunc(list, func(l health.HighLoad) bool { return l.Resource == resource })
+	}
+	for _, l := range after {
+		if missing(before, l.Resource) {
+			percent := strconv.Itoa(int(math.Round(l.Percent)))
+			c.Emit(notify.Event{Time: now, Kind: notify.KindServerBusy, Name: l.Resource, Detail: fmt.Sprintf("average %s%% over %d minutes", percent, minutes), Args: map[string]string{"resource": l.Resource, "percent": percent, "minutes": strconv.Itoa(minutes)}})
+		}
+	}
+	for _, l := range before {
+		if missing(after, l.Resource) {
+			high := now.Sub(l.Since)
+			c.Emit(notify.Event{Time: now, Kind: notify.KindServerCalm, Name: l.Resource, Detail: "high for " + shortDuration(high), Args: map[string]string{"resource": l.Resource, "seconds": strconv.FormatInt(int64(high.Seconds()), 10)}})
 		}
 	}
 }

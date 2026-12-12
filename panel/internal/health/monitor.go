@@ -24,6 +24,9 @@ const (
 	KindTCP     = "tcp"
 	KindICMP    = "icmp"
 	KindService = "service"
+	// KindLink is the live connection between the two ends of a reverse
+	// tunnel. The broker reads it from the kernel; nothing is sent.
+	KindLink = "link"
 
 	// MaxTargets bounds probe fan-out and the size of the history file.
 	MaxTargets   = 128
@@ -53,6 +56,8 @@ func (t Target) Endpoint() string {
 	switch {
 	case t.Kind == KindService:
 		return t.Unit
+	case t.Address == "" && t.Port > 0:
+		return ":" + strconv.Itoa(t.Port)
 	case t.Port > 0 && containsColon(t.Address):
 		return "[" + t.Address + "]:" + strconv.Itoa(t.Port)
 	case t.Port > 0:
@@ -75,6 +80,14 @@ type Result struct {
 	OK    bool    `json:"ok"`
 	RTT   float64 `json:"rtt_ms"`
 	Error string  `json:"error,omitempty"`
+	// Jitter is the variation measured inside this check (a burst of pings or
+	// the kernel's own figure); nil when the check had a single sample.
+	Jitter *float64 `json:"jitter_ms,omitempty"`
+	// Sent and Lost count the pings of a burst; 0 sent means one sample.
+	Sent int `json:"sent,omitempty"`
+	Lost int `json:"lost,omitempty"`
+	// Peer is the far address a link check found connected.
+	Peer string `json:"peer,omitempty"`
 	// Via names who checked the target when it was not this panel's own
 	// probe ("haproxy": the relay's health check); Sessions and Backup
 	// carry that checker's view.
@@ -83,10 +96,24 @@ type Result struct {
 	Backup   bool   `json:"backup,omitempty"`
 }
 
-// Point is one recent check; R < 0 marks a failed check.
+// samples is the number of pings behind a result and how many were lost.
+func (r Result) samples() (sent, lost int) {
+	switch {
+	case r.Sent > 0:
+		return r.Sent, min(r.Lost, r.Sent)
+	case r.OK:
+		return 1, 0
+	}
+	return 1, 1
+}
+
+// Point is one recent check; R < 0 marks a failed check. J is the jitter
+// measured inside the check and L the percentage of its pings that were lost.
 type Point struct {
-	T int64   `json:"t"`
-	R float64 `json:"r"`
+	T int64    `json:"t"`
+	R float64  `json:"r"`
+	J *float64 `json:"j,omitempty"`
+	L float64  `json:"l,omitempty"`
 }
 
 type TargetState struct {
@@ -103,6 +130,8 @@ type TargetState struct {
 	Via       string    `json:"via,omitempty"`
 	Sessions  *int      `json:"sessions,omitempty"`
 	Backup    bool      `json:"backup,omitempty"`
+	// Peer is the far address of a connected reverse tunnel.
+	Peer string `json:"peer,omitempty"`
 }
 
 // Bucket is one hour of checks for one target. Up counts checks whose
@@ -116,6 +145,17 @@ type Bucket struct {
 	Max    float64 `json:"max"`
 	Jitter float64 `json:"jit"`
 	Pairs  int     `json:"jn"`
+	// Sent and Lost count pings; hours recorded before bursts have none.
+	Sent int `json:"s,omitempty"`
+	Lost int `json:"l,omitempty"`
+}
+
+// packets returns sent and lost pings, or the checks of an older hour.
+func (b Bucket) packets() (sent, lost int) {
+	if b.Sent > 0 {
+		return b.Sent, b.Lost
+	}
+	return b.Checks, b.Checks - b.OK
 }
 
 type Outage struct {
@@ -166,6 +206,7 @@ type Monitor struct {
 	path  string
 	data  state
 	host  *HostSnapshot
+	load  loadWatch
 	dirty bool
 	saved time.Time
 }
@@ -249,11 +290,20 @@ func (m *Monitor) Configure(now time.Time, s Settings, revision uint64) error {
 			t.Status, t.Since, t.Fails, t.Successes, t.FailStart = StatusUnknown, now, 0, 0, time.Time{}
 		}
 		m.host = nil
+		m.load = loadWatch{}
 	}
 	m.data.Settings = s
 	m.data.Revision++
 	m.trim(now)
 	return m.saveLocked(now)
+}
+
+// Restore replaces settings from a reviewed backup, whatever the revision.
+func (m *Monitor) Restore(now time.Time, s Settings) error {
+	m.mu.Lock()
+	revision := m.data.Revision
+	m.mu.Unlock()
+	return m.Configure(now, s, revision)
 }
 
 // Record applies one probe round. Targets missing from the list are retired;
@@ -290,6 +340,7 @@ func (m *Monitor) Record(now time.Time, targets []Target, results map[string]Res
 	if host != nil {
 		m.host = host
 		m.addHost(now, host)
+		m.load.observe(now, m.data.Settings.Load, time.Duration(m.data.Settings.Interval)*time.Second, host)
 	}
 	m.trim(now)
 	m.dirty = true
@@ -299,6 +350,12 @@ func (m *Monitor) Record(now time.Time, targets []Target, results map[string]Res
 func (m *Monitor) apply(st *TargetState, r Result, now time.Time) bool {
 	s := m.data.Settings
 	fail, recover := s.FailThreshold, s.RecoverThreshold
+	if st.Kind == KindLink && !r.OK && st.Peer == "" {
+		// The far side has never connected: nothing broke, it is not set up
+		// yet. No status, outage or uptime is recorded for it.
+		st.Checked, st.Error = now, r.Error
+		return false
+	}
 	if st.Kind == KindService {
 		// systemd state is authoritative; there is no packet loss to smooth.
 		fail, recover = 1, 1
@@ -309,6 +366,9 @@ func (m *Monitor) apply(st *TargetState, r Result, now time.Time) bool {
 	}
 	st.Checked = now
 	st.Via, st.Sessions, st.Backup = r.Via, r.Sessions, r.Backup
+	if r.Peer != "" {
+		st.Peer = r.Peer
+	}
 	if r.OK {
 		st.Successes++
 		st.Fails = 0
@@ -350,8 +410,14 @@ func (m *Monitor) apply(st *TargetState, r Result, now time.Time) bool {
 		st.Status = next
 	}
 	point := Point{T: now.Unix(), R: -1}
+	sent, lost := r.samples()
 	if r.OK {
 		point.R = round1(r.RTT)
+		point.L = round1(100 * float64(lost) / float64(sent))
+		if r.Jitter != nil {
+			j := round1(*r.Jitter)
+			point.J = &j
+		}
 	}
 	st.Recent = append(st.Recent, point)
 	if len(st.Recent) > recentPoints {
@@ -362,11 +428,18 @@ func (m *Monitor) apply(st *TargetState, r Result, now time.Time) bool {
 	if st.Status != StatusDown {
 		b.Up++
 	}
+	if st.Kind != KindService {
+		b.Sent += sent
+		b.Lost += lost
+	}
 	if r.OK && st.Kind != KindService {
 		b.OK++
 		b.Sum += r.RTT
 		b.Max = math.Max(b.Max, r.RTT)
-		if previous >= 0 {
+		if r.Jitter != nil {
+			b.Jitter += *r.Jitter
+			b.Pairs++
+		} else if previous >= 0 && st.Kind != KindLink {
 			b.Jitter += math.Abs(r.RTT - previous)
 			b.Pairs++
 		}

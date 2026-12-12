@@ -164,6 +164,36 @@ export const signin = {
   startHide: ["Hide the checklist", "پنهان کردن چک‌لیست"],
   startDone: ["done", "انجام شده"],
   startSetUp: ["Set up", "تنظیم"],
+  startNext: ["Next: {step}", "قدم بعدی: {step}"],
+  startExpand: ["Show steps", "نمایش قدم‌ها"],
+  startCollapse: ["Collapse", "جمع کردن"],
+  quickTitle: [
+    "Recommended features, in one click",
+    "امکانات پیشنهادی، با یک کلیک",
+  ],
+  quickStart: ["Turn on all", "روشن کردن همه"],
+  quickDone: ["Recommended features are on", "امکانات پیشنهادی روشن شد"],
+  quickFailed: ["{name} was not turned on:", "{name} روشن نشد:"],
+  quick_health: ["Health checks", "پایش سلامت"],
+  quick_healthHelp: [
+    "every 30 seconds, with outage history",
+    "هر 30 ثانیه، همراه تاریخچهٔ قطعی",
+  ],
+  quick_traffic: ["Traffic usage", "ثبت مصرف"],
+  quick_trafficHelp: [
+    "live speed and usage per connection",
+    "سرعت لحظه‌ای و مصرف هر اتصال",
+  ],
+  quick_snapshots: ["Daily backups", "پشتیبان روزانه"],
+  quick_snapshotsHelp: [
+    "on this server, the last 14 kept",
+    "روی همین سرور، با نگهداری 14 نسخهٔ آخر",
+  ],
+  start_traffic: ["Turn on traffic usage", "روشن کردن ثبت مصرف"],
+  start_trafficHelp: [
+    "See live speed and how much each connection uses.",
+    "سرعت لحظه‌ای و مصرف هر اتصال را ببینید.",
+  ],
   start_https: [
     "Use a trusted HTTPS certificate",
     "استفاده از گواهی HTTPS معتبر",

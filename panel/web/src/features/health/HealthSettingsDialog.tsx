@@ -14,12 +14,15 @@ import { Switch } from "@/components/ui/switch";
 import { EngineGlyph, TextField } from "@/components/shared";
 import type { Connection } from "@/lib/api";
 import { engineName } from "@/lib/format";
+import { focusContainer } from "@/lib/focus";
 import { useT } from "@/lib/i18n";
 import type { HealthSettings } from "@/features/operations/types";
+import { loadLimitsValid } from "./load-limits";
+import { LoadLimitFields } from "./LoadLimitFields";
 
 type NumberSetting = Exclude<
   keyof HealthSettings,
-  "enabled" | "failover" | "failover_interval" | "ignore" | "quiet"
+  "enabled" | "failover" | "failover_interval" | "ignore" | "quiet" | "load"
 >;
 
 const limits: Record<
@@ -49,6 +52,7 @@ function healthSettingsValid(s: HealthSettings) {
     Number.isInteger(interval) &&
     interval >= 2 &&
     interval <= 30 &&
+    loadLimitsValid(s.load) &&
     (Object.keys(limits) as NumberSetting[]).every((key) => {
       const [min, max] = limits[key];
       const value = s[key];
@@ -99,6 +103,7 @@ export function HealthSettingsDialog({
         closeLabel={t("close")}
         scrollLayout="body"
         className="sm:max-w-xl"
+        onOpenAutoFocus={focusContainer}
       >
         <DialogHeader>
           <DialogTitle>{t("healthSettings")}</DialogTitle>
@@ -143,6 +148,10 @@ export function HealthSettingsDialog({
                 );
               })}
             </div>
+            <LoadLimitFields
+              limits={draft.load}
+              onChange={(load) => setDraft({ ...draft, load })}
+            />
             <section
               className="failover-settings"
               aria-labelledby="failover-title"

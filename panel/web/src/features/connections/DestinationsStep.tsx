@@ -27,9 +27,14 @@ import { LocaleContext, useT } from "@/lib/i18n";
 import { number } from "@/lib/format";
 import { isHostname, targetPorts } from "@/lib/ports";
 import type { Target } from "@/lib/api";
+import { refreshMinutes } from "@/features/optimize/dns-plan";
 import { ConnectionAdvanced } from "./ConnectionAdvanced";
 import type { ConnectionDraft } from "./useConnectionDraft";
+import { TargetNote } from "./PreflightNotes";
+import type { TestTarget } from "./preflight";
+import type { TargetAnswer } from "./use-preflight";
 
+/** every: minutes between lookups; 0 follows the answer's TTL. */
 export type DNSPolicy = { every: number; mode: "all" | "first" };
 
 type Lookup = string[] | null | undefined;
@@ -77,6 +82,8 @@ function TargetRow({
   onRemove,
   onResolve,
   onBlurIP,
+  onBlurPort,
+  answers,
 }: {
   id: string;
   index: number;
@@ -93,6 +100,9 @@ function TargetRow({
   onRemove: () => void;
   onResolve: (host: string) => void;
   onBlurIP: (value: string) => void;
+  onBlurPort: () => void;
+  /** What its addresses answered when they were tried. */
+  answers: { target: TestTarget; answer?: TargetAnswer }[];
 }) {
   const t = useT(),
     locale = useContext(LocaleContext);
@@ -154,6 +164,7 @@ function TargetRow({
                 port_last: undefined,
               })
             }
+            onBlur={onBlurPort}
             required
           />
         )}
@@ -178,10 +189,7 @@ function TargetRow({
       </FieldGroup>
       {!portShown && (
         <p className="text-xs text-muted-foreground" dir="auto">
-          {t("remotePort")}:{" "}
-          <bdi dir="ltr" className="font-mono">
-            {portText}
-          </bdi>
+          {t("remotePort")}: <bdi className="tabular-nums">{portText}</bdi>
         </p>
       )}
       {host && (
@@ -208,6 +216,15 @@ function TargetRow({
           </span>
         </p>
       )}
+      <div aria-live="polite" className="preflight-notes">
+        {answers.map((one) => (
+          <TargetNote
+            key={`${one.target.address}|${one.target.port}`}
+            {...one}
+            named={answers.length > 1}
+          />
+        ))}
+      </div>
     </div>
   );
   if (!several) return <li className="target-single">{fields}</li>;
@@ -294,16 +311,29 @@ export function DestinationsStep({
   resolved,
   onResolve,
   policy,
+  ttl,
   onPolicy,
   portText,
+  quick,
+  onCheck,
+  answersOf,
 }: {
   draft: ConnectionDraft;
   resolved: Record<string, string[] | null | undefined>;
   onResolve: (host: string) => void;
   policy: DNSPolicy;
+  /** The saved answer TTL of the first domain, when known. */
+  ttl?: number;
   onPolicy: (next: DNSPolicy) => void;
   /** The remote port(s) when they follow the local ports (same or mapped). */
   portText: string;
+  /** The short form: the destinations only. */
+  quick?: boolean;
+  /** An address or port was finished: try it from the server. */
+  onCheck: () => void;
+  answersOf: (
+    target: Target,
+  ) => { target: TestTarget; answer?: TargetAnswer }[];
 }) {
   const t = useT();
   const { value, patch, capability } = draft;
@@ -383,7 +413,12 @@ export function DestinationsStep({
                   isHostname(target.ip) ? resolved[target.ip] : undefined
                 }
                 onResolve={onResolve}
-                onBlurIP={(v) => draft.parseCombinedIP(index, v)}
+                onBlurIP={(v) => {
+                  draft.parseCombinedIP(index, v);
+                  onCheck();
+                }}
+                onBlurPort={onCheck}
+                answers={answersOf(target)}
                 onChange={(next) =>
                   patch(
                     "targets",
@@ -410,7 +445,7 @@ export function DestinationsStep({
           </Button>
         )}
       </FormSection>
-      {(hosts || strategyShown) && (
+      {!quick && (hosts || strategyShown) && (
         <FormSection
           icon={<Split />}
           title={t("sectionSpread")}
@@ -439,10 +474,21 @@ export function DestinationsStep({
                 label={t("dnsRefresh")}
                 help={t("dnsRefreshHelp")}
                 value={String(policy.every)}
-                choices={[1, 2, 5, 10, 15, 30, 60].map((m) => ({
-                  value: String(m),
-                  label: t("dnsEvery").replace("{n}", String(m)),
-                }))}
+                choices={[
+                  {
+                    value: "0",
+                    label: ttl
+                      ? t("dnsEveryAutoNow").replace(
+                          "{n}",
+                          String(refreshMinutes(0, ttl)),
+                        )
+                      : t("dnsEveryAuto"),
+                  },
+                  ...[1, 2, 5, 10, 15, 30, 60].map((m) => ({
+                    value: String(m),
+                    label: t("dnsEvery").replace("{n}", String(m)),
+                  })),
+                ]}
                 onChange={(next) =>
                   onPolicy({ ...policy, every: Number(next) })
                 }
@@ -464,17 +510,19 @@ export function DestinationsStep({
           )}
         </FormSection>
       )}
-      <details className="advanced-block">
-        <summary>
-          <span className="form-section-icon" aria-hidden>
-            <SlidersHorizontal />
-          </span>
-          {t("advancedOptions")}
-        </summary>
-        <div className="pt-1">
-          <ConnectionAdvanced key={value.engine} draft={draft} />
-        </div>
-      </details>
+      {!quick && (
+        <details className="advanced-block">
+          <summary>
+            <span className="form-section-icon" aria-hidden>
+              <SlidersHorizontal />
+            </span>
+            {t("advancedOptions")}
+          </summary>
+          <div className="pt-1">
+            <ConnectionAdvanced key={value.engine} draft={draft} />
+          </div>
+        </details>
+      )}
     </div>
   );
 }

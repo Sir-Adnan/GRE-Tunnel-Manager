@@ -27,8 +27,7 @@ export function usePath(id: string) {
         setSamples((s) => ({ prev: s.next, next: sample }));
         setError("");
       } catch (e) {
-        if (!signal.aborted)
-          setError(errorMessage(e));
+        if (!signal.aborted) setError(errorMessage(e));
       }
     },
     [id],

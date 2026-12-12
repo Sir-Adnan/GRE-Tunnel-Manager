@@ -16,10 +16,12 @@ The `.gtm-backup` file contains managed configuration data, not an operating-sys
 | --- | --- |
 | Port forwards | iptables/nftables, HAProxy and Realm records, IDs, names, destinations, weights, supported options and routing |
 | GRE | Recognized keyed GRE definitions, roles, IDs, peer/local addresses and MTU |
-| Reverse tunnels | Generated FRP/rathole definitions, tokens and existing Noise keys |
+| Reverse tunnels | Generated FRP/rathole/Backhaul/GOST definitions, tokens, existing Noise keys and rathole TLS/WSS certificates (with the entrance key); a Backhaul WSS entrance gets a new certificate on restore, and GOST makes its own at every start |
 | Display names | GRE/reverse names, rebound to the regenerated unit fingerprint |
 | Connection allocation | The monotonic connection counter |
 | Domain DNS policies | Refresh interval and all/first mode for referenced names, including disabled connections; addresses resolve again on activation |
+| On/off state | Which forwards were enabled and which tunnels ran or were set to start at boot, so a restore can turn the same ones on |
+| Panel settings | Health monitoring, alert channels with their tokens, maintenance plans, the snapshot schedule and the order of the connections list |
 | Optional accounting | Saved totals, cycle baselines, labels, quotas and bounded histories |
 
 Export stops when it encounters unsupported custom GRE commands or reverse configuration. It also rejects drift between enabled relay records and existing generated files. Resolve that drift or retain a separate manual copy; an incomplete backup must not be presented as complete. The backup captures the last saved traffic sample, not bytes still in live kernel counters.
@@ -28,27 +30,64 @@ Panel accounts, sessions, TLS identity, Node/Agent certificates and registries, 
 
 ## Restore after reinstall or on another server
 
-1. Install a matching or newer manager/panel release on the destination Linux server. Do not create new managed tunnels there yet.
-2. Open **Backup & restore → Restore backup**, choose the file and enter its backup password.
-3. Inspect the source, destination, resource list and external-certificate references.
-4. For a new IP, enter a replacement next to the old address. Leave fields blank to keep them. IPv4 replacements must remain IPv4; the same applies to IPv6. Optional interface replacements handle changes such as `ens3` to `eth0`.
-5. Select **Check changes**, inspect the updated resource summaries, then **Restore paused setup** and confirm.
-6. Install missing engines from **Tunnel engines**, copy external certificates to their referenced paths, and verify local interfaces/addresses.
-7. Start GRE/reverse resources with **Start & enable at boot**. Enable the forwards you need, then enable traffic collection separately.
+Restoring rebuilds the setup and, unless you choose otherwise, turns everything on again in one step. It works the same from the panel, from `gtm` and while installing.
 
-Address replacement affects every exact matching IP in the backup, including peer and destination fields; it does not rewrite arbitrary configuration text, subnets, DNS, certificate contents or the other server. If an entrance IP changes, update its peer separately. Restoring one endpoint does not rebuild the second endpoint automatically. Port/listener and backend syntax checks still run when the restored forwards are enabled. Peer reachability must be checked on real servers.
+In the panel:
 
-Restore requires an **empty local managed installation**. It does not merge or overwrite existing tunnels or forwards. Existing traffic records also block accounting restore; turn off **Include traffic records** to preserve that ledger. This deliberate boundary avoids silently replacing a live setup. An unknown orphan file, running imported service or leftover boot link also stops recovery for local inspection.
+1. Install the panel on the destination server and open **Backup & restore → Restore backup**. Do not create connections or tunnels there first.
+2. Choose the `.gtm-backup` file and its password, or a snapshot already stored on this server (no password).
+3. Review it. Opening changes nothing. The page shows:
+   - the old server's own addresses and interfaces. A value this server does not have gets a suggestion: the first public address of the same family, and the interface with the default route. Edit it if the suggestion is wrong; blank keeps the original.
+   - every GRE tunnel, reverse tunnel and forward, and which of them were off.
+   - engines missing on this server, and certificate files to copy by hand.
+4. Choose what happens: **Turn everything on after restoring**, **Panel settings** and **Include traffic records** (all on when the backup has them).
+5. Select **Restore and turn on**. The setup is checked once more and then saved.
 
-All imported forwards are saved disabled. GRE/reverse units are regenerated from validated data, with no service enable/start during import. Collection stays disabled. Existing panel credentials and its listener are retained, so restoring an old backup does not change the administrator login or public panel address. Use the newly installed panel credentials after a reinstall.
+Peer and destination addresses are under their own heading, because they change only when the other servers moved too. A replacement applies to every exact match of that address in the backup; it does not rewrite subnets, domain names, certificate contents or the other server. If this server's public address changed, update it on the servers at the other end.
 
-Lifetime traffic totals and cycle baselines survive optional accounting recovery. Raw operating-system sample baselines are reset, because counters on the new machine cannot be compared with those on the old one. Existing advisory quotas remain advisory.
+### Stages
+
+| Stage | What happens |
+| --- | --- |
+| Settings saved | Everything is validated and written while turned off, in one transaction with rollback |
+| Engines | Only missing engines that an item needs are installed |
+| GRE tunnels, then reverse tunnels | Started and enabled at boot; each must still be running two seconds later |
+| Forwards | Enabled together; if that fails, one by one, so one bad forward does not hold back the rest |
+| Traffic collection | Continues from the saved totals if it was on |
+| Monitoring and plans | Health checks, alerts, maintenance plans, snapshot schedule and list order |
+
+Progress is live and continues on the server if the page is closed; reopening the Restore tab shows it again. Items that were off in the backup stay off. A failed item keeps its reason and never stops the others; **Try failed items again** repeats only what is not running. With *Turn everything on* switched off, all items stay off and **Turn everything on** appears in the report. This report is kept until the panel service restarts; afterwards, use each item's own page.
+
+"Done" means the service runs on this server. It does not prove that the other end answers: check that with Health or the connection check.
+
+### From SSH or while installing
+
+```bash
+# On the old server: one encrypted file, mode 600, never overwritten
+sudo gtm backup /root/edge.gtm-backup
+
+# On a new server: install the panel and bring everything back
+sudo bash -c "$(curl -fsSL URL)" @ --restore /root/edge.gtm-backup
+
+# Or on an installed, empty panel
+sudo gtm restore /root/edge.gtm-backup
+```
+
+Each command asks for the backup password without showing it. For scripts, name an environment variable with `--backup-password-env VAR` and add `--yes`; the suggested addresses are then used. `gtm restore` also takes `--address OLD=NEW` and `--interface OLD=NEW` (repeatable), `--paused`, `--no-traffic` and `--no-settings`. The installer opens the file before it changes anything, so a wrong password stops it early; if the restore itself fails, the panel stays installed and the command to try again is printed.
+
+### What it does not do
+
+Restore needs an **empty panel**: it never merges into or replaces a live setup. Existing traffic records also block the traffic part; turn off **Include traffic records** to keep them. An orphan file, a running service or a leftover boot link with a name from the backup stops the restore so that you can inspect it.
+
+The panel login, its address and its certificate stay those of the new installation. Two servers with the same setup should not run at the same time: turn off the old one first if both use the same peers.
+
+Raw operating-system counters are not copied, because counters on the new machine cannot be compared with the old ones; totals and cycles are. Quotas that stop a connection at their limit work again once collection is turned on by the restore; with everything left off they stay warnings until you opt in again.
 
 ## Protection and failure handling
 
-Historical schema-1 backups without `dns_policies` remain readable and use the normal DNS defaults. Current backups optionally include typed policies; they preserve unrelated destination-side policy names during paused publication and roll them back on a checked write failure. Live DNS cache entries and the server's own resolver configuration are not migrated. Domains are retained as names and are not offered as literal-IP replacement fields.
+Recovery schema version 2 (since v1.8.0) adds the on/off state and panel settings. Version 1 files stay readable: without saved state every tunnel counts as on, and forwards keep their own switch. Releases before v1.8.0 refuse version 2 files. Historical backups without `dns_policies` use the normal DNS defaults. Current backups optionally include typed policies; they preserve unrelated destination-side policy names during paused publication and roll them back on a checked write failure. Live DNS cache entries and the server's own resolver configuration are not migrated. Domains are retained as names and are not offered as literal-IP replacement fields.
 
-- Recovery envelope/schema version `1` is independent of the application release. Unknown envelope/schema versions fail closed; supported connection options are validated by the installed release.
+- Envelope version `1` and recovery schema version `2` are independent of the application release. Unknown envelope/schema versions fail closed; supported connection options are validated by the installed release.
 - AES-256-GCM authenticates the payload, with a fresh 16-byte salt, 12-byte nonce and PBKDF2-HMAC-SHA256 at 600000 iterations. The backup password is separate from the panel password. There is no password reset for recovery files.
 - Use HTTPS, or a trusted SSH port forward, when creating/opening backups. Explicit browser HTTP still sends the password and management requests without transport encryption.
 - Session, Origin, CSRF and no-store policies apply. The public unprivileged server forwards fixed recovery actions to the local broker. Read-only Agent brokers reject them. No arbitrary path, command, unit or archive-extraction endpoint is added.
@@ -70,4 +109,4 @@ Portable backups are downloaded on demand. Scheduled snapshots (below) are opt-i
 
 To undo a recent forwarding change on this server, use [Change history](WEB-PANEL.md#change-history) instead: it restores in place without the empty-installation rule.
 
-Restoring optional traffic data preserves customer labels, quotas and cycle totals, but clears applied-block status and disables automatic quota pauses. Enable collection and opt into protection again after checking the new host and routes.
+Every snapshot has a **Restore** button that opens it in the Restore tab; like a file, it needs an empty panel.

@@ -2,9 +2,12 @@ import { useMemo } from "react";
 import {
   Activity,
   Code2,
+  Compass,
   CopyPlus,
+  FlaskConical,
   Info,
   Languages,
+  LayoutDashboard,
   Monitor,
   Moon,
   Palette,
@@ -101,10 +104,37 @@ export function usePanelCommands({
           inventory && add(templateDraft(id, inventory).engine, undefined, id),
       })),
       {
+        id: "arrange-dashboard",
+        group: look,
+        label: t("dashArrange"),
+        keywords: "dashboard layout sections order hide چیدمان بخش پنهان ترتیب",
+        icon: <LayoutDashboard />,
+        run: () => navigate("overview", { arrange: "1" }),
+      },
+      {
+        id: "tunnel-lab",
+        group: go,
+        label: t("labTitle"),
+        keywords:
+          "lab test compare best tunnel method speed آزمایش تست بهترین روش",
+        icon: <FlaskConical />,
+        run: () => navigate("nodes", { tab: "lab" }),
+      },
+      {
+        id: "tunnel-guide",
+        group: create,
+        label: t("guideTitle"),
+        keywords:
+          "new tunnel guide wizard reverse backhaul gost rathole frp gre تونل جدید راهنما معکوس",
+        icon: <Compass />,
+        run: () => navigate("reverse", { guide: "1" }),
+      },
+      {
         id: "two-servers",
         group: create,
         label: t("wizTitle"),
-        keywords: "gre tunnel two servers wizard foreign iran kharej دو سرور تونل خارج",
+        keywords:
+          "gre tunnel two servers wizard foreign iran kharej دو سرور تونل خارج",
         icon: <Waypoints />,
         run: () => navigate("connections", { wizard: "gre" }),
       },

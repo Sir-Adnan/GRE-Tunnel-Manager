@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { parseRoute, routeURL } from "./navigation";
+import { openPage } from "./use-back-close";
 
 function subscribe(changed: () => void) {
   window.addEventListener("hashchange", changed);
@@ -18,9 +19,7 @@ export function usePanelRoute() {
   }, [hash, canonical]);
   const navigate = useCallback(
     (page: string, params?: Record<string, string>) => {
-      window.location.hash = routeURL(page, new URLSearchParams(params)).slice(
-        1,
-      );
+      openPage(routeURL(page, new URLSearchParams(params)));
       window.scrollTo({ top: 0, behavior: "instant" });
     },
     [],

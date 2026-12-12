@@ -132,4 +132,16 @@ export const server = {
     "The new password is saved, but the panel could not switch to it. Restart it with sudo systemctl restart gre-manager-panel and sign in with the new password.",
     "رمز جدید ذخیره شد اما پنل نتوانست به آن سوییچ کند. با دستور sudo systemctl restart gre-manager-panel آن را دوباره راه‌اندازی کنید و با رمز جدید وارد شوید.",
   ],
+  srvRestoreNothing: [
+    "Nothing is waiting to be turned on; use each item’s own page",
+    "چیزی منتظر روشن شدن نیست؛ از صفحهٔ خود هر مورد استفاده کنید",
+  ],
+  srvRestoreChanged: [
+    "This server changed after the review; open the backup again",
+    "سرور پس از بررسی تغییر کرد؛ بکاپ را دوباره باز کنید",
+  ],
+  srvRestoreNotEmpty: [
+    "Restoring needs an empty panel: no connections, tunnels or traffic records",
+    "بازیابی به پنل خالی نیاز دارد: بدون اتصال، تونل یا سابقهٔ مصرف",
+  ],
 } satisfies Messages;

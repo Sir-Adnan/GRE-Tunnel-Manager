@@ -1,0 +1,118 @@
+/* A connection's side panel and the exit-server headings of the list. */
+@layer components {
+  .connection-panel-steps {
+    @apply flex shrink-0 items-center;
+  }
+  .connection-panel-body {
+    @apply flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-5;
+  }
+  .pulse {
+    @apply flex flex-col gap-3;
+  }
+  .pulse-block {
+    @apply flex min-w-0 flex-col gap-3 rounded-xl border p-4;
+    background: color-mix(in srgb, var(--foreground) 2%, transparent);
+  }
+  .pulse-block h3 button {
+    @apply -m-1 flex w-full items-center gap-2 rounded-md p-1 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:text-muted-foreground;
+  }
+  .pulse-block h3 button > svg:last-child {
+    @apply ms-auto transition-transform;
+  }
+  .pulse-note {
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+  .pulse-speed {
+    @apply flex items-end justify-between gap-4;
+  }
+  .pulse-speed dl {
+    @apply m-0 flex flex-wrap gap-x-6 gap-y-2;
+  }
+  .pulse-speed dt {
+    @apply text-xs text-muted-foreground;
+  }
+  .pulse-speed dd {
+    @apply m-0 text-lg font-semibold whitespace-nowrap tabular-nums;
+  }
+  .pulse-speed small {
+    @apply text-xs font-normal text-muted-foreground;
+  }
+  .pulse-speed .sparkline {
+    @apply h-9 w-24 shrink-0;
+  }
+  .pulse-health {
+    @apply flex flex-wrap items-center justify-between gap-x-5 gap-y-3;
+  }
+  .pulse-usage {
+    @apply flex flex-wrap items-baseline gap-x-3 text-xs text-muted-foreground;
+  }
+  .pulse-usage strong {
+    @apply text-lg font-semibold text-foreground tabular-nums;
+  }
+  .pulse-usage span + span {
+    @apply ms-auto;
+  }
+  .pulse .quota {
+    @apply max-w-none;
+  }
+  .pulse-facts {
+    @apply m-0 grid grid-cols-2 gap-4 px-1 pt-2;
+  }
+  .pulse-facts > div {
+    @apply flex min-w-0 flex-col items-start gap-1.5;
+  }
+  .pulse-facts dt {
+    @apply text-xs text-muted-foreground;
+  }
+  .pulse-facts dd {
+    @apply m-0 max-w-full min-w-0 text-sm;
+  }
+
+  /* Connections grouped by the server they leave for */
+  .exit-heading {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .exit-icon {
+    @apply grid size-8 shrink-0 place-items-center rounded-lg [&_svg]:size-4;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  .exit-heading:not([data-kind="server"]) .exit-icon {
+    @apply bg-muted text-muted-foreground;
+  }
+  .exit-heading h3 {
+    @apply flex min-w-0 items-center gap-2 text-sm font-semibold;
+  }
+  .exit-heading p {
+    @apply text-xs text-muted-foreground;
+  }
+  .exit-heading .rate-capsule {
+    @apply ms-auto shrink-0;
+  }
+  .connection-cards > .exit-heading {
+    grid-column: 1 / -1;
+  }
+  .connection-cards > .exit-heading:not(:first-child) {
+    @apply mt-3;
+  }
+  .exit-row > td {
+    @apply bg-muted/40 py-2.5;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-block {
+    animation: panel-reveal var(--motion-base) var(--ease-out) backwards;
+  }
+  .pulse-block:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .pulse-block:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .pulse-block:nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .pulse-block h3 button:hover > svg:last-child {
+    transform: translateX(3px);
+  }
+}

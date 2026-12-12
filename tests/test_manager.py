@@ -79,6 +79,31 @@ class ManagerTests(unittest.TestCase):
                 self.assertEqual(config['services']['example_'+proto]['token'],'abcdefghijklmnopqrstuvwx')
             if role == 'entrance': self.assertEqual(config['bind_addr'],'[2001:db8::1]:2333')
 
+    def test_rathole_plain_tcp_needs_no_key_and_keeps_service_types(self):
+        for role in ['entrance', 'destination']:
+            result = bash('RATH_ROLE='+role+'; RATH_HOST=192.0.2.10; RATH_LOCAL_IP=203.0.113.20\n'
+                          'RATH_NAME=example; RATH_CONTROL=2333; RATH_PUBLIC=443; RATH_LOCAL_PORT=8443\n'
+                          'RATH_PROTO=udp; RATH_TOKEN=abcdefghijklmnopqrstuvwx; RATH_KEY=-; RATH_TRANSPORT=plain\n'
+                          'gtm_rathole_render')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config = tomllib.loads(result.stdout)['server' if role == 'entrance' else 'client']
+            self.assertEqual(config['transport']['type'], 'tcp')
+            self.assertNotIn('noise', config['transport'])
+            self.assertTrue(config['transport']['tcp']['nodelay'])
+            self.assertEqual(config['services']['example_udp']['type'], 'udp')
+        # Older callers send "tcp" or "-": that stays the Noise preset and needs its key.
+        result = bash('''
+RATH_ROLE=destination; RATH_HOST=192.0.2.10; RATH_LOCAL_IP=203.0.113.20
+RATH_NAME=example; RATH_CONTROL=2333; RATH_PUBLIC=443; RATH_LOCAL_PORT=8443
+RATH_PROTO=tcp; RATH_TOKEN=abcdefghijklmnopqrstuvwx; RATH_KEY=-
+for t in tcp - '' noise; do RATH_TRANSPORT=$t; gtm_rathole_validate && exit 10; done
+RATH_TRANSPORT=tcp; RATH_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+gtm_rathole_render | grep -qx 'type = "noise"' || exit 11
+RATH_TRANSPORT=tls; gtm_rathole_validate && exit 12
+true
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_rathole_validation_and_real_archive_version_format(self):
         result = bash('''
 RATH_ROLE=destination; RATH_HOST=192.0.2.10; RATH_LOCAL_IP=203.0.113.20
@@ -127,6 +152,239 @@ true
 ''')
             self.assertEqual(result.returncode,0,result.stderr)
 
+    RATHOLE_TLS = ('RATH_HOST=192.0.2.10; RATH_LOCAL_IP=203.0.113.20; RATH_NAME=Pair_X; RATH_CONTROL=2333; RATH_PUBLIC=443\n'
+                   'RATH_LOCAL_PORT=8443; RATH_PROTO=both; RATH_TOKEN=abcdefghijklmnopqrstuvwx; RATH_KEY=\n'
+                   'RATH_CERT=' + 'A' * 600 + '; RATH_TLS_KEY=' + 'B' * 180 + '\n')
+
+    def test_rathole_tls_and_wss_trust_the_tunnel_certificate(self):
+        for transport, kind, tls in [('tls', 'tls', None), ('wss', 'websocket', True)]:
+            server = bash(self.RATHOLE_TLS + f'GTM_CONFIG_DIR=/etc/gre-manager; RATH_ROLE=entrance; RATH_TRANSPORT={transport}\ngtm_rathole_render')
+            client = bash(self.RATHOLE_TLS + f'GTM_CONFIG_DIR=/etc/gre-manager; RATH_ROLE=destination; RATH_TLS_KEY=; RATH_TRANSPORT={transport}\ngtm_rathole_render')
+            self.assertEqual(server.returncode, 0, server.stderr)
+            self.assertEqual(client.returncode, 0, client.stderr)
+            s = tomllib.loads(server.stdout)['server']['transport']
+            c = tomllib.loads(client.stdout)['client']['transport']
+            self.assertEqual((s['type'], c['type']), (kind, kind))
+            self.assertEqual(s['tls'], {'pkcs12': '/etc/gre-manager/gtm-rathole-entrance-Pair_X.p12', 'pkcs12_password': 'abcdefghijklmnopqrstuvwx'})
+            # The certificate names the tunnel, so an IP move keeps it valid.
+            self.assertEqual(c['tls'], {'trusted_root': '/etc/gre-manager/gtm-rathole-destination-Pair_X.crt', 'hostname': 'pair-x'})
+            self.assertEqual(s.get('websocket', {}).get('tls'), tls)
+            self.assertNotIn('noise', s)
+        result = bash(self.RATHOLE_TLS + '''RATH_TRANSPORT=tls
+RATH_ROLE=entrance; gtm_rathole_validate || exit 10
+RATH_ROLE=destination; gtm_rathole_validate && exit 11
+RATH_TLS_KEY=; gtm_rathole_validate || exit 12
+RATH_CERT='not base64!'; gtm_rathole_validate && exit 13
+RATH_CERT=; gtm_rathole_validate && exit 14
+[[ $RATH_TRANSPORT == tls ]] || exit 15
+true
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_pair_reverse_accepts_only_controller_made_settings(self):
+        token = 'a' * 64
+        def line(engine, transport, key='-', cert='-', internal='0', role='entrance'):
+            return '\t'.join([engine, 'pair-0123456789abcdef', role, '192.0.2.1', '7000', '443', '127.0.0.1', '8443', 'tcp', transport, 'false', token, '-', key, cert, internal]) + '\n'
+        noise = 'A' * 43 + '='
+        cases = [(line('backhaul', 'wssmux'), 0), (line('gost', 'mwss'), 0), (line('rathole', 'plain'), 0),
+                 (line('rathole', 'noise', key=noise), 0), (line('rathole', 'tls', key='B' * 180, cert='A' * 600), 0),
+                 (line('rathole', 'tls', key='B' * 180, cert='A' * 600, role='destination'), 1),
+                 (line('rathole', 'noise'), 1), (line('rathole', 'plain', cert='A' * 600), 1), (line('backhaul', 'tcp', key=noise), 1),
+                 (line('frp', 'tcp'), 1), (line('gost', 'mwss', internal='7001'), 1), (line('gost', 'ssh'), 1)]
+        for stdin, code in cases:
+            result = bash('gtm_pair_reverse_parse', stdin)
+            self.assertEqual(result.returncode != 0, bool(code), stdin)
+        result = bash('gtm_pair_reverse_parse', line('gost', 'tcp') + line('gost', 'tcp'))
+        self.assertNotEqual(result.returncode, 0, 'a second line must be refused')
+
+    def test_pair_fingerprint_covers_certificate_files_and_gost_yaml(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / '.work') as directory:
+            folder = Path(directory)
+            result = bash('GTM_CONFIG_DIR='+shlex.quote(folder.as_posix())+'; GTM_SERVICE_DIR=$GTM_CONFIG_DIR\n' + '''
+id=gtm-rathole-destination-pair-x
+gtm_pair_fingerprint "$id" && exit 10
+echo unit > "$GTM_SERVICE_DIR/$id.service"; echo config > "$GTM_CONFIG_DIR/$id.toml"
+a=$(gtm_pair_fingerprint "$id") || exit 11
+echo cert > "$GTM_CONFIG_DIR/$id.crt"
+b=$(gtm_pair_fingerprint "$id") || exit 12
+echo other > "$GTM_CONFIG_DIR/$id.crt"
+c=$(gtm_pair_fingerprint "$id") || exit 13
+[[ $a != "$b" && $b != "$c" ]] || exit 14
+gtm_load_records() { GTM_RECORDS=(); }
+gtm_pair_revision "$id" && exit 15
+gtm_pair_revision gtm-backhaul-entrance-pair-x >/dev/null || exit 16
+g=gtm-gost-entrance-pair-x
+echo unit > "$GTM_SERVICE_DIR/$g.service"; echo config > "$GTM_CONFIG_DIR/$g.yaml"
+gtm_pair_fingerprint "$g" >/dev/null || exit 17
+gtm_pair_revision "$g" && exit 18
+gtm_pair_service gtm-wireguard-entrance-x && exit 19
+# Deleting a GOST tunnel finds its YAML configuration.
+systemctl() { :; }; gtm_units_reset_stale() { :; }; gtm_metadata_forget() { :; }
+gtm_reverse_delete "$g" || exit 20
+[[ ! -e $GTM_CONFIG_DIR/$g.yaml && ! -e $GTM_SERVICE_DIR/$g.service ]] || exit 21
+gtm_reverse_delete "$id" || exit 22
+[[ ! -e $GTM_CONFIG_DIR/$id.crt ]] || exit 23
+true
+''')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    BACKHAUL = ('BH_NAME=edge; BH_HOST=192.0.2.10; BH_CONTROL=3080; BH_PUBLIC=443\n'
+                'BH_LOCAL_IP=127.0.0.1; BH_LOCAL_PORT=8443; BH_TOKEN=abcdefghijklmnopqrstuvwx\n')
+
+    def test_backhaul_configs_keep_host_tuning_off_and_pair_protocols(self):
+        cases = {'tcp': 'both', 'tcpmux': 'tcp', 'ws': 'tcp', 'wsmux': 'tcp', 'wss': 'tcp', 'wssmux': 'tcp', 'udp': 'udp'}
+        for transport, proto in cases.items():
+            for role in ['entrance', 'destination']:
+                result = bash(self.BACKHAUL + f'GTM_CONFIG_DIR=/etc/gre-manager; BH_ROLE={role}; BH_TRANSPORT={transport}; BH_PROTO={proto}\ngtm_backhaul_render')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                config = tomllib.loads(result.stdout)['server' if role == 'entrance' else 'client']
+                self.assertEqual(config['transport'], transport)
+                # Backhaul changes host sysctls and opens a web port unless told not to.
+                self.assertIs(config['skip_optz'], True)
+                self.assertEqual(config['web_port'], 0)
+                self.assertIs(config['sniffer'], False)
+                if role == 'entrance':
+                    self.assertEqual(config['bind_addr'], '192.0.2.10:3080')
+                    self.assertEqual(config['ports'], ['192.0.2.10:443=127.0.0.1:8443'])
+                    self.assertIs(config['accept_udp'], proto == 'both')
+                    self.assertEqual('tls_cert' in config, transport.startswith('wss'))
+                else:
+                    self.assertEqual(config['remote_addr'], '192.0.2.10:3080')
+                    self.assertNotIn('ports', config)
+        result = bash(self.BACKHAUL + '''BH_ROLE=entrance
+for pair in udp:tcp ws:both tcpmux:udp tcp:udp quic:tcp; do BH_TRANSPORT=${pair%:*} BH_PROTO=${pair#*:}; gtm_backhaul_validate && exit 10; done
+BH_TRANSPORT=tcp BH_PROTO=tcp
+BH_LOCAL_IP=2001:db8::20; gtm_backhaul_validate && exit 11
+BH_LOCAL_IP=127.0.0.1 BH_PUBLIC=3080; gtm_backhaul_validate && exit 12
+BH_PUBLIC=443 BH_TOKEN='short'; gtm_backhaul_validate && exit 13
+BH_TOKEN=abcdefghijklmnopqrstuvwx BH_NAME='../x'; gtm_backhaul_validate && exit 14
+# A destination needs no target or public port.
+BH_NAME=edge BH_ROLE=destination BH_PUBLIC=- BH_LOCAL_IP=- BH_LOCAL_PORT=-; gtm_backhaul_validate || exit 15
+gtm_reverse_id gtm-backhaul-entrance-edge && ! gtm_reverse_id gtm-backhaul-entrance-../x || exit 16
+true
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_backhaul_failed_start_removes_only_its_own_files(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / '.work') as directory:
+            folder = Path(directory)
+            (folder/'keep.service').write_text('unrelated')
+            result = bash('GTM_CONFIG_DIR='+shlex.quote(folder.as_posix())+'; GTM_SERVICE_DIR=$GTM_CONFIG_DIR; GTM_RUN_DIR=$GTM_CONFIG_DIR\n' + self.BACKHAUL + '''
+BH_ROLE=entrance; BH_TRANSPORT=wssmux; BH_PROTO=tcp
+gtm_backhaul_binary() { :; }; backhaul() { :; }; gtm_local_address() { :; }; gtm_port_available() { :; }
+openssl() { local out key; while (($#)); do case $1 in -out) out=$2;; -keyout) key=$2;; esac; shift; done; : > "$out"; : > "$key"; }
+systemctl() { [[ $1 != enable ]]; }
+gtm_backhaul_create && exit 10
+for f in toml service crt key; do [[ ! -e $GTM_CONFIG_DIR/gtm-backhaul-entrance-edge.$f ]] || exit 11; done
+[[ -e $GTM_SERVICE_DIR/keep.service ]] || exit 12
+gtm_backhaul_cleanup '../keep' && exit 13
+gtm_reverse_delete gtm-backhaul-entrance-missing && exit 14
+true
+''')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    GOST = ('GT_NAME=edge; GT_HOST=192.0.2.10; GT_CONTROL=7000; GT_PUBLIC=443\n'
+            'GT_LOCAL_IP=127.0.0.1; GT_LOCAL_PORT=8443; GT_TOKEN=abcdefghijklmnopqrstuvwx\n')
+
+    def test_gost_relay_binds_only_through_its_token_and_blocks_connect_for_tcp(self):
+        for proto in ['tcp', 'udp', 'both']:
+            result = bash(self.GOST + f'GT_ROLE=entrance; GT_TRANSPORT=mwss; GT_PROTO={proto}\ngtm_gost_render')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            text = result.stdout
+            self.assertIn('# public: "192.0.2.10:443"', text)
+            self.assertIn('      bind: true\n', text)
+            self.assertIn('    type: mwss\n', text)
+            self.assertIn('password: "abcdefghijklmnopqrstuvwx"', text)
+            # GOST checks UDP clients of a bound port against the bypass list.
+            self.assertEqual('bypass: gtm-connect' in text, proto == 'tcp')
+            for absent in ['api:', 'metrics:', 'profiling:', 'chain:']:
+                self.assertNotIn(absent, text)
+            result = bash(self.GOST + f'GT_ROLE=destination; GT_TRANSPORT=quic; GT_PROTO={proto}\ngtm_gost_render')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            text = result.stdout
+            self.assertEqual('type: rtcp' in text, proto != 'udp')
+            self.assertEqual('type: rudp' in text, proto != 'tcp')
+            self.assertIn('      addr: "127.0.0.1:8443"', text)
+            self.assertIn('        type: quic\n', text)
+            self.assertNotIn('#', text)
+        result = bash(self.GOST + '''GT_ROLE=entrance; GT_PROTO=tcp
+for t in ssh udp '' 'tcp;x'; do GT_TRANSPORT=$t; gtm_gost_validate && exit 10; done
+GT_TRANSPORT=tcp GT_PUBLIC=7000; gtm_gost_validate && exit 11
+GT_PUBLIC=443 GT_PROTO=sctp; gtm_gost_validate && exit 12
+GT_PROTO=tcp GT_TOKEN=short; gtm_gost_validate && exit 13
+GT_TOKEN=abcdefghijklmnopqrstuvwx GT_ROLE=destination GT_LOCAL_IP=localhost; gtm_gost_validate && exit 14
+GT_LOCAL_IP=2001:db8::20; gtm_gost_validate || exit 15
+[[ $(GT_TRANSPORT=kcp gtm_gost_control_protocol) == udp && $(gtm_gost_control_protocol) == tcp ]] || exit 16
+true
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_gost_address_moves_touch_only_the_right_side(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / '.work') as directory:
+            folder = Path(directory)
+            result = bash('GTM_CONFIG_DIR='+shlex.quote(folder.as_posix())+'\n' + self.GOST + '''GT_TRANSPORT=tcp GT_PROTO=tcp
+GT_ROLE=entrance; gtm_gost_render > "$GTM_CONFIG_DIR/gtm-gost-entrance-edge.yaml"
+GT_ROLE=destination; gtm_gost_render > "$GTM_CONFIG_DIR/gtm-gost-destination-edge.yaml"
+gtm_gost_uses "$GTM_CONFIG_DIR/gtm-gost-entrance-edge.yaml" | sort -u
+echo --
+gtm_gost_uses "$GTM_CONFIG_DIR/gtm-gost-destination-edge.yaml" | sort -u
+systemctl() { return 3; }
+gtm_reverse_readdress gtm-gost-entrance-edge 192.0.2.10 192.0.2.99 local || exit 10
+gtm_reverse_readdress gtm-gost-destination-edge 192.0.2.10 192.0.2.99 remote || exit 11
+gtm_reverse_readdress gtm-gost-destination-edge 127.0.0.1 127.0.0.2 remote && exit 12
+echo --
+cat "$GTM_CONFIG_DIR/gtm-gost-entrance-edge.yaml" "$GTM_CONFIG_DIR/gtm-gost-destination-edge.yaml" | grep -c 192.0.2.99
+grep -c 192.0.2.10 "$GTM_CONFIG_DIR"/*.yaml || true
+''')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            uses, rest = result.stdout.split('--\n', 1)
+            self.assertEqual(uses.split(), ['local', '192.0.2.10'])
+            remote, counts = rest.split('--\n', 1)
+            self.assertEqual(remote.split(), ['remote', '192.0.2.10'])
+            # Entrance: comment, relay and matcher; destination: service and chain node.
+            self.assertEqual(counts.split()[0], '5')
+
+    def test_rathole_websocket_and_frp_tcp_udp(self):
+        result = bash('''RATH_ROLE=destination; RATH_HOST=192.0.2.10; RATH_LOCAL_IP=203.0.113.20
+RATH_NAME=example; RATH_CONTROL=2333; RATH_PUBLIC=443; RATH_LOCAL_PORT=8443
+RATH_PROTO=both; RATH_TOKEN=abcdefghijklmnopqrstuvwx; RATH_KEY=-; RATH_TRANSPORT=websocket
+gtm_rathole_render
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = tomllib.loads(result.stdout)['client']
+        self.assertEqual(config['transport']['type'], 'websocket')
+        self.assertIs(config['transport']['websocket']['tls'], False)
+        self.assertNotIn('noise', config['transport'])
+        result = bash('''P_ROLE=destination; P_NAME=vpn; P_HOST=192.0.2.10; P_LOCAL_IP=127.0.0.1; P_CONTROL=7000; P_PUBLIC=443
+P_LOCAL_PORT=8443; P_TRANSPORT=tcp; P_PROTO=both; P_MUX=true; P_TOKEN=abcdefghijklmnopqrstuvwx; P_GROUP=vpn
+gtm_frp_render
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        proxies = tomllib.loads(result.stdout)['proxies']
+        self.assertEqual([(p['name'], p['type'], p['remotePort']) for p in proxies], [('vpn', 'tcp', 443), ('vpn-udp', 'udp', 443)])
+        self.assertIn('loadBalancer', proxies[0])
+        self.assertNotIn('loadBalancer', proxies[1])
+
+    def test_removed_failed_units_are_cleared_only_for_owned_names(self):
+        result = bash(r'''
+systemctl() {
+    case $1 in
+        list-units) printf '%s\n' \
+            'gtm-F000009.service not-found failed failed gtm-F000009.service' \
+            'gre-tun-8.service not-found failed failed gre-tun-8.service' \
+            'gtm-rathole-entrance-web.service not-found failed failed x' \
+            'gtm-F000002.service loaded failed failed Forwarding F000002' \
+            'gtm-other.service not-found failed failed gtm-other.service' \
+            'gre-tun-1;x.service not-found failed failed injected';;
+        reset-failed) printf '%s\n' "$2" >> "$CALLS";;
+    esac
+}
+CALLS=$(mktemp); gtm_units_reset_stale || exit 9
+printf '%s\n' gtm-F000009.service gre-tun-8.service gtm-rathole-entrance-web.service | cmp -s - "$CALLS" || { cat "$CALLS"; exit 10; }
+rm -f "$CALLS"
+''')
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+
     def test_rathole_existing_name_is_never_overwritten(self):
         with tempfile.TemporaryDirectory(dir=ROOT / '.work') as directory:
             folder = Path(directory)
@@ -145,7 +403,7 @@ true
     def test_semantic_manager_version(self):
         result=bash('gtm_main --version')
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout.strip(),'v1.7.1')
+        self.assertEqual(result.stdout.strip(),'v1.8.0')
 
     def test_deleted_connection_ids_are_not_reused(self):
         (ROOT / '.work').mkdir(exist_ok=True)

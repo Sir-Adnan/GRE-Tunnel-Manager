@@ -22,9 +22,9 @@ func (r *pairRunner) Run(_ context.Context, _ string, args []string, _ string) (
 	action := args[2]
 	r.calls = append(r.calls, action)
 	switch action {
-	case "pair-check-gre", "pair-check-frp":
+	case "pair-check-gre", "pair-check-frp", "pair-check-reverse":
 		return "native check passed\n" + r.revision + "\n", nil
-	case "pair-apply-gre", "pair-apply-frp":
+	case "pair-apply-gre", "pair-apply-frp", "pair-apply-reverse":
 		if r.preflightChanged {
 			return "", preflightChangedError{}
 		}

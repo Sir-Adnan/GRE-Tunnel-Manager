@@ -1,5 +1,5 @@
 # Shared pure validation and explicit command execution.
-GTM_VERSION=1.7.1
+GTM_VERSION=1.8.0
 
 gtm_error() { printf 'Error: %s\n' "$*" >&2; return 1; }
 
@@ -65,6 +65,11 @@ gtm_wildcard_key() { [[ $1 == 0.0.0.0 || $1 == 00000000000000000000000000000000 
 gtm_wildcard() { gtm_key_of "$1" && gtm_wildcard_key "$GTM_KEY"; }
 gtm_name() { [[ $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9_.\ -]{0,39}$ ]]; }
 gtm_id() { [[ $1 =~ ^F[0-9]{6}$ ]]; }
+# Reverse engines and their instance IDs (gtm-ENGINE-ROLE-NAME); one list for
+# every module that recognizes them.
+GTM_REVERSE_ENGINES='frp|rathole|backhaul|gost'
+GTM_REVERSE_ID="gtm-($GTM_REVERSE_ENGINES)-(entrance|destination)-[a-zA-Z0-9_-]{1,32}"
+gtm_reverse_id() { [[ $1 =~ ^${GTM_REVERSE_ID}$ ]]; }
 gtm_iface() { [[ $1 == any || $1 =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$ ]]; }
 
 # Sets EP_IP, EP_PORT and EP_WEIGHT. IPv6 endpoints use [address]:port@weight.
@@ -162,8 +167,11 @@ gtm_paths() {
 gtm_prepare() {
     gtm_root && gtm_need flock || return 1
     umask 077
-    mkdir -p "$GTM_CONFIG_DIR" "$GTM_CONFIG_DIR/backups" "$GTM_RUN_DIR" || return 1
-    chmod 700 "$GTM_CONFIG_DIR" "$GTM_CONFIG_DIR/backups" "$GTM_RUN_DIR" || return 1
+    # /run is empty after a reboot. HAProxy relays bind their statistics socket
+    # in run/haproxy, so the boot reconciler, which calls this, brings it back;
+    # a relay that started earlier retries every five seconds.
+    mkdir -p "$GTM_CONFIG_DIR" "$GTM_CONFIG_DIR/backups" "$GTM_RUN_DIR/haproxy" || return 1
+    chmod 700 "$GTM_CONFIG_DIR" "$GTM_CONFIG_DIR/backups" "$GTM_RUN_DIR" "$GTM_RUN_DIR/haproxy" || return 1
 }
 
 gtm_lock() {
@@ -171,5 +179,19 @@ gtm_lock() {
     flock -x -w 10 9 || { exec 9>&-; gtm_error 'Another operation is running. Try again.'; }
 }
 gtm_unlock() { flock -u 9; exec 9>&-; }
+
+# A unit that failed before its file was removed stays listed as
+# "not-found failed" and marks the whole host degraded. Clears that state for
+# manager-owned names only; running units and units with a file are untouched.
+gtm_units_reset_stale() {
+    local unit load _
+    command -v systemctl >/dev/null 2>&1 || return 0
+    while read -r unit load _; do
+        [[ $load == not-found ]] || continue
+        [[ $unit =~ ^(gtm-F[0-9]{6}|${GTM_REVERSE_ID}|gtm-gateway-[a-zA-Z0-9_-]{1,32}|gtm-addr-[0-9]{1,3}|gre-(tun|keepalive)-[0-9]{1,3})\.service$ ]] || continue
+        systemctl reset-failed "$unit" >/dev/null 2>&1 || :
+    done < <(systemctl list-units --all --state=failed --plain --no-legend --no-pager 'gtm-*' 'gre-tun-*' 'gre-keepalive-*' 2>/dev/null)
+    return 0
+}
 
 # Legacy validators now share the same bounded input checks.

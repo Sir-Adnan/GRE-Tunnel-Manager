@@ -141,6 +141,10 @@ export const optimize = {
     "Keep WireGuard and QUIC sessions mapped between packets.",
     "نگه داشتن نشست‌های WireGuard و QUIC بین بسته‌ها.",
   ],
+  "optWhy_liberal-tcp": [
+    "Keep long VPN connections alive when a lossy link reorders packets, instead of marking them invalid.",
+    "زنده نگه داشتن اتصال‌های طولانی VPN وقتی لینک پرافت بسته‌ها را جابه‌جا می‌رساند، به‌جای نامعتبر شمردن آن‌ها.",
+  ],
   optWhy_backlog: [
     "Queue more received packets per core before dropping.",
     "صف کردن بستهٔ بیشتر برای هر هسته پیش از دور ریختن.",
@@ -197,6 +201,7 @@ export const optimize = {
   optKeyCloseWait: ["TCP CLOSE-WAIT", "TCP در CLOSE-WAIT"],
   optKeyUdp: ["UDP one-way", "UDP یک‌طرفه"],
   optKeyUdpStream: ["UDP streams", "جریان‌های UDP"],
+  optKeyLiberalTcp: ["Accept reordered TCP", "پذیرش بستهٔ نامرتب TCP"],
   optKeyBacklog: ["Receive backlog", "صف دریافت"],
   optKeyBudget: ["Packets per pass", "بسته در هر نوبت"],
   optKeyBudgetTime: ["Time per pass (µs)", "زمان هر نوبت (µs)"],
@@ -266,11 +271,11 @@ export const optimize = {
   optGroup_routing: ["Tunnels & routing", "تونل و مسیریابی"],
   optGroupWhy_routing: [
     "Strict reverse-path filtering drops replies that come back on a different interface, which breaks GRE and additional IPs with their own gateway; loose mode still drops spoofed sources the host cannot route at all. A forwarder should also neither send nor accept ICMP redirects.",
-    "فیلتر سخت‌گیرانهٔ مسیر برگشت، پاسخ‌هایی را که از رابط دیگری برمی‌گردند دور می‌ریزد و GRE و IPهای اضافه با گیت‌وی جدا را خراب می‌کند؛ حالت آزاد همچنان مبداهای جعلی‌ای را که سرور اصلاً مسیری به آن‌ها ندارد دور می‌ریزد. سرور فوروارد همچنین نباید ICMP redirect بفرستد یا بپذیرد.",
+    "فیلتر سخت‌گیرانهٔ مسیر برگشت، پاسخ‌هایی را که از رابط دیگری برمی‌گردند دور می‌ریزد و GRE و آی‌پی‌های اضافه با گیت‌وی جدا را خراب می‌کند؛ حالت آزاد همچنان مبداهای جعلی‌ای را که سرور اصلاً مسیری به آن‌ها ندارد دور می‌ریزد. سرور فوروارد همچنین نباید ICMP redirect بفرستد یا بپذیرد.",
   ],
   optGroupFor_routing: [
     "Servers with GRE or more than one IP address.",
-    "سرورهای دارای GRE یا بیش از یک نشانی IP.",
+    "سرورهای دارای GRE یا بیش از یک آی‌پی.",
   ],
   optWhy_notsent: [
     "Keep less unsent data per socket, which lowers relay latency under BBR.",
@@ -336,11 +341,16 @@ export const optimize = {
   optGoalHint_general: ["Mixed use", "کاربرد ترکیبی"],
   optGoalHint_users: ["Many connections", "اتصال‌های زیاد"],
   optGoalHint_latency: ["Games and calls", "بازی و تماس"],
-  optProgress: ["{n}% of this profile is in place", "{n}٪ این حالت اعمال شده است"],
+  optGoalHint_relay: ["Iran → abroad", "ایران به خارج"],
+  optProgress: [
+    "{n}% of this profile is in place",
+    "{n}٪ این حالت اعمال شده است",
+  ],
   optProfilePreviewing: ["Previewing another profile", "پیش‌نمایش حالت دیگر"],
   optGoal_general: ["General", "عمومی"],
   optGoal_users: ["Many users", "کاربر زیاد"],
   optGoal_latency: ["Low latency", "تأخیر کم"],
+  optGoal_relay: ["Relay abroad", "رله به خارج"],
   optGoalWhy_general: [
     "No special workload: the level's values as they are.",
     "بدون کار خاص: همان مقدارهای سطح انتخاب‌شده.",
@@ -352,6 +362,10 @@ export const optimize = {
   optGoalWhy_latency: [
     "Games and calls: 16 KiB of unsent data per relay socket for less queueing delay, and UDP mappings that last 2 and 5 minutes.",
     "بازی و تماس: 16 کیلوبایت دادهٔ ارسال‌نشده در هر سوکت رله برای صف کوتاه‌تر، و نگه‌داشتن نگاشت‌های UDP تا 2 و 5 دقیقه.",
+  ],
+  optGoalWhy_relay: [
+    "An entrance in Iran that relays many users to a server abroad: the Many users queues and port range, plus the Low latency extras for the long path (less unsent data per socket, UDP mappings that last 2 and 5 minutes). Use it on the Iran server; the foreign server usually fits General or Many users.",
+    "ورودی در ایران که کاربران زیادی را به سروری در خارج رله می‌کند: صف‌ها و بازهٔ پورت «کاربر زیاد»، به‌علاوهٔ تنظیم‌های «تأخیر کم» برای مسیر دور (دادهٔ ارسال‌نشدهٔ کمتر در هر سوکت، نگاشت‌های UDP تا 2 و 5 دقیقه). روی سرور ایران استفاده کنید؛ برای سرور خارج معمولاً «عمومی» یا «کاربر زیاد» مناسب است.",
   ],
   optHeroProfile: ["Profile: {level} · {goal}.", "حالت: {level} · {goal}."],
   optApplyProfile: ["Profile {level} · {goal}.", "حالت {level} · {goal}."],
@@ -429,12 +443,18 @@ export const optimize = {
     "کار دریافت کارت تک‌صفی را بین همهٔ CPUها پخش می‌کند؛ اگر سرور خودش ماسکی تنظیم کرده باشد همان می‌ماند.",
   ],
   optUplink: ["Uplink", "رابط خروجی"],
-  optWatch: ["Undo automatically if tunnels go down", "برگشت خودکار در صورت قطع تونل‌ها"],
+  optWatch: [
+    "Undo automatically if tunnels go down",
+    "برگشت خودکار در صورت قطع تونل‌ها",
+  ],
   optWatchHelp: [
     "Health keeps watching: if a connection that is healthy now goes down in this window, this step is undone and you are notified.",
     "پایش سلامت ادامه می‌دهد: اگر اتصالی که الان سالم است در این مدت قطع شود، این مرحله برگردانده می‌شود و اعلان دریافت می‌کنید.",
   ],
-  optWatchNeedsHealth: ["Turn on Health monitoring to use automatic undo.", "برای برگشت خودکار، پایش سلامت را روشن کنید."],
+  optWatchNeedsHealth: [
+    "Turn on Health monitoring to use automatic undo.",
+    "برای برگشت خودکار، پایش سلامت را روشن کنید.",
+  ],
   optWatchOff: ["Off", "خاموش"],
   optWatchMinutes: ["{n} minutes", "{n} دقیقه"],
   optWatchActive: ["Watching tunnel health", "در حال پایش سلامت تونل‌ها"],
@@ -442,10 +462,25 @@ export const optimize = {
     "{n} healthy connections are watched; an outage undoes the last step automatically. {left} left.",
     "{n} اتصال سالم زیر نظر است؛ هر قطعی، آخرین مرحله را خودکار برمی‌گرداند. {left} باقی مانده.",
   ],
-  optWatchKept: ["The last step passed its watch", "آخرین مرحله از پایش سربلند بیرون آمد"],
-  optWatchKeptBody: ["No connection went down; the settings stay (finished {t}).", "هیچ اتصالی قطع نشد و تنظیمات می‌ماند (پایان در {t})."],
-  optWatchUndone: ["The last step was undone automatically", "آخرین مرحله خودکار برگردانده شد"],
-  optWatchUndoneBody: ["{names} went down after the apply; the previous values are back ({t}).", "{names} بعد از اعمال قطع شد و مقدارهای قبلی برگشتند ({t})."],
+  optWatchKept: [
+    "The last step passed its watch",
+    "آخرین مرحله از پایش سربلند بیرون آمد",
+  ],
+  optWatchKeptBody: [
+    "No connection went down; the settings stay (finished {t}).",
+    "هیچ اتصالی قطع نشد و تنظیمات می‌ماند (پایان در {t}).",
+  ],
+  optWatchUndone: [
+    "The last step was undone automatically",
+    "آخرین مرحله خودکار برگردانده شد",
+  ],
+  optWatchUndoneBody: [
+    "{names} went down after the apply; the previous values are back ({t}).",
+    "{names} بعد از اعمال قطع شد و مقدارهای قبلی برگشتند ({t}).",
+  ],
   optWatchFailed: ["Automatic undo failed", "برگشت خودکار ناموفق بود"],
-  optWatchFailedBody: ["{names} went down, but undo failed: {e}. Undo the last step by hand.", "{names} قطع شد ولی برگشت ناموفق بود: {e}. آخرین مرحله را دستی برگردانید."],
+  optWatchFailedBody: [
+    "{names} went down, but undo failed: {e}. Undo the last step by hand.",
+    "{names} قطع شد ولی برگشت ناموفق بود: {e}. آخرین مرحله را دستی برگردانید.",
+  ],
 } satisfies Messages;

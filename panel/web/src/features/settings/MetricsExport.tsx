@@ -9,7 +9,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { CommandBlock } from "@/components/CommandBlock";
 import { operate } from "@/lib/api";
@@ -27,7 +32,10 @@ type PrometheusView = {
 /** Read-only Prometheus endpoint: off by default, bearer token, shown once. */
 export function MetricsExport() {
   const t = useT();
-  const { value, error, reload } = useLoaded<PrometheusView>("prometheus", () => 0);
+  const { value, error, reload } = useLoaded<PrometheusView>(
+    "prometheus",
+    () => 0,
+  );
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -79,7 +87,10 @@ export function MetricsExport() {
             <FieldDescription>{t("promEnableHelp")}</FieldDescription>
           </FieldContent>
           {busy ? (
-            <Loader2 className="size-4 animate-spin" aria-label={t("promBusy")} />
+            <Loader2
+              className="size-4 animate-spin"
+              aria-label={t("promBusy")}
+            />
           ) : (
             <Switch
               id="prom-enabled"
@@ -94,7 +105,9 @@ export function MetricsExport() {
             <KeyRound />
             <AlertTitle>{t("promTokenOnce")}</AlertTitle>
             <AlertDescription className="flex min-w-0 flex-col gap-3">
-              <code dir="ltr" className="break-all text-xs">{token}</code>
+              <code dir="ltr" className="break-all text-xs">
+                {token}
+              </code>
             </AlertDescription>
           </Alert>
         )}
@@ -102,14 +115,24 @@ export function MetricsExport() {
           <>
             <p className="text-sm text-muted-foreground">
               {t("promEndpoint")}{" "}
-              <code dir="ltr" className="text-xs">{`${origin}${value.path}`}</code>
+              <code
+                dir="ltr"
+                className="text-xs"
+              >{`${origin}${value.path}`}</code>
             </p>
             <CommandBlock text={scrape} />
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="max-w-prose text-xs text-muted-foreground">
-                {window.location.protocol === "http:" ? t("promHttpWarn") : t("promRotateHelp")}
+                {window.location.protocol === "http:"
+                  ? t("promHttpWarn")
+                  : t("promRotateHelp")}
               </p>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => void configure(true, true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void configure(true, true)}
+              >
                 <KeyRound data-icon="inline-start" />
                 {t("promRotate")}
               </Button>

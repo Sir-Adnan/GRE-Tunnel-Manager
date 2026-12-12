@@ -1,0 +1,427 @@
+/* The Traffic page's period chart, quota outlook and customer cards. Series
+   colors are the checked --series tokens (base.css); text never wears them. */
+@layer components {
+  [data-series] {
+    --series: var(--series-other);
+  }
+  [data-series="1"] {
+    --series: var(--series-1);
+  }
+  [data-series="2"] {
+    --series: var(--series-2);
+  }
+  [data-series="3"] {
+    --series: var(--series-3);
+  }
+  [data-series="4"] {
+    --series: var(--series-4);
+  }
+  [data-series="5"] {
+    --series: var(--series-5);
+  }
+  [data-series="6"] {
+    --series: var(--series-6);
+  }
+
+  .usage-chart-card {
+    @apply flex min-w-0 flex-col gap-5 rounded-xl p-4 sm:p-5;
+  }
+  .usage-chart-head {
+    @apply flex flex-wrap items-start justify-between gap-x-6 gap-y-4;
+  }
+  .usage-chart-total {
+    @apply flex min-w-0 flex-col gap-1;
+  }
+  .usage-chart-total h2 {
+    @apply flex min-h-6 flex-wrap items-center gap-2 text-sub font-semibold;
+  }
+  .usage-chart-total h2 button {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-primary-text outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3;
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  .usage-chart-figure {
+    @apply flex flex-wrap items-baseline gap-x-3 gap-y-1 text-display font-semibold tracking-tight;
+  }
+  .usage-chart-cost {
+    @apply text-sm font-medium tracking-normal text-muted-foreground tabular-nums;
+  }
+  .usage-change {
+    @apply flex items-center gap-1.5 text-xs leading-5 text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0;
+  }
+  .usage-chart-tools {
+    @apply flex max-w-full min-w-0 flex-wrap items-center gap-2;
+  }
+  .usage-empty,
+  .usage-note {
+    @apply rounded-lg border border-dashed p-6 text-center text-sm leading-6 text-muted-foreground;
+  }
+  .usage-note {
+    @apply p-3;
+  }
+  .usage-no-record {
+    @apply flex flex-wrap items-center gap-3 text-sm [&_p]:min-w-0 [&_p]:flex-1 [&_p]:basis-48 [&>svg]:size-5 [&>svg]:text-muted-foreground;
+  }
+
+  /* Plot: an axis gutter, then equal columns over hairline gridlines. */
+  .usage-plot {
+    @apply flex h-64 min-w-0 gap-2 transition-opacity duration-200 sm:h-72;
+  }
+  .usage-plot[data-stale] {
+    opacity: 0.5;
+  }
+  .usage-axis {
+    @apply relative mt-2 mb-6 w-14 shrink-0 text-[11px] text-muted-foreground tabular-nums;
+  }
+  .usage-axis span {
+    @apply absolute right-0 translate-y-1/2 whitespace-nowrap;
+  }
+  .usage-columns {
+    @apply relative mt-2 mb-6 flex min-w-0 flex-1 border-b;
+  }
+  .usage-grid {
+    @apply pointer-events-none absolute inset-0;
+  }
+  .usage-grid i {
+    @apply absolute inset-x-0 h-px;
+    background: var(--surface-line);
+  }
+  .usage-column {
+    @apply relative flex h-full min-w-0 flex-1 items-end justify-center rounded-md outline-none;
+  }
+  .usage-column[data-active] {
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  }
+  .usage-column:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+  .usage-bar {
+    @apply flex w-[72%] max-w-6 flex-col-reverse gap-0.5 overflow-hidden rounded-t-[4px];
+    transform-origin: bottom;
+    transition: height var(--motion-slow) var(--ease-out);
+  }
+  .usage-bar > span {
+    @apply min-h-0 w-full basis-0;
+    background: var(--series);
+  }
+  .usage-tick {
+    @apply pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums;
+  }
+
+  .usage-tip {
+    @apply pointer-events-none absolute top-0 z-10 flex w-max max-w-56 flex-col gap-1.5 rounded-lg border bg-popover p-3 text-xs text-popover-foreground;
+    box-shadow: var(--elevation-2);
+    margin-inline: 0.375rem;
+  }
+  .usage-tip p {
+    @apply leading-5 text-muted-foreground;
+  }
+  .usage-tip strong {
+    @apply text-base font-semibold tabular-nums;
+  }
+  .usage-tip ul {
+    @apply flex flex-col gap-1;
+  }
+  .usage-tip li {
+    @apply flex min-w-0 items-center gap-2;
+  }
+  .usage-tip li i {
+    @apply h-0.5 w-3 shrink-0 rounded-full;
+    background: var(--series);
+  }
+  .usage-tip li bdi {
+    @apply shrink-0 font-medium tabular-nums;
+  }
+  .usage-tip li span {
+    @apply min-w-0 truncate text-muted-foreground;
+  }
+
+  .usage-legend {
+    @apply m-0 flex list-none flex-wrap gap-1.5 p-0;
+  }
+  .usage-legend li {
+    @apply max-w-full min-w-0;
+  }
+  .usage-legend button {
+    @apply flex min-h-9 max-w-full items-center gap-2 rounded-lg border px-2.5 text-xs outline-none transition-[opacity,background-color,border-color] hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .usage-legend button[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+  .usage-legend button[data-dim] {
+    opacity: 0.6;
+  }
+  .usage-legend i {
+    @apply size-2.5 shrink-0 rounded-[3px];
+    background: var(--series);
+  }
+  .usage-legend-name {
+    @apply min-w-0 truncate font-medium;
+  }
+  .usage-legend button > bdi,
+  .usage-legend-share {
+    @apply shrink-0 text-muted-foreground tabular-nums;
+  }
+  .usage-spike {
+    @apply flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-5 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0;
+    border-color: color-mix(in srgb, var(--warning) 40%, var(--border));
+    background: color-mix(in srgb, var(--warning) 8%, transparent);
+  }
+  .usage-spike svg {
+    color: var(--warning-text);
+  }
+
+  .usage-table-scroll {
+    @apply max-h-72 overflow-auto rounded-lg border text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .usage-table-scroll table {
+    @apply w-full border-collapse;
+  }
+  .usage-table-scroll :is(th, td) {
+    @apply px-3 py-2 text-start font-normal whitespace-nowrap tabular-nums;
+  }
+  .usage-table-scroll thead th {
+    @apply sticky top-0 bg-card font-medium text-muted-foreground;
+    box-shadow: inset 0 -1px var(--border);
+  }
+  .usage-table-scroll tbody tr + tr {
+    @apply border-t;
+  }
+
+  /* Quotas: one tone for the bar and the words that need attention. */
+  .quota-meter {
+    @apply block h-1.5 w-full overflow-hidden rounded-full;
+    --tone: var(--primary);
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  }
+  .quota-meter > i {
+    @apply block h-full rounded-full;
+    background: var(--tone);
+    transition: inline-size var(--motion-slow) var(--ease-out);
+  }
+  .quota-meter[data-tone="warn"] {
+    --tone: var(--warning);
+  }
+  .quota-meter[data-tone="problem"] {
+    --tone: var(--destructive);
+  }
+  :is(.quota, .outlook-row) {
+    --tone-text: var(--foreground);
+  }
+  :is(.quota, .outlook-row)[data-tone="warn"] {
+    --tone-text: var(--warning-text);
+  }
+  :is(.quota, .outlook-row)[data-tone="problem"] {
+    --tone-text: var(--destructive-text);
+  }
+  .quota {
+    @apply flex w-full max-w-80 min-w-0 flex-col gap-2;
+  }
+  .quota-line {
+    @apply flex min-h-6 min-w-0 items-center gap-2 text-xs text-muted-foreground tabular-nums;
+  }
+  .quota-line strong {
+    @apply text-sm font-semibold;
+    color: var(--tone-text);
+  }
+  .quota-line > span {
+    @apply min-w-0 truncate;
+  }
+  .quota-when,
+  .quota-none {
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+  .quota-none {
+    @apply inline-flex min-h-6 items-center;
+  }
+
+  .outlook {
+    @apply @container min-w-0 overflow-hidden rounded-xl;
+  }
+  .outlook > header {
+    @apply flex items-center gap-2 px-(--card-pad) pt-(--card-pad) pb-2;
+  }
+  .outlook h2 {
+    @apply text-sub font-semibold;
+  }
+  .outlook ul {
+    @apply m-0 flex list-none flex-col divide-y p-0;
+  }
+  .outlook-row {
+    @apply grid w-full min-w-0 items-center gap-x-4 gap-y-2.5 px-(--card-pad) py-3.5 text-start outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset;
+    grid-template:
+      "name name percent" auto
+      "meter meter meter" auto
+      "used when when" auto / auto minmax(0, 1fr) auto;
+  }
+  .outlook-row .quota-meter {
+    grid-area: meter;
+    @apply h-2;
+  }
+  .outlook-name {
+    grid-area: name;
+    @apply flex min-w-0 flex-col items-start text-sm font-medium;
+  }
+  .outlook-name > * {
+    @apply max-w-full truncate;
+  }
+  .outlook-row small {
+    @apply text-xs font-normal text-muted-foreground;
+  }
+  .outlook-percent {
+    grid-area: percent;
+    @apply justify-self-end text-base font-semibold tabular-nums;
+    color: var(--tone-text);
+  }
+  .outlook-used {
+    grid-area: used;
+    @apply flex min-w-0 flex-col text-xs whitespace-nowrap tabular-nums;
+  }
+  .outlook-when {
+    grid-area: when;
+    justify-self: end;
+    @apply flex min-w-0 items-center gap-2 text-xs leading-5 [&_svg]:size-4 [&_svg]:shrink-0;
+    color: var(--tone-text);
+  }
+  .outlook-row[data-tone="ok"] .outlook-when {
+    @apply text-muted-foreground;
+  }
+  .outlook-chevron {
+    @apply hidden size-4 text-muted-foreground;
+  }
+  @container (min-width: 46rem) {
+    .outlook-row {
+      grid-template:
+        "name percent meter used when chevron" auto / minmax(0, 13rem)
+        3rem minmax(0, 1fr) 9.5rem 11.5rem 1rem;
+    }
+    .outlook-percent {
+      @apply text-end text-sm;
+    }
+    .outlook-when {
+      justify-self: start;
+    }
+    .outlook-chevron {
+      grid-area: chevron;
+      @apply block;
+    }
+  }
+
+  /* Customers */
+  .customers {
+    @apply flex min-w-0 flex-col gap-4;
+  }
+  .customer-grid {
+    @apply m-0 grid list-none gap-3 p-0;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  }
+  .customer-card {
+    @apply flex h-full min-w-0 flex-col gap-3 rounded-xl p-4;
+  }
+  .customer-card > header {
+    @apply grid items-center gap-3;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .customer-card h3 {
+    @apply truncate text-sm font-semibold;
+  }
+  .customer-card header p {
+    @apply text-xs text-muted-foreground;
+  }
+  .customer-mark {
+    @apply grid size-9 place-items-center rounded-full text-sm font-semibold [&_svg]:size-4;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+  }
+  .customer-total {
+    @apply flex flex-wrap items-baseline gap-x-3 text-title font-semibold tracking-tight tabular-nums;
+  }
+  .customer-share {
+    @apply mt-0 max-w-none;
+  }
+  .customer-card dl {
+    @apply m-0 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:flex sm:flex-wrap;
+  }
+  .customer-card dt {
+    @apply text-muted-foreground;
+  }
+  .customer-card dd {
+    @apply m-0 mt-0.5 font-medium tabular-nums;
+  }
+  .customer-card [data-tone="warn"] dd {
+    color: var(--warning-text);
+  }
+  .customer-card > ul {
+    @apply m-0 mt-auto flex list-none flex-col border-t p-0 pt-2;
+  }
+  .customer-card > ul button {
+    @apply grid min-h-9 w-full items-center gap-2 rounded-md px-1.5 text-start text-xs outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:text-muted-foreground;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+}
+/* Phones: the period control takes the row in equal parts. */
+@media (max-width: 639px) {
+  .usage-chart-tools {
+    width: 100%;
+  }
+  .usage-chart-tools > .segmented {
+    flex: 1;
+  }
+  .usage-chart-tools > .segmented > button {
+    flex: 1;
+    justify-content: center;
+    padding-inline: 0.375rem;
+    font-size: 0.8125rem;
+  }
+  /* Legend rows line up like a small table. */
+  .usage-legend {
+    flex-direction: column;
+  }
+  .usage-legend button {
+    width: 100%;
+    min-height: 44px;
+  }
+  .usage-legend-name {
+    flex: 1;
+    text-align: start;
+  }
+  .usage-legend-share {
+    width: 2.5rem;
+    text-align: end;
+  }
+  .usage-axis {
+    width: 3.25rem;
+    font-size: 11px;
+  }
+  .usage-tick {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .usage-bar {
+    animation: usage-rise 420ms var(--ease-out) backwards;
+  }
+  .usage-tip {
+    animation: usage-tip 120ms ease-out;
+  }
+  .quota-meter > i,
+  .usage-split > i,
+  .usage-share > span {
+    animation: usage-fill var(--motion-slow) var(--ease-out) backwards;
+  }
+}
+@keyframes usage-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes usage-tip {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes usage-fill {
+  from {
+    inline-size: 0;
+  }
+}

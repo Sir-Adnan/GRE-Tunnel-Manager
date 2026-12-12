@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,13 @@ type GRE struct {
 	Remote string `json:"remote"`
 	Bind   string `json:"bind"`
 	MTU    int    `json:"mtu"`
+	// Inner is the /30 network inside the tunnel; empty means 10.0.ID.0.
+	// Paired creation does not take one (older Agents would ignore it).
+	Inner string `json:"inner,omitempty"`
+	// ReturnRoute and FOUPort are the tunnel's options (gre_options.go); a
+	// backup carries them, requests that create or edit a tunnel ignore them.
+	ReturnRoute bool `json:"return_route,omitempty"`
+	FOUPort     int  `json:"fou_port,omitempty"`
 }
 type Reverse struct {
 	Engine      string `json:"engine"`
@@ -59,10 +67,23 @@ type Resource struct {
 	Port        int    `json:"port,omitempty"`
 	Protocol    string `json:"protocol,omitempty"`
 	Revision    string `json:"revision,omitempty"`
+	// Control and Transport describe the link a reverse tunnel's two ends
+	// share; on the destination, Remote is the entrance it dials.
+	Control   int    `json:"control,omitempty"`
+	Transport string `json:"transport,omitempty"`
 	// Peer is the far end's inner GRE address, read from the owned unit.
 	Peer string `json:"peer,omitempty"`
 	// Remote is the far end's public GRE address; Bind holds the local one.
 	Remote string `json:"remote,omitempty"`
+	// MTU and Inner (the /30 network inside the tunnel) are read from a GRE unit.
+	MTU   int    `json:"mtu,omitempty"`
+	Inner string `json:"inner,omitempty"`
+	// ReturnRoute sends replies from this end's inner addresses back through
+	// the tunnel; FOUPort wraps it in UDP (0: plain GRE).
+	ReturnRoute bool `json:"return_route,omitempty"`
+	FOUPort     int  `json:"fou_port,omitempty"`
+	// Boot is the unit's start-at-boot state: enabled, disabled or empty.
+	Boot string `json:"boot,omitempty"`
 }
 
 var greTunnelLine = regexp.MustCompile(`(?m)^ExecStart=/sbin/ip(?: -6)? tunnel add \S+ mode (?:gre|ip6gre) remote (\S+) local (\S+)(?: |$)`)
@@ -121,6 +142,9 @@ type Request struct {
 	Connection      model.Connection `json:"connection"`
 	Selected        []Selection      `json:"selected"`
 	GRE             GRE              `json:"gre"`
+	GREs            []GRE            `json:"gres,omitempty"`
+	GREPoint        string           `json:"gre_point,omitempty"`
+	GREOptions      GREOptions       `json:"gre_options,omitzero"`
 	Reverse         Reverse          `json:"reverse"`
 	Service         string           `json:"service"`
 	Verb            string           `json:"verb"`
@@ -128,6 +152,8 @@ type Request struct {
 	Metrics         MetricsSettings  `json:"metrics"`
 	MetricsRevision *uint64          `json:"metrics_revision,omitempty"`
 	Traffic         TrafficChange    `json:"traffic"`
+	Usage           UsageInput       `json:"usage,omitzero"`
+	Test            ConnectionTest   `json:"test,omitzero"`
 	ResourceName    ResourceName     `json:"resource_name"`
 	Health          HealthInput      `json:"health,omitzero"`
 	Maintenance     MaintenanceInput `json:"maintenance,omitzero"`
@@ -135,6 +161,7 @@ type Request struct {
 	Notify          NotifyInput      `json:"notify,omitzero"`
 	History         HistoryInput     `json:"history,omitzero"`
 	Snapshot        SnapshotInput    `json:"snapshot,omitzero"`
+	Setup           QuickSetup       `json:"setup,omitzero"`
 	Prometheus      PrometheusInput  `json:"prometheus,omitzero"`
 	DNS             DNSInput         `json:"dns,omitzero"`
 	Firewall        FirewallInput    `json:"firewall,omitzero"`
@@ -152,6 +179,7 @@ type Manager struct {
 	telemetry hostSampler
 	releases  releaseCache
 	probes    componentProbe
+	restore   restoreProgress
 	Runner    Runner
 	ConfigDir string
 	UnitDir   string
@@ -166,7 +194,7 @@ func NewManager() *Manager {
 	return &Manager{Runner: Executor{}, ConfigDir: "/etc/gre-manager", UnitDir: "/etc/systemd/system"}
 }
 
-var reverseID = regexp.MustCompile(`^gtm-(frp|rathole)-(entrance|destination)-[a-zA-Z0-9_-]{1,32}$`)
+var reverseID = regexp.MustCompile(`^` + model.ReverseIDPattern + `$`)
 var greID = regexp.MustCompile(`^gre-tun-([0-9]{1,3})$`)
 
 func ServiceOK(id string) bool {
@@ -238,6 +266,13 @@ func (m *Manager) Inventory(ctx context.Context) (Inventory, error) {
 			}
 			resource.Peer = grePeer(text)
 			resource.Remote, resource.Bind = greEndpoints(text)
+			resource.Inner = greInner(text)
+			if n, e := strconv.Atoi(tid); e == nil {
+				resource.ReturnRoute, resource.FOUPort = greOptions(n, text)
+			}
+			if m := greMTULine.FindStringSubmatch(text); m != nil {
+				resource.MTU, _ = strconv.Atoi(m[1])
+			}
 			resource.Configured = true
 		} else {
 			parts := strings.SplitN(strings.TrimPrefix(id, "gtm-"), "-", 3)
@@ -246,6 +281,7 @@ func (m *Manager) Inventory(ctx context.Context) (Inventory, error) {
 			resource.Name = parts[2]
 			resource.Configured = true
 			readReverseListener(m.ConfigDir, &resource)
+			readReverseLink(m.ConfigDir, &resource)
 		}
 		for _, line := range strings.Split(text, "\n") {
 			if strings.HasPrefix(line, "Description=") {
@@ -256,12 +292,12 @@ func (m *Manager) Inventory(ctx context.Context) (Inventory, error) {
 		resources = append(resources, resource)
 		units = append(units, id)
 	}
-	states := map[string]string{}
+	states, boots := map[string]string{}, map[string]string{}
 	if len(units) > 0 {
-		args := append([]string{"show", "--no-pager", "--property=Id,ActiveState"}, units...)
+		args := append([]string{"show", "--no-pager", "--property=Id,ActiveState,UnitFileState"}, units...)
 		out, _ := m.Runner.Run(ctx, "systemctl", args, "")
 		for _, block := range strings.Split(out, "\n\n") {
-			id, state := "", ""
+			id, state, boot := "", "", ""
 			for _, line := range strings.Split(block, "\n") {
 				if strings.HasPrefix(line, "Id=") {
 					id = strings.TrimSuffix(strings.TrimPrefix(line, "Id="), ".service")
@@ -269,9 +305,15 @@ func (m *Manager) Inventory(ctx context.Context) (Inventory, error) {
 				if strings.HasPrefix(line, "ActiveState=") {
 					state = strings.TrimPrefix(line, "ActiveState=")
 				}
+				if strings.HasPrefix(line, "UnitFileState=") {
+					boot = strings.TrimPrefix(line, "UnitFileState=")
+				}
 			}
 			if id != "" && state != "" {
 				states[id] = state
+			}
+			if id != "" && oneOf(boot, "enabled", "disabled") {
+				boots[id] = boot
 			}
 		}
 	}
@@ -293,6 +335,7 @@ func (m *Manager) Inventory(ctx context.Context) (Inventory, error) {
 		if value := states[resources[i].ID]; value != "" {
 			resources[i].Status = value
 		}
+		resources[i].Boot = boots[resources[i].ID]
 	}
 	dns := m.fillResolved(ctx, connections)
 	return Inventory{Presets: model.Presets(), Connections: connections, Resources: resources, Components: m.components(ctx), Capabilities: model.Capabilities(), EngineProfiles: model.EngineProfiles(), Host: hostInfo(), Version: version.Number, DNS: dns}, nil
@@ -331,6 +374,8 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 		return m.diagnose(ctx, r.Health.Owner)
 	case "connection-path":
 		return m.connectionPath(ctx, r.Health.Owner)
+	case "connection-test":
+		return m.connectionTest(ctx, r.Test)
 	case "gre-quality":
 		return m.greQuality(ctx, r.Health.Owner)
 	case "node-probes":
@@ -355,8 +400,14 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 		return m.importConfiguration(ctx, r.Import, r.Action == "configuration-import-apply")
 	case "backup-export", "backup-review", "backup-restore", "backup-snapshot":
 		return m.backup(ctx, r.Action, r.Backup)
+	case "backup-progress":
+		return m.restore.view(), nil
+	case "backup-activate":
+		return m.ActivateRestore(ctx)
 	case "snapshots", "snapshots-configure", "snapshots-run", "snapshots-delete":
 		return m.snapshots(ctx, r)
+	case "quick-setup":
+		return m.quickSetup(ctx, r.Setup)
 	case "prometheus", "prometheus-settings", "prometheus-configure":
 		return m.prometheus(r)
 	case "configuration":
@@ -427,29 +478,17 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 	case "plan", "doctor":
 		return m.call(ctx, r.Action, "")
 	case "install":
-		if len(r.Components) == 0 || len(r.Components) > 6 {
+		if len(r.Components) == 0 || len(r.Components) > 8 {
 			return nil, errors.New("select components")
 		}
 		for _, component := range r.Components {
-			if !oneOf(component, "iptables", "nftables", "haproxy", "realm", "frp", "rathole") {
+			if !oneOf(component, "iptables", "nftables", "haproxy", "realm", "frp", "rathole", "backhaul", "gost") {
 				return nil, errors.New("unknown component")
 			}
 		}
 		return m.call(ctx, "install", "", r.Components...)
-	case "gre-create":
-		g := r.GRE
-		if g.ID < 1 || g.ID > 250 || !oneOf(g.Role, "kharej", "iran") || g.MTU < 1280 || g.MTU > 1472 {
-			return nil, errors.New("invalid GRE settings")
-		}
-		a, e := netip.ParseAddr(g.Remote)
-		if e != nil || a.Zone() != "" || a.IsUnspecified() || a.IsMulticast() {
-			return nil, errors.New("invalid peer IP")
-		}
-		b, e := netip.ParseAddr(g.Bind)
-		if e != nil || b.Zone() != "" || b.IsUnspecified() || a.Is4() != b.Is4() || (!a.Is4() && g.MTU > 1452) {
-			return nil, errors.New("invalid local IP or MTU")
-		}
-		return m.call(ctx, "gre-create", "", strconv.Itoa(g.ID), g.Role, g.Remote, g.Bind, strconv.Itoa(g.MTU))
+	case "gre-create", "gre-update", "gre-create-many", "gre-history", "gre-restore", "gre-options":
+		return m.gre(ctx, r)
 	case "gre-delete":
 		if !greID.MatchString(r.Service) || !ServiceOK(r.Service) {
 			return nil, errors.New("invalid GRE ID")
@@ -476,8 +515,9 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 		if r.Action == "logs" {
 			return m.Runner.Run(ctx, "journalctl", []string{"-u", r.Service, "-n", "100", "--no-pager", "--output=short-iso"}, "")
 		}
-		if r.Verb == "enable" && (greID.MatchString(r.Service) || reverseID.MatchString(r.Service)) {
-			return m.Runner.Run(ctx, "systemctl", []string{"enable", "--now", r.Service}, "")
+		if oneOf(r.Verb, "enable", "disable") && (greID.MatchString(r.Service) || reverseID.MatchString(r.Service)) {
+			// Turning a tunnel off also keeps it off after a reboot.
+			return m.Runner.Run(ctx, "systemctl", []string{r.Verb, "--now", r.Service}, "")
 		}
 		if !oneOf(r.Verb, "start", "stop", "restart") {
 			return nil, errors.New("invalid service action")
@@ -498,6 +538,11 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 			return nil, errors.New("metrics unavailable")
 		}
 		return m.Metrics.Live(ctx), nil
+	case "metrics-usage":
+		if m.Metrics == nil {
+			return nil, errors.New("metrics unavailable")
+		}
+		return m.Metrics.Usage(r.Usage)
 	case "metrics-configure":
 		if m.Metrics == nil {
 			return nil, errors.New("metrics unavailable")
@@ -545,7 +590,7 @@ var safePath = regexp.MustCompile(`^/[a-zA-Z0-9_./-]+$`)
 var noiseKey = regexp.MustCompile(`^[A-Za-z0-9+/]{43}=$`)
 
 func (r Reverse) Input() (string, error) {
-	if !oneOf(r.Engine, "frp", "rathole") || !instanceName.MatchString(r.Name) || !oneOf(r.Role, "entrance", "destination") || !oneOf(r.Protocol, "tcp", "udp", "both") || !sharedToken.MatchString(r.Token) {
+	if !slices.Contains(model.ReverseEngines, r.Engine) || !instanceName.MatchString(r.Name) || !oneOf(r.Role, "entrance", "destination") || !oneOf(r.Protocol, "tcp", "udp", "both") || !sharedToken.MatchString(r.Token) {
 		return "", errors.New("invalid reverse name, role, protocol or shared token")
 	}
 	for _, value := range []string{r.Host, r.LocalIP} {
@@ -563,15 +608,53 @@ func (r Reverse) Input() (string, error) {
 		return "", errors.New("control and public ports must differ")
 	}
 	if r.Engine == "frp" {
-		if !oneOf(r.Transport, "tcp", "websocket", "wss", "quic", "kcp") || r.Protocol == "both" || !instanceName.MatchString(r.Group) {
+		if !oneOf(r.Transport, "tcp", "websocket", "wss", "quic", "kcp") || !instanceName.MatchString(r.Group) {
 			return "", errors.New("invalid FRP transport, protocol or group")
 		}
 		if r.Transport == "wss" && (!safePath.MatchString(r.Certificate) || r.Internal < 1 || r.Internal > 65535) {
 			return "", errors.New("WSS needs a local certificate/CA path and internal port")
 		}
 	}
-	if r.Engine == "rathole" && r.Role == "destination" && !noiseKey.MatchString(r.Key) {
-		return "", errors.New("enter the entrance Noise public key")
+	if r.Engine == "rathole" {
+		// "plain" is unencrypted TCP and "websocket" plain WebSocket; "tls"
+		// and "wss" carry a paired certificate. Anything else older clients
+		// send is the Noise preset.
+		if !slices.Contains(model.RatholeTransports, r.Transport) {
+			r.Transport = "noise"
+		}
+		if r.Transport == "noise" && r.Role == "destination" && !noiseKey.MatchString(r.Key) {
+			return "", errors.New("enter the entrance Noise public key")
+		}
+		if model.RatholeTLS(r.Transport) {
+			if e := ratholeTLS(r); e != nil {
+				return "", e
+			}
+		} else {
+			r.Certificate = ""
+			if r.Transport != "noise" {
+				r.Key = ""
+			}
+		}
+	}
+	if r.Engine == "backhaul" {
+		// The entrance holds the target the destination dials; 0.7.2 cannot
+		// parse an IPv6 target. Keys, groups and certificates are not used: a
+		// WSS entrance makes its own certificate.
+		if !model.BackhaulProtocol(r.Transport, r.Protocol) {
+			return "", errors.New("this Backhaul transport does not carry that protocol")
+		}
+		if ip, _ := netip.ParseAddr(r.LocalIP); r.Role == "entrance" && !ip.Is4() {
+			return "", errors.New("Backhaul needs an IPv4 destination service address")
+		}
+		r.Mux, r.Group, r.Key, r.Certificate, r.Internal = false, "", "", "", 0
+	}
+	if r.Engine == "gost" {
+		// Every relay transport carries TCP and UDP; there are no keys, groups or
+		// certificate files (GOST serves a generated certificate).
+		if !slices.Contains(model.GostTransports, r.Transport) {
+			return "", errors.New("unsupported GOST transport")
+		}
+		r.Mux, r.Group, r.Key, r.Certificate, r.Internal = false, "", "", "", 0
 	}
 	fields := []string{r.Engine, r.Name, r.Role, r.Host, strconv.Itoa(r.Control), strconv.Itoa(r.Public), r.LocalIP, strconv.Itoa(r.LocalPort), r.Protocol, r.Transport, strconv.FormatBool(r.Mux), r.Token, r.Group, r.Key, r.Certificate, strconv.Itoa(r.Internal)}
 	for i, value := range fields {

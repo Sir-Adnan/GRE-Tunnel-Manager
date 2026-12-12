@@ -54,7 +54,10 @@ export function ChangePassword({
           .map((part, i) => (
             <span key={i}>
               {i > 0 && (
-                <code dir="ltr" className="rounded bg-muted px-1.5 py-0.5">
+                <code
+                  dir="ltr"
+                  className="rounded bg-muted px-1.5 py-0.5 text-xs"
+                >
                   {passwordCommand}
                 </code>
               )}

@@ -16,16 +16,38 @@ export type HealthSettings = {
   ignore?: string[];
   /** Owners whose outages are not sent to the webhook or Telegram. */
   quiet?: string[];
+  /** Averages in percent that count as high for this long; 0 is off. */
+  load: LoadLimits;
 };
 
-export type HealthPoint = { t: number; r: number };
+export type LoadResource = "cpu" | "memory" | "disk";
+export type LoadLimits = Record<LoadResource, number> & { minutes: number };
+
+/** One check: r is the round trip in ms (-1 failed), j jitter in ms, l lost pings in %. */
+export type HealthPoint = {
+  t: number;
+  r: number;
+  j?: number | null;
+  l?: number;
+};
+
+/** How a path behaved over the last hour. */
+export type HealthQuality = {
+  ping_ms: number;
+  jitter_ms?: number;
+  loss: number;
+  checks: number;
+};
 
 export type HealthTarget = {
   key: string;
   owner: string;
   name: string;
   engine: string;
-  kind: "tcp" | "icmp" | "service";
+  /** link: the connection a reverse tunnel's two ends keep open. */
+  kind: "tcp" | "icmp" | "service" | "link";
+  /** link: the far server's address, as connected. */
+  peer?: string;
   address?: string;
   port?: number;
   unit?: string;
@@ -51,6 +73,7 @@ export type HealthOwner = {
   status: HealthStatus;
   since: string;
   latency_ms?: number;
+  quality?: HealthQuality;
   uptime_24h: number | null;
   uptime_7d: number | null;
   uptime_30d: number | null;
@@ -85,6 +108,8 @@ export type HostPressure = {
   steal_percent?: number;
   softirq_percent?: number;
   iowait_percent?: number;
+  memory_percent?: number;
+  disk_percent?: number;
   conntrack_cli: boolean;
   hints: string[];
 };
@@ -104,8 +129,13 @@ export type HealthView = {
     uptime_24h: number | null;
     uptime_7d: number | null;
     latency_ms?: number;
+    /** The last hour of every monitored path. */
+    jitter_ms?: number;
+    loss?: number;
   };
   owners: HealthOwner[];
+  /** What on the server itself has been busy for minutes. */
+  load: { resource: LoadResource; percent: number; since: string }[];
   outages: Outage[];
   host?: HostPressure;
   failover: Record<string, FailoverStatus>;

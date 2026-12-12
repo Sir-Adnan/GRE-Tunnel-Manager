@@ -285,6 +285,39 @@ gtm_forward_guard_drops() {
     done
 }
 
+# Connection tracking marks a TCP segment INVALID when it falls outside the
+# window it expects, which happens on lossy or reordering paths (a long
+# international link, a GRE underlay). Such a segment is not NATed: it reaches
+# this server's own stack, which has no socket for it and answers with a reset.
+# A reset from the entrance address (or the tunnel address) to a destination
+# closes a live flow the client still considers open, so it stalls until the
+# client reconnects. Dropping these segments lets TCP retransmit instead. The
+# rules match only owned listeners and the replies of owned destinations, and
+# drop nothing that conntrack considers valid.
+
+# Prints the INVALID drops of the current record: "entrance" once per record
+# (client segments to the listener), "reply" per target (destination segments).
+gtm_nft_invalid() {
+    case $1 in
+        entrance)
+            printf 'add rule inet gre_manager gtm_invalid %s' "$2"
+            [[ $R_IFACE == any ]] || printf ' iifname "%s"' "$R_IFACE"
+            printf ' tcp dport %s ct state invalid counter drop comment "gtm-%s"\n' "$listen" "$R_ID" ;;
+        reply)
+            printf 'add rule inet gre_manager gtm_invalid meta l4proto tcp %s saddr %s tcp sport %s ct state invalid counter drop comment "gtm-%s"\n' "$2" "$EP_IP" "$3" "$R_ID" ;;
+    esac
+}
+
+# The iptables form of gtm_nft_invalid, in mangle PREROUTING (GTM_INV).
+gtm_iptables_invalid() {
+    if (($1 == 0)); then
+        printf -- '-A GTM_INV %s' "$GTM_IPT_ENTRANCE"
+        [[ $R_IFACE == any ]] || printf ' -i %s' "$R_IFACE"
+        printf ' -p tcp --dport %s -m conntrack --ctstate INVALID -m comment --comment gtm-%s -j DROP\n' "$listen" "$R_ID"
+    fi
+    printf -- '-A GTM_INV -p tcp -s %s --sport %s -m conntrack --ctstate INVALID -m comment --comment gtm-%s -j DROP\n' "$EP_IP" "$remote" "$R_ID"
+}
+
 gtm_iptables_render() {
     local family=$1 table=$2 line proto target total remaining probability index address mark position listen remote source
     local -a targets protocols
@@ -293,7 +326,7 @@ gtm_iptables_render() {
     case $table in
         nat) printf ':GTM_PRE - [0:0]\n:GTM_POST - [0:0]\n-F GTM_PRE\n-F GTM_POST\n' ;;
         filter) printf ':GTM_FWD - [0:0]\n-F GTM_FWD\n' ;;
-        mangle) printf ':GTM_MSS - [0:0]\n-F GTM_MSS\n:GTM_RTM - [0:0]\n-F GTM_RTM\n'
+        mangle) printf ':GTM_MSS - [0:0]\n-F GTM_MSS\n:GTM_INV - [0:0]\n-F GTM_INV\n:GTM_RTM - [0:0]\n-F GTM_RTM\n'
             # Replies of marked flows take their entrance address's routing table.
             while read -r mark; do
                 printf -- '-A GTM_RTM -m conntrack --ctdir REPLY -m connmark --mark %s/0xf000000 -m comment --comment gtm-return -j MARK --set-xmark %s/0xf000000\n' "$mark" "$mark"
@@ -355,6 +388,7 @@ gtm_iptables_render() {
                     printf -- '-A GTM_FWD -p %s -s %s --sport %s -m conntrack --ctstate ESTABLISHED --ctdir REPLY %s--ctorigdstport %s -m comment --comment gtm-%s -j ACCEPT\n' "$proto" "$EP_IP" "$remote" "$GTM_IPT_ORIGIN" "$listen" "$R_ID"
                 elif [[ $proto == tcp ]]; then
                     printf -- '-A GTM_MSS -p tcp -d %s --dport %s --tcp-flags SYN,RST SYN -m conntrack --ctstate DNAT --ctdir ORIGINAL %s--ctorigdstport %s -j TCPMSS --clamp-mss-to-pmtu\n' "$EP_IP" "$remote" "$GTM_IPT_ORIGIN" "$listen"
+                    gtm_iptables_invalid "$index"
                 fi
                 ((index+=1))
             done
@@ -390,7 +424,7 @@ gtm_iptables_load() {
     done
     rm -f "$file"
     for table in "$@"; do
-        case $table in nat) hooks=(PREROUTING:GTM_PRE POSTROUTING:GTM_POST);; filter) hooks=(FORWARD:GTM_FWD);; mangle) hooks=(FORWARD:GTM_MSS PREROUTING:GTM_RTM);; esac
+        case $table in nat) hooks=(PREROUTING:GTM_PRE POSTROUTING:GTM_POST);; filter) hooks=(FORWARD:GTM_FWD);; mangle) hooks=(FORWARD:GTM_MSS PREROUTING:GTM_RTM PREROUTING:GTM_INV);; esac
         for hook in "${hooks[@]}"; do
             chain=${hook#*:}; hook=${hook%%:*}
             "$tool" -w 5 -t "$table" -C "$hook" -j "$chain" 2>/dev/null || "$tool" -w 5 -t "$table" -I "$hook" 1 -j "$chain" || return 1
@@ -432,6 +466,8 @@ gtm_nft_render() {
             printf 'add chain inet gre_manager forward { type filter hook forward priority -5; policy accept; }\n'
             # Avoid reserved parser tokens; some releases reject quoted names too.
             printf 'add chain inet gre_manager gtm_mss { type filter hook forward priority -150; policy accept; }\n'
+            # Out-of-window segments of owned TCP flows; see gtm_nft_invalid.
+            printf 'add chain inet gre_manager gtm_invalid { type filter hook prerouting priority -150; policy accept; }\n'
             # Replies of marked flows take their entrance address's routing table.
             while read -r mark; do
                 ((created == 2)) || { created=2; printf 'add chain inet gre_manager rtmark { type filter hook prerouting priority -150; policy accept; }\n'; }
@@ -491,6 +527,7 @@ gtm_nft_render() {
                 printf ' }'
             fi
             printf ' comment "gtm-%s"\n' "$R_ID"
+            [[ $proto != tcp ]] || gtm_nft_invalid entrance "$entrance"
             for target in "${targets[@]}"; do
                 gtm_target "$target" || return 1
                 remote=$(gtm_span_text "$EP_PORT" "$EP_LAST")
@@ -498,6 +535,7 @@ gtm_nft_render() {
                     # Match only owned DNAT flows and reduce (never increase) an
                     # existing MSS using the outgoing route's advertised MSS.
                     printf 'add rule inet gre_manager gtm_mss meta l4proto tcp %s daddr %s tcp dport %s ct status dnat ct direction original %sct original proto-dst %s tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu counter comment "gtm-%s"\n' "$family" "$EP_IP" "$remote" "$origin" "$listen" "$R_ID"
+                    gtm_nft_invalid reply "$family" "$remote"
                 fi
                 if [[ $R_SNAT == masquerade ]]; then
                     printf 'add rule inet gre_manager post meta l4proto %s %s daddr %s %s dport %s ct status dnat %sct original proto-dst %s counter ' "$proto" "$family" "$EP_IP" "$proto" "$remote" "$origin" "$listen"

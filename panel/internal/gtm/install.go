@@ -2,6 +2,7 @@ package gtm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/config"
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/control"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/install"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/issuer"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/release"
@@ -41,6 +43,10 @@ type plan struct {
 	noUpdates  bool
 	assumeYes  bool
 	setupFlags []string
+	// features is "recommended" to turn the optional background features on.
+	features string
+	// restore is a backup to bring back once the panel runs.
+	restore restorePlan
 }
 
 func (a *App) installFlags(p *plan) (*flag.FlagSet, func() error) {
@@ -66,6 +72,9 @@ func (a *App) installFlags(p *plan) (*flag.FlagSet, func() error) {
 	fs.BoolVar(&p.assumeYes, "yes", false, "Accept defaults and ask nothing")
 	fs.BoolVar(&p.assumeYes, "y", false, "alias of --yes")
 	fs.StringVar(&p.source, "source", "", "Unpacked release directory (set by install.sh and gtm update)")
+	fs.StringVar(&p.features, "features", "", "Background features: recommended (health checks, traffic usage and daily backups) or none (default)")
+	fs.StringVar(&p.restore.file, "restore", "", "Restore this .gtm-backup file once the panel runs, and turn on what was on")
+	fs.StringVar(&p.restore.passwordEnv, "backup-password-env", "", "Read the backup password from this environment variable")
 	fs.BoolVar(&p.agent, "agent", false, "Install an outbound Agent instead of the panel")
 	fs.BoolVar(&p.agentOpts.Operations, "operations", false, "Agent: allow leased GRE/FRP creation")
 	fs.BoolVar(&p.agentOpts.Traffic, "traffic", false, "Agent: allow read-only traffic summaries")
@@ -127,7 +136,15 @@ func (a *App) install(ctx context.Context, args []string) error {
 		return e
 	}
 	if p.agent {
+		if p.agentOpts.Code, e = a.enrollCode(); e != nil {
+			return e
+		}
 		return a.installAgent(ctx, pkg, p.agentOpts)
+	}
+	if p.restore.file != "" {
+		if e = a.openRestore(&p.restore); e != nil {
+			return e
+		}
 	}
 	fresh := !regularFile(a.Installer.Layout.Path(install.ConfigFile))
 	if fresh {
@@ -155,7 +172,40 @@ func (a *App) install(ctx context.Context, args []string) error {
 		return e
 	}
 	a.panelSummary(ctx, result, p, fresh)
+	if p.restore.file != "" {
+		if e = a.runRestore(ctx, &p.restore, p.assumeYes); e != nil && !errors.Is(e, tui.ErrCancelled) {
+			return fmt.Errorf("the panel is installed, but the backup was not restored: %w; try again with: sudo gtm restore %s", e, p.restore.file)
+		}
+	}
+	if p.features == featuresRecommended {
+		a.turnOnFeatures(ctx)
+	}
 	return nil
+}
+
+const featuresRecommended = "recommended"
+
+// turnOnFeatures asks the running panel for its recommended background
+// features. The panel works without them, so a failure is only a warning.
+func (a *App) turnOnFeatures(ctx context.Context) {
+	a.UI.Step("Turning on the recommended features")
+	var result control.QuickSetupResult
+	data, e := a.broker().Do(ctx, control.Request{Action: "quick-setup", Setup: control.QuickSetup{Health: true, Traffic: true, Snapshots: true}})
+	if e == nil {
+		e = json.Unmarshal(data, &result)
+	}
+	if e != nil {
+		a.UI.Warn("The features were not turned on: %v", e)
+		a.UI.Note("Turn them on from the panel's dashboard")
+		return
+	}
+	for _, item := range result.Items {
+		if item.State == "failed" {
+			a.UI.Warn("%s", control.QuickSetupSummary(item))
+		} else {
+			a.UI.Done("%s", control.QuickSetupSummary(item))
+		}
+	}
 }
 
 func validatePlan(p *plan) error {
@@ -191,6 +241,18 @@ func validatePlan(p *plan) error {
 		if !regularFile(p.tokenFile) {
 			return errors.New("--cloudflare-token-file must be a readable regular file")
 		}
+	}
+	if p.features != "" && p.features != featuresRecommended && p.features != "none" {
+		return errors.New("--features must be recommended or none")
+	}
+	if p.agent && p.features != "" {
+		return errors.New("--features belongs to the panel; it cannot be combined with --agent")
+	}
+	if p.agent && p.restore.file != "" {
+		return errors.New("--restore brings back a panel setup; it cannot be combined with --agent")
+	}
+	if p.restore.file == "" && p.restore.passwordEnv != "" {
+		return errors.New("--backup-password-env goes with --restore FILE")
 	}
 	if p.agent && len(p.setupFlags) > 0 {
 		return errors.New("panel options cannot be combined with --agent")
@@ -304,11 +366,21 @@ func (a *App) wizard(ctx context.Context, p *plan) error {
 		}
 	}
 	if !p.engines {
-		if e := u.Confirm("Install every tunnel engine now?", "iptables, nftables, HAProxy, Realm, FRP and rathole. You can also add them later in the panel.", &p.engines); e != nil {
+		if e := u.Confirm("Install every tunnel engine now?", "iptables, nftables, HAProxy, Realm, FRP, rathole, Backhaul and GOST. You can also add them later in the panel.", &p.engines); e != nil {
 			return e
 		}
 	}
 	u.Answer("Engines", map[bool]string{true: "all", false: "later, from the panel"}[p.engines])
+	if p.features == "" {
+		on := true
+		if e := u.Confirm("Turn on health checks, traffic usage and daily backups?", "Light background work with the recommended settings. Each can be changed or turned off in the panel.", &on); e != nil {
+			return e
+		}
+		if on {
+			p.features = featuresRecommended
+		}
+	}
+	u.Answer("Features", map[bool]string{true: "recommended", false: "off"}[p.features == featuresRecommended])
 	if e := a.finishPlan(p); e != nil {
 		return e
 	}

@@ -51,14 +51,15 @@ func demoCatalog(level, goal string, memory uint64) []catalogEntry {
 			buffer, rmem, wmem = "33554432", "4096 131072 33554432", "4096 65536 33554432"
 		}
 	}
-	switch goal {
-	case "users":
+	// relay (Iran → abroad) takes both the user queues and the latency extras.
+	if goal == "users" || goal == "relay" {
 		somax, syn, ports = max(somax, 16384), max(syn, 16384), "16384 65535"
 		tw = map[string]string{"conservative": "262144", "aggressive": "1048576"}[level]
 		if tw == "" {
 			tw = "524288"
 		}
-	case "latency":
+	}
+	if goal == "latency" || goal == "relay" {
 		notsent, udp, stream = "16384", "120", "300"
 	}
 	txq, rps := map[string]string{"conservative": "2000", "aggressive": "10000"}[level], "3"
@@ -87,6 +88,7 @@ func demoCatalog(level, goal string, memory uint64) []catalogEntry {
 		{"conntrack", "net.netfilter.nf_conntrack_tcp_timeout_close_wait", closing, "lower", "closing-tcp"},
 		{"conntrack", "net.netfilter.nf_conntrack_udp_timeout", udp, "raise", "udp"},
 		{"conntrack", "net.netfilter.nf_conntrack_udp_timeout_stream", stream, "raise", "udp-stream"},
+		{"conntrack", "net.netfilter.nf_conntrack_tcp_be_liberal", "1", "raise", "liberal-tcp"},
 		{"queues", "net.core.netdev_max_backlog", backlog, "raise", "backlog"},
 		{"queues", "net.core.netdev_budget", budget, "raise", "budget"},
 		{"queues", "net.core.netdev_budget_usecs", usecs, "raise", "budget"},

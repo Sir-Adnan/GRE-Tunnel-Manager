@@ -1,5 +1,6 @@
 import * as React from "react";
 import { quietOpenFocus } from "@/lib/focus";
+import { useBackClose } from "@/lib/use-back-close";
 import { cn } from "cn";
 import { Dialog as SheetPrimitive } from "radix-ui";
 
@@ -8,6 +9,8 @@ import { XIcon } from "lucide-react";
 import { useSheetDrag } from "@/hooks/use-sheet-drag";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
+  // The browser's Back button closes it, like Escape (lib/back-layers).
+  useBackClose(props.open ?? false, () => props.onOpenChange?.(false));
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
 }
 

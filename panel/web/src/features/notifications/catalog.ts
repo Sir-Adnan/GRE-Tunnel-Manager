@@ -1,6 +1,7 @@
 // Framework-free notification helpers; unit-tested in tests/features.test.mjs.
 import type { Locale } from "@/lib/i18n";
 import type { NotifyEvent } from "./types";
+import { trafficBytes } from "../../lib/format.ts";
 
 /** The page an event belongs to, with optional route parameters. */
 export function eventTarget(e: NotifyEvent): {
@@ -26,6 +27,15 @@ export function eventTarget(e: NotifyEvent): {
     case "node-offline":
     case "node-online":
       return { page: "nodes" };
+    case "server-busy":
+    case "server-calm":
+      return { page: "health", params: { tab: "server" } };
+    case "quota-near":
+    case "quota-reached":
+      return {
+        page: "traffic",
+        params: { tab: "details", ...(e.owner && { resource: e.owner }) },
+      };
   }
   return { page: "settings" };
 }
@@ -96,7 +106,11 @@ export function eventDetail(
   const a = e.args ?? {};
   switch (e.kind) {
     case "up":
-      if (a.seconds) return t("ntfDetail_up").replace("{d}", durationText(Number(a.seconds), locale));
+      if (a.seconds)
+        return t("ntfDetail_up").replace(
+          "{d}",
+          durationText(Number(a.seconds), locale),
+        );
       break;
     case "node-offline":
     case "node-online":
@@ -106,11 +120,32 @@ export function eventDetail(
           durationText(Number(a.seconds), locale),
         );
       break;
+    case "server-busy":
+      if (a.percent)
+        return t("ntfDetail_server-busy")
+          .replace("{p}", a.percent)
+          .replace("{n}", a.minutes ?? "");
+      break;
+    case "server-calm":
+      if (a.seconds)
+        return t("ntfDetail_server-calm").replace(
+          "{d}",
+          durationText(Number(a.seconds), locale),
+        );
+      break;
     case "down":
       if (a.endpoint)
         return a.reason
           ? `${a.endpoint} · ${t(`reason_${a.reason}`).replace(/^reason_/, "")}`
           : a.endpoint;
+      break;
+    case "quota-near":
+    case "quota-reached":
+      if (a.limit)
+        return t(a.paused ? "ntfDetail_quotaPaused" : "ntfDetail_quota")
+          .replace("{p}", a.percent ?? "100")
+          .replace("{used}", trafficBytes(Number(a.used), locale))
+          .replace("{limit}", trafficBytes(Number(a.limit), locale));
       break;
     case "failover":
       if ("excluded" in a)
@@ -122,14 +157,23 @@ export function eventDetail(
       if (a.minutes) return t("ntfDetail_kept").replace("{n}", a.minutes);
       break;
     case "optimize-rollback":
-      if (a.names && !a.error) return t("ntfDetail_rollback").replace("{names}", a.names);
+      if (a.names && !a.error)
+        return t("ntfDetail_rollback").replace("{names}", a.names);
       break;
     case "change-reverted":
       if (a.skipped) return t("ntfDetail_revertSkipped");
-      if (a.reason && !a.error) return t(a.reason === "timeout" ? "ntfDetail_revertTimeout" : "ntfDetail_revertManual");
+      if (a.reason && !a.error)
+        return t(
+          a.reason === "timeout"
+            ? "ntfDetail_revertTimeout"
+            : "ntfDetail_revertManual",
+        );
       break;
     case "backup":
-      if (a.name) return t("ntfDetail_backup").replace("{name}", a.name).replace("{c}", a.connections ?? "0");
+      if (a.name)
+        return t("ntfDetail_backup")
+          .replace("{name}", a.name)
+          .replace("{c}", a.connections ?? "0");
       break;
     case "maintenance":
     case "maintenance-failed":
@@ -152,5 +196,7 @@ function durationText(seconds: number, locale: Locale): string {
       rest %= size;
     }
   });
-  return parts.length ? parts.join(" ") : `${rest}${locale === "fa" ? " ثانیه" : "s"}`;
+  return parts.length
+    ? parts.join(" ")
+    : `${rest}${locale === "fa" ? " ثانیه" : "s"}`;
 }

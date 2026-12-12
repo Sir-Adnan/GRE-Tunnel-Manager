@@ -49,7 +49,8 @@ export function NodeTraffic({ node }: { node: Node }) {
           setError("");
         }
       } catch (e) {
-        if (!signal.aborted && request === latest.current) setError(errorMessage(e));
+        if (!signal.aborted && request === latest.current)
+          setError(errorMessage(e));
       } finally {
         if (!signal.aborted && request === latest.current) setLoading(false);
       }

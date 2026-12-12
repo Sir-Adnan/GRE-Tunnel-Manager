@@ -47,7 +47,7 @@ gtm_optimize_status | grep -qx $'meta\tlink\teth0 1' || exit 20
 gtm_optimize_remove all || exit 21
 [[ $(value link.eth0.txqueuelen) == 1000 && $(value link.eth0.rps) == 0 ]] || exit 22
 [[ ! -e $GTM_OPT_LINK_SCRIPT && ! -e $GTM_OPT_LINK_UNIT ]] || exit 23
-grep -qx 'disable gre-manager-optimize.service' "$GTM_CONFIG_DIR/calls" || exit 24
+grep -qx 'disable --now gre-manager-optimize.service' "$GTM_CONFIG_DIR/calls" || exit 24
 printf '00000003\n' > "$GTM_SYSFS_NET/eth0/queues/rx-0/rps_cpus"
 gtm_optimize_plan nic | grep -q $'\tlink.eth0.rps\t3\t3\trps\tkept' || exit 25
 gtm_optimize_custom link.eth0.rps=0 && gtm_optimize_plan nic | grep -q $'\tlink.eth0.rps\t3\t0\trps\tworse' || exit 26

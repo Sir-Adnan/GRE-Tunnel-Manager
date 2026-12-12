@@ -1,0 +1,230 @@
+// The list's tools. On larger screens everything is in one row; on phones the
+// search keeps the row and the rest moves behind two buttons, so the first
+// connection starts near the top of the screen.
+import { useState, type ReactNode } from "react";
+import {
+  ArrowUpDown,
+  CheckSquare,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
+import { ActionMenu } from "@/components/ActionMenu";
+import { Segmented } from "@/components/Segmented";
+import { Choice } from "@/components/shared";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useT } from "@/lib/i18n";
+
+export type ToolbarChoice = {
+  id: string;
+  label: string;
+  value: string;
+  /** The value that means "nothing chosen". */
+  fallback: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+};
+
+export function ConnectionToolbar({
+  query,
+  onQuery,
+  filters,
+  view,
+  count,
+  selecting,
+  onSelecting,
+  onReorder,
+}: {
+  query: string;
+  onQuery: (query: string) => void;
+  /** Status and sort: selects on larger screens, choices in a sheet on phones. */
+  filters: ToolbarChoice[];
+  view?: ToolbarChoice;
+  count: ReactNode;
+  selecting: boolean;
+  /** Absent while there is nothing to select. */
+  onSelecting?: (on: boolean) => void;
+  onReorder?: () => void;
+}) {
+  const t = useT();
+  const mobile = useIsMobile();
+  const search = (
+    <div className="connection-search">
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        aria-label={t("search")}
+        placeholder={t("search")}
+        value={query}
+        onChange={(event) => onQuery(event.target.value)}
+        className="ps-9"
+      />
+    </div>
+  );
+  const select = onSelecting && (
+    <Button
+      variant={selecting ? "secondary" : "outline"}
+      size="sm"
+      className="@3xl:hidden"
+      aria-pressed={selecting}
+      onClick={() => onSelecting(!selecting)}
+    >
+      <CheckSquare data-icon="inline-start" />
+      {t("selectMode")}
+    </Button>
+  );
+  if (mobile)
+    return (
+      <div className="connection-toolbar is-phone">
+        {search}
+        <FilterSheet choices={view ? [view, ...filters] : filters} />
+        {selecting
+          ? select
+          : (onSelecting || onReorder) && (
+              <ActionMenu
+                label={t("moreNavigation")}
+                title={t("connections")}
+                groups={[
+                  [
+                    ...(onSelecting
+                      ? [
+                          {
+                            id: "select",
+                            label: t("selectMode"),
+                            icon: <CheckSquare />,
+                            onSelect: () => onSelecting(true),
+                          },
+                        ]
+                      : []),
+                    ...(onReorder
+                      ? [
+                          {
+                            id: "reorder",
+                            label: t("reorder"),
+                            icon: <ArrowUpDown />,
+                            onSelect: onReorder,
+                          },
+                        ]
+                      : []),
+                  ],
+                ]}
+              />
+            )}
+      </div>
+    );
+  return (
+    <div className="connection-toolbar">
+      {search}
+      {filters.map((filter) => (
+        <div key={filter.id} className="connection-filter">
+          <Choice
+            id={`connection-${filter.id}`}
+            label={filter.label}
+            labelHidden
+            value={filter.value}
+            onChange={filter.onChange}
+            choices={filter.options}
+          />
+        </div>
+      ))}
+      {view && (
+        <Segmented
+          label={view.label}
+          value={view.value}
+          onChange={view.onChange}
+          options={view.options}
+        />
+      )}
+      <div className="connection-toolbar-end">
+        <span className="me-auto text-xs text-muted-foreground">{count}</span>
+        {select}
+        {onReorder && (
+          <Button variant="outline" size="sm" onClick={onReorder}>
+            <ArrowUpDown data-icon="inline-start" />
+            {t("reorder")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Every list choice in one sheet; the button says how many are not the usual. */
+function FilterSheet({ choices }: { choices: ToolbarChoice[] }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const changed = choices.filter((c) => c.value !== c.fallback);
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="icon"
+        className="relative"
+        data-active={changed.length > 0 || undefined}
+        aria-label={
+          changed.length
+            ? `${t("listOptions")} · ${changed
+                .map((c) => c.options.find((o) => o.value === c.value)?.label)
+                .join(", ")}`
+            : t("listOptions")
+        }
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
+        <SlidersHorizontal />
+        {changed.length > 0 && (
+          <span className="filter-count" aria-hidden>
+            {changed.length}
+          </span>
+        )}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent closeLabel={t("close")} className="filter-sheet">
+          <DialogHeader>
+            <DialogTitle>{t("listOptions")}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {t("listOptions")}
+            </DialogDescription>
+          </DialogHeader>
+          {choices.map((choice) => (
+            <section key={choice.id}>
+              <h3 aria-hidden>{choice.label}</h3>
+              <Segmented
+                className="is-grid"
+                label={choice.label}
+                value={choice.value}
+                onChange={choice.onChange}
+                options={choice.options}
+              />
+            </section>
+          ))}
+          <DialogFooter className="flex-row">
+            <Button
+              variant="outline"
+              className="flex-1"
+              disabled={!changed.length}
+              onClick={() => changed.forEach((c) => c.onChange(c.fallback))}
+            >
+              {t("listOptionsReset")}
+            </Button>
+            <Button className="flex-1" onClick={() => setOpen(false)}>
+              {t("done")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

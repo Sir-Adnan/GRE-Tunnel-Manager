@@ -248,6 +248,11 @@ func (b *Broker) monitor(ctx context.Context, done <-chan struct{}) {
 			inventory, e := b.Manager.Inventory(sampleCtx)
 			if e == nil {
 				_ = b.Manager.Metrics.Tick(sampleCtx, inventory)
+				for _, alert := range b.Manager.Metrics.TakeAlerts() {
+					if b.Manager.Ops != nil {
+						b.Manager.Ops.Notify.Emit(alert)
+					}
+				}
 			}
 			b.mu.Unlock()
 			cancel()

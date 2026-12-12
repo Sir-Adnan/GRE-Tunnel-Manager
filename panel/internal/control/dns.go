@@ -2,10 +2,13 @@ package control
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,9 +26,12 @@ type DNSName struct {
 	Every     int      `json:"every"`
 	Mode      string   `json:"mode"`
 	Addresses []string `json:"addresses"`
+	// TTL is the answer's lowest TTL in seconds; 0 when unknown.
+	TTL int `json:"ttl"`
 }
 
-// DNSPolicy is the refresh interval (minutes) and multi-address mode of a name.
+// DNSPolicy is the refresh interval (minutes; 0 follows the answer's TTL) and
+// multi-address mode of a name.
 type DNSPolicy struct {
 	Name  string `json:"name"`
 	Every int    `json:"every"`
@@ -33,7 +39,7 @@ type DNSPolicy struct {
 }
 
 func (p DNSPolicy) valid() bool {
-	return model.ValidHostname(p.Name) && p.Every >= 1 && p.Every <= 60 && (p.Mode == "all" || p.Mode == "first")
+	return model.ValidHostname(p.Name) && p.Every >= 0 && p.Every <= 60 && (p.Mode == "all" || p.Mode == "first")
 }
 
 // parseDNSView reads `dns-cache`: name and record lines.
@@ -43,11 +49,14 @@ func parseDNSView(out string) ([]DNSName, map[string][]model.Target) {
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(line, "\t")
 		switch {
-		case len(f) == 7 && f[0] == "name" && model.ValidHostname(f[1]):
+		case (len(f) == 7 || len(f) == 8) && f[0] == "name" && model.ValidHostname(f[1]):
 			family, _ := strconv.Atoi(f[2])
 			checked, _ := strconv.ParseInt(f[3], 10, 64)
 			every, _ := strconv.Atoi(f[4])
 			n := DNSName{Name: f[1], Family: family, Checked: checked, Every: every, Mode: f[5], Addresses: []string{}}
+			if len(f) == 8 {
+				n.TTL, _ = strconv.Atoi(f[7])
+			}
 			for _, a := range strings.Split(f[6], ",") {
 				if ip, e := netip.ParseAddr(a); e == nil {
 					n.Addresses = append(n.Addresses, ip.String())
@@ -118,21 +127,25 @@ var dnsPresets = model.DNSPresets()
 
 // ServerDNS is the host resolver state from `dns-status`.
 type ServerDNS struct {
-	Mode     string            `json:"mode"`
-	Managed  bool              `json:"managed"`
-	Current  []string          `json:"current"`
-	Upstream []string          `json:"upstream"`
-	Active   []string          `json:"active"`
-	Servers  []string          `json:"servers"`
-	Original []string          `json:"original"`
-	Presets  []model.DNSPreset `json:"presets"`
+	Mode     string   `json:"mode"`
+	Managed  bool     `json:"managed"`
+	Current  []string `json:"current"`
+	Upstream []string `json:"upstream"`
+	Active   []string `json:"active"`
+	Servers  []string `json:"servers"`
+	Original []string `json:"original"`
+	// TLS is the saved encrypted DNS mode: off, opportunistic or strict.
+	TLS     string            `json:"tls"`
+	Presets []model.DNSPreset `json:"presets"`
 }
 
 func parseServerDNS(out string) ServerDNS {
-	v := ServerDNS{Current: []string{}, Upstream: []string{}, Servers: []string{}, Original: []string{}, Presets: dnsPresets}
+	v := ServerDNS{Current: []string{}, Upstream: []string{}, Servers: []string{}, Original: []string{}, TLS: "off", Presets: dnsPresets}
+	// Entries may carry a TLS name (ADDRESS#NAME); the address is kept.
 	list := func(s string) []string {
 		items := []string{}
 		for _, w := range strings.Fields(s) {
+			w, _, _ = strings.Cut(w, "#")
 			if a, e := netip.ParseAddr(w); e == nil {
 				items = append(items, a.String())
 			}
@@ -161,6 +174,10 @@ func parseServerDNS(out string) ServerDNS {
 			v.Servers = list(value)
 		case "original":
 			v.Original = list(value)
+		case "tls":
+			if oneOf(value, "opportunistic", "strict") {
+				v.TLS = value
+			}
 		}
 	}
 	return v
@@ -168,10 +185,13 @@ func parseServerDNS(out string) ServerDNS {
 
 // DNSInput carries server DNS and domain-destination requests.
 type DNSInput struct {
-	Servers []string   `json:"servers,omitempty"`
-	Name    string     `json:"name,omitempty"`
-	Family  int        `json:"family,omitempty"`
-	Policy  *DNSPolicy `json:"policy,omitempty"`
+	// Servers are addresses, optionally with a TLS name (ADDRESS#NAME).
+	Servers []string `json:"servers,omitempty"`
+	// TLS is the encrypted DNS mode for dns-apply: off, opportunistic or strict.
+	TLS    string     `json:"tls,omitempty"`
+	Name   string     `json:"name,omitempty"`
+	Family int        `json:"family,omitempty"`
+	Policy *DNSPolicy `json:"policy,omitempty"`
 }
 
 // publicResolver accepts addresses a server may query: no loopback,
@@ -191,41 +211,117 @@ func (in DNSInput) servers(limit int) ([]string, error) {
 	out := []string{}
 	seen := map[string]bool{}
 	for _, s := range in.Servers {
-		a, ok := publicResolver(strings.TrimSpace(s))
+		address, name, named := strings.Cut(strings.TrimSpace(s), "#")
+		a, ok := publicResolver(address)
 		if !ok {
 			return nil, fmt.Errorf("not a usable DNS server: %q", s)
 		}
+		if named && !model.ValidHostname(name) {
+			return nil, fmt.Errorf("not a valid TLS name: %q", s)
+		}
 		if !seen[a.String()] {
 			seen[a.String()] = true
-			out = append(out, a.String())
+			entry := a.String()
+			if named {
+				entry += "#" + name
+			}
+			out = append(out, entry)
 		}
 	}
 	return out, nil
 }
 
-// DNSProbe is one resolver test: median latency over a few names.
+// tlsServers prepares dns-apply servers for an encrypted DNS mode. Strict
+// mode needs a certificate name per server: the one given, or the preset's.
+// Other modes send plain addresses.
+func tlsServers(servers []string, mode string) ([]string, error) {
+	names := map[string]string{}
+	for _, p := range dnsPresets {
+		if p.TLS != "" {
+			for _, s := range append(slices.Clone(p.Servers), p.IPv6...) {
+				names[s] = p.TLS
+			}
+		}
+	}
+	out := []string{}
+	for _, s := range servers {
+		address, name, _ := strings.Cut(s, "#")
+		switch {
+		case mode != "strict":
+			out = append(out, address)
+		case name != "":
+			out = append(out, s)
+		case names[address] != "":
+			out = append(out, address+"#"+names[address])
+		default:
+			return nil, fmt.Errorf("encrypted DNS needs the certificate name of %s (enter it as %s#dns.example)", address, address)
+		}
+	}
+	return out, nil
+}
+
+// DNSProbe is one resolver test: median latency over a few names and whether
+// its answers can be trusted. Check is "ok", "wrong" (a fixed address came
+// back different: the answer was changed), "nxdomain" (a name that does not
+// exist got an address) or empty when the server did not answer.
 type DNSProbe struct {
 	Server string  `json:"server"`
 	OK     int     `json:"ok"`
 	Tried  int     `json:"tried"`
 	RTT    float64 `json:"rtt_ms"`
 	Error  string  `json:"error,omitempty"`
+	Check  string  `json:"check,omitempty"`
 }
 
 var probeNames = []string{"example.com", "cloudflare.com", "github.com"}
 
+// checkNames are root server names whose addresses have not changed in
+// decades; no filter or regional resolver has a reason to rewrite them.
+var checkNames = map[string]string{"a.root-servers.net.": "198.41.0.4", "k.root-servers.net.": "193.0.14.129"}
+
 // dnsQuery is replaceable in tests; it resolves name through server only.
-var dnsQuery = func(ctx context.Context, server, name string) error {
+var dnsQuery = func(ctx context.Context, server, name string) ([]netip.Addr, error) {
 	r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "udp", net.JoinHostPort(server, "53"))
 	}}
-	_, e := r.LookupNetIP(ctx, "ip4", name)
-	return e
+	return r.LookupNetIP(ctx, "ip4", name)
+}
+
+func dnsCheckQuery(ctx context.Context, server, name string) ([]netip.Addr, error) {
+	qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return dnsQuery(qctx, server, name)
+}
+
+// checkAnswers asks server for the fixed root server addresses and for a
+// random name that cannot exist (the trailing dot skips search domains).
+func checkAnswers(ctx context.Context, server string) string {
+	verdict := ""
+	for name, want := range checkNames {
+		addresses, e := dnsCheckQuery(ctx, server, name)
+		if e != nil {
+			continue
+		}
+		if !slices.ContainsFunc(addresses, func(a netip.Addr) bool { return a.String() == want }) {
+			return "wrong"
+		}
+		verdict = "ok"
+	}
+	if verdict == "" {
+		return ""
+	}
+	var random [6]byte
+	_, _ = rand.Read(random[:])
+	if addresses, e := dnsCheckQuery(ctx, server, "gtm-check-"+hex.EncodeToString(random[:])+".example.com."); e == nil && len(addresses) > 0 {
+		return "nxdomain"
+	}
+	return verdict
 }
 
 // testResolvers queries every server for each probe name with a 2 s timeout,
-// eight servers at a time. It sends nothing but DNS queries.
+// eight servers at a time, then checks the answers of those that replied. It
+// sends nothing but DNS queries.
 func testResolvers(ctx context.Context, servers []string) []DNSProbe {
 	results := make([]DNSProbe, len(servers))
 	var wg sync.WaitGroup
@@ -241,7 +337,7 @@ func testResolvers(ctx context.Context, servers []string) []DNSProbe {
 			for _, name := range probeNames {
 				qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 				start := time.Now()
-				e := dnsQuery(qctx, s, name)
+				_, e := dnsQuery(qctx, s, name)
 				cancel()
 				if e != nil {
 					p.Error = "timeout"
@@ -258,6 +354,7 @@ func testResolvers(ctx context.Context, servers []string) []DNSProbe {
 				sort.Float64s(rtts)
 				p.RTT = rtts[len(rtts)/2]
 				p.Error = ""
+				p.Check = checkAnswers(ctx, s)
 			}
 			results[i] = p
 		}(i, s)

@@ -28,7 +28,7 @@ type demoExtras struct {
 
 func (d *Demo) extras() *demoExtras {
 	if d.extra == nil {
-		d.extra = &demoExtras{dns: ServerDNS{Mode: "resolved", Current: []string{"127.0.0.53"}, Upstream: []string{"185.51.200.2", "8.8.8.8"}, Active: []string{"185.51.200.2", "8.8.8.8"}, Servers: []string{}, Original: []string{}, Presets: dnsPresets}, order: map[string][]string{}, policies: map[string]DNSPolicy{}}
+		d.extra = &demoExtras{dns: ServerDNS{Mode: "resolved", Current: []string{"127.0.0.53"}, Upstream: []string{"185.51.200.2", "8.8.8.8"}, Active: []string{"185.51.200.2", "8.8.8.8"}, Servers: []string{}, Original: []string{}, TLS: "off", Presets: dnsPresets}, order: map[string][]string{}, policies: map[string]DNSPolicy{}}
 	}
 	return d.extra
 }
@@ -50,6 +50,19 @@ func demoAddresses(name string, family int) []string {
 	return out
 }
 
+// demoCheck marks a few demo resolvers as changing answers.
+func demoCheck(server string) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(server))
+	switch h.Sum32() % 7 {
+	case 3:
+		return "nxdomain"
+	case 5:
+		return "wrong"
+	}
+	return "ok"
+}
+
 func demoLatency(server string) (float64, bool) {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(server))
@@ -58,6 +71,13 @@ func demoLatency(server string) (float64, bool) {
 		return 0, false
 	}
 	return 8 + float64(n%9000)/100, true
+}
+
+// demoTTL is a stable TTL between 60 seconds and an hour.
+func demoTTL(name string) int {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(name))
+	return []int{60, 300, 600, 3600}[h.Sum32()%4]
 }
 
 // demoResolve fills Resolved for connections with DNS names.
@@ -82,7 +102,7 @@ func (d *Demo) demoResolve() {
 			}
 			policy, ok := policies[t.IP]
 			if !ok {
-				policy = DNSPolicy{Name: t.IP, Every: 5, Mode: "all"}
+				policy = DNSPolicy{Name: t.IP, Every: 0, Mode: "all"}
 			}
 			addresses := demoAddresses(t.IP, family)
 			if policy.Mode == "first" {
@@ -93,7 +113,7 @@ func (d *Demo) demoResolve() {
 			}
 			if !seen[t.IP] {
 				seen[t.IP] = true
-				names = append(names, DNSName{Name: t.IP, Family: family, Checked: time.Now().Unix() - 90, Every: policy.Every, Mode: policy.Mode, Addresses: demoAddresses(t.IP, family)})
+				names = append(names, DNSName{Name: t.IP, Family: family, Checked: time.Now().Unix() - 90, Every: policy.Every, Mode: policy.Mode, Addresses: demoAddresses(t.IP, family), TTL: demoTTL(t.IP)})
 			}
 		}
 		d.inventory.Connections[i].Resolved = resolved
@@ -117,7 +137,7 @@ func (d *Demo) dnsDemo(r Request) (json.RawMessage, error) {
 			rtt, ok := demoLatency(s)
 			p := DNSProbe{Server: s, Tried: 3}
 			if ok {
-				p.OK, p.RTT = 3, rtt
+				p.OK, p.RTT, p.Check = 3, rtt, demoCheck(s)
 			} else {
 				p.Error = "timeout"
 			}
@@ -139,26 +159,31 @@ func (d *Demo) dnsDemo(r Request) (json.RawMessage, error) {
 		}
 		return json.Marshal(DNSResolve{Name: in.Name, Family: family, Addresses: addresses})
 	case "dns-apply":
-		servers, e := in.servers(4)
+		servers, tls, e := in.applyServers()
 		if e != nil {
 			return nil, e
+		}
+		addresses := []string{}
+		for _, s := range servers {
+			a, _, _ := strings.Cut(s, "#")
+			addresses = append(addresses, a)
 		}
 		if !x.dns.Managed {
 			x.dns.Original = slices.Clone(x.dns.Upstream)
 		}
-		x.dns.Managed, x.dns.Servers, x.dns.Upstream = true, servers, servers
-		x.dns.Active = slices.Clone(servers)
-		return json.Marshal("Demo: DNS servers set to " + strings.Join(servers, " ") + ". No server settings were changed.")
+		x.dns.Managed, x.dns.Servers, x.dns.Upstream, x.dns.TLS = true, addresses, addresses, tls
+		x.dns.Active = slices.Clone(addresses)
+		return json.Marshal("Demo: DNS servers set to " + strings.Join(addresses, " ") + ". No server settings were changed.")
 	case "dns-restore":
 		if x.dns.Managed {
 			x.dns.Upstream = x.dns.Original
 			x.dns.Active = slices.Clone(x.dns.Original)
 		}
-		x.dns.Managed, x.dns.Servers, x.dns.Original = false, []string{}, []string{}
+		x.dns.Managed, x.dns.Servers, x.dns.Original, x.dns.TLS = false, []string{}, []string{}, "off"
 		return json.Marshal("Demo: original DNS restored.")
 	case "dns-policy":
 		if in.Policy == nil || !in.Policy.valid() {
-			return nil, errors.New("choose a refresh interval of 1–60 minutes and all or first address")
+			return nil, errors.New(dnsPolicyError)
 		}
 		x.policies[in.Policy.Name] = *in.Policy
 		d.demoResolve()
@@ -242,6 +267,10 @@ func (d *Demo) guarded(ctx context.Context, r Request) (json.RawMessage, error) 
 			}
 		case "gre-create":
 			owners = append(owners, greOwner(r.GRE.ID))
+		case "gre-create-many":
+			for _, g := range r.GREs {
+				owners = append(owners, greOwner(g.ID))
+			}
 		default:
 			for _, s := range r.Selected {
 				owners = append(owners, s.ID)

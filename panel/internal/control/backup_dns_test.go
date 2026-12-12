@@ -38,7 +38,7 @@ func TestDomainBackupPreservesPoliciesWithoutTreatingNamesAsMigrationIPs(t *test
 	if e != nil || !strings.Contains(payload, "D\ta.example\t15\tfirst\n") {
 		t.Fatal(payload, e)
 	}
-	for _, bad := range [][]DNSPolicy{{{Name: "other.example", Every: 5, Mode: "all"}}, {{Name: "a.example", Every: 0, Mode: "all"}}, {policies[0], policies[0]}} {
+	for _, bad := range [][]DNSPolicy{{{Name: "other.example", Every: 5, Mode: "all"}}, {{Name: "a.example", Every: 61, Mode: "all"}}, {policies[0], policies[0]}} {
 		doc.DNSPolicies = bad
 		if _, _, e = validateRecovery(doc, BackupInput{}); e == nil {
 			t.Fatal("invalid DNS policy accepted", bad)

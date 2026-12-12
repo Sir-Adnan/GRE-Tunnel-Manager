@@ -27,15 +27,57 @@ export const notifications = {
   ntf_down: ["{name} is down", "{name} قطع است"],
   ntf_up: ["{name} is back up", "{name} دوباره وصل شد"],
   "ntf_node-offline": ["Node {name} is offline", "Node {name} در دسترس نیست"],
-  "ntf_node-online": ["Node {name} is back online", "Node {name} دوباره در دسترس است"],
-  ntf_failover: ["Failover changed destinations of {name}", "جابه‌جایی، مقصدهای {name} را تغییر داد"],
+  "ntf_node-online": [
+    "Node {name} is back online",
+    "Node {name} دوباره در دسترس است",
+  ],
+  "ntf_server-busy": [
+    "{name} use has stayed high",
+    "مصرف {name} بالا مانده است",
+  ],
+  "ntf_server-calm": ["{name} use is back to normal", "مصرف {name} عادی شد"],
+  "ntf_quota-near": [
+    "{name} is close to its traffic quota",
+    "مصرف {name} به سقف نزدیک است",
+  ],
+  "ntf_quota-reached": [
+    "{name} reached its traffic quota",
+    "مصرف {name} به سقف رسید",
+  ],
+  ntfDetail_quota: [
+    "{p}% of the quota: {used} of {limit}",
+    "{p}٪ سقف: {used} از {limit}",
+  ],
+  ntfDetail_quotaPaused: [
+    "{used} of {limit}. New traffic is stopped until the next cycle.",
+    "{used} از {limit}. ترافیک جدید تا دورهٔ بعد متوقف است.",
+  ],
+  ntf_failover: [
+    "Failover changed destinations of {name}",
+    "جابه‌جایی، مقصدهای {name} را تغییر داد",
+  ],
   ntf_maintenance: ["Maintenance finished: {name}", "نگهداری انجام شد: {name}"],
-  "ntf_maintenance-failed": ["Maintenance failed: {name}", "نگهداری ناموفق بود: {name}"],
-  "ntf_optimize-rollback": ["Optimization was undone automatically", "بهینه‌سازی خودکار برگردانده شد"],
-  "ntf_optimize-kept": ["Optimization kept: tunnels stayed healthy", "بهینه‌سازی ماند: تونل‌ها سالم ماندند"],
-  "ntf_change-reverted": ["Unconfirmed change was reverted", "تغییر تأییدنشده برگردانده شد"],
+  "ntf_maintenance-failed": [
+    "Maintenance failed: {name}",
+    "نگهداری ناموفق بود: {name}",
+  ],
+  "ntf_optimize-rollback": [
+    "Optimization was undone automatically",
+    "بهینه‌سازی خودکار برگردانده شد",
+  ],
+  "ntf_optimize-kept": [
+    "Optimization kept: tunnels stayed healthy",
+    "بهینه‌سازی ماند: تونل‌ها سالم ماندند",
+  ],
+  "ntf_change-reverted": [
+    "Unconfirmed change was reverted",
+    "تغییر تأییدنشده برگردانده شد",
+  ],
   ntf_backup: ["Scheduled backup saved", "پشتیبان زمان‌بندی‌شده ذخیره شد"],
-  "ntf_backup-failed": ["Scheduled backup failed", "پشتیبان زمان‌بندی‌شده ناموفق بود"],
+  "ntf_backup-failed": [
+    "Scheduled backup failed",
+    "پشتیبان زمان‌بندی‌شده ناموفق بود",
+  ],
   ntf_test: ["Test notification", "اعلان آزمایشی"],
   ntfChannelsHelp: [
     "Every event is listed in the panel. Selected kinds are also sent to a webhook (JSON, for n8n, Discord, Slack or your own service) and to a Telegram bot. Messages go out from this server.",
@@ -52,8 +94,14 @@ export const notifications = {
     "Optional. The body is signed with HMAC-SHA256 in the X-GTM-Signature header (sha256=…), so the receiver can verify it came from this panel.",
     "اختیاری. متن درخواست با HMAC-SHA256 امضا و در هدر X-GTM-Signature ‏(sha256=…) فرستاده می‌شود تا گیرنده مطمئن شود از همین پنل آمده است.",
   ],
-  ntfSaved: ["Saved — leave empty to keep", "ذخیره شده؛ برای حفظ، خالی بگذارید"],
-  ntfSavedAt: ["Saved for {host} — leave empty to keep", "برای {host} ذخیره شده؛ برای حفظ، خالی بگذارید"],
+  ntfSaved: [
+    "Saved — leave empty to keep",
+    "ذخیره شده؛ برای حفظ، خالی بگذارید",
+  ],
+  ntfSavedAt: [
+    "Saved for {host} — leave empty to keep",
+    "برای {host} ذخیره شده؛ برای حفظ، خالی بگذارید",
+  ],
   ntfTelegram: ["Telegram bot", "ربات تلگرام"],
   ntfTelegramHelp: [
     "Create a bot with @BotFather, add it to your chat or channel, then enter the token and the chat ID. Telegram is reachable from most servers outside Iran.",
@@ -76,21 +124,67 @@ export const notifications = {
   ntfKind_up: ["A connection comes back", "وصل شدن دوباره"],
   "ntfKind_node-offline": ["A Node stops reporting", "قطع شدن گزارش یک Node"],
   "ntfKind_node-online": ["A Node reports again", "برگشت گزارش یک Node"],
-  ntfKind_failover: ["Failover changes destinations", "تغییر مقصد با جابه‌جایی خودکار"],
-  "ntfKind_optimize-rollback": ["Optimization is undone automatically", "برگشت خودکار بهینه‌سازی"],
-  "ntfKind_optimize-kept": ["Optimization passes its watch", "پایان موفق پایش بعد از بهینه‌سازی"],
-  "ntfKind_change-reverted": ["A safe-apply change is reverted", "برگشت تغییرِ اعمال امن"],
-  ntfDetail_revertTimeout: ["Not confirmed in time: the configuration from before the change is back.", "به‌موقع تأیید نشد: پیکربندی قبل از تغییر برگشت."],
-  ntfDetail_revertManual: ["Reverted from the panel: the configuration from before the change is back.", "از پنل برگردانده شد: پیکربندی قبل از تغییر برگشت."],
-  ntfDetail_revertSkipped: ["Not reverted: the configuration changed again in the meantime.", "برگردانده نشد: در این فاصله پیکربندی دوباره تغییر کرد."],
+  "ntfKind_server-busy": [
+    "CPU, memory or disk use stays high",
+    "بالا ماندن مصرف پردازنده، حافظه یا دیسک",
+  ],
+  "ntfKind_server-calm": [
+    "Server load is back to normal",
+    "عادی شدن مصرف سرور",
+  ],
+  "ntfKind_quota-near": [
+    "A connection uses 80% or 95% of its quota",
+    "رسیدن مصرف یک اتصال به 80 یا 95 درصد سقف",
+  ],
+  "ntfKind_quota-reached": [
+    "A connection reaches its quota",
+    "رسیدن مصرف یک اتصال به سقف",
+  ],
+  ntfKind_failover: [
+    "Failover changes destinations",
+    "تغییر مقصد با جابه‌جایی خودکار",
+  ],
+  "ntfKind_optimize-rollback": [
+    "Optimization is undone automatically",
+    "برگشت خودکار بهینه‌سازی",
+  ],
+  "ntfKind_optimize-kept": [
+    "Optimization passes its watch",
+    "پایان موفق پایش بعد از بهینه‌سازی",
+  ],
+  "ntfKind_change-reverted": [
+    "A safe-apply change is reverted",
+    "برگشت تغییرِ اعمال امن",
+  ],
+  ntfDetail_revertTimeout: [
+    "Not confirmed in time: the configuration from before the change is back.",
+    "به‌موقع تأیید نشد: پیکربندی قبل از تغییر برگشت.",
+  ],
+  ntfDetail_revertManual: [
+    "Reverted from the panel: the configuration from before the change is back.",
+    "از پنل برگردانده شد: پیکربندی قبل از تغییر برگشت.",
+  ],
+  ntfDetail_revertSkipped: [
+    "Not reverted: the configuration changed again in the meantime.",
+    "برگردانده نشد: در این فاصله پیکربندی دوباره تغییر کرد.",
+  ],
   "ntfKind_maintenance-failed": ["Maintenance fails", "خطای نگهداری"],
   ntfKind_maintenance: ["Maintenance finishes", "انجام نگهداری"],
-  "ntfKind_backup-failed": ["A scheduled backup fails", "خطای پشتیبان زمان‌بندی‌شده"],
-  ntfKind_backup: ["A scheduled backup is saved", "ذخیرهٔ پشتیبان زمان‌بندی‌شده"],
+  "ntfKind_backup-failed": [
+    "A scheduled backup fails",
+    "خطای پشتیبان زمان‌بندی‌شده",
+  ],
+  ntfKind_backup: [
+    "A scheduled backup is saved",
+    "ذخیرهٔ پشتیبان زمان‌بندی‌شده",
+  ],
   ntfForgetWebhook: ["Forget webhook", "حذف Webhook"],
   ntfForgetTelegram: ["Forget bot", "حذف ربات"],
   ntfTest: ["Send test", "ارسال آزمایشی"],
-  ntfTestNeedsChannel: ["Turn on and save a channel first.", "اول یک کانال را روشن و ذخیره کنید."],
+  ntfTestNeedsChannel: [
+    "Turn on and save a channel first.",
+    "اول یک کانال را روشن و ذخیره کنید.",
+  ],
   ntfSave: ["Save", "ذخیره"],
   ntfPrivacy: [
     "The webhook address, secret and bot token are stored root-only on this server and are never shown again.",
@@ -99,10 +193,24 @@ export const notifications = {
   ntfDetail_up: ["Down for {d}", "مدت قطعی: {d}"],
   "ntfDetail_node-offline": ["No report for {d}", "آخرین گزارش {d} پیش"],
   "ntfDetail_node-online": ["Offline for {d}", "مدت قطع: {d}"],
-  ntfDetail_failoverOn: ["No new flows to destination {list}", "مقصد بدون اتصال جدید: {list}"],
-  ntfDetail_failoverOff: ["Every destination receives new flows again", "همهٔ مقصدها دوباره اتصال جدید می‌گیرند"],
+  "ntfDetail_server-busy": [
+    "Average {p}% over {n} minutes",
+    "میانگین {p}٪ در {n} دقیقه",
+  ],
+  "ntfDetail_server-calm": ["High for {d}", "مدت بالا بودن: {d}"],
+  ntfDetail_failoverOn: [
+    "No new flows to destination {list}",
+    "مقصد بدون اتصال جدید: {list}",
+  ],
+  ntfDetail_failoverOff: [
+    "Every destination receives new flows again",
+    "همهٔ مقصدها دوباره اتصال جدید می‌گیرند",
+  ],
   ntfDetail_kept: ["Watched for {n} minutes", "{n} دقیقه پایش شد"],
-  ntfDetail_rollback: ["Down after the apply: {names}", "قطع‌شده بعد از اعمال: {names}"],
+  ntfDetail_rollback: [
+    "Down after the apply: {names}",
+    "قطع‌شده بعد از اعمال: {names}",
+  ],
   ntfDetail_backup: ["{name} · {c} connections", "{name} · {c} اتصال"],
   ntfDetail_maintenance: ["{action} · {n} targets", "{action} · {n} مورد"],
 } satisfies Messages;

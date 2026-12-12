@@ -251,8 +251,13 @@ func run() error {
 		if e != nil {
 			return e
 		}
-		server := httpapi.New(ctx, auth.New("demo", string(hash), false), control.NewDemo(), ui.Handler(), true)
+		demo := control.NewDemo()
+		server := httpapi.New(ctx, auth.New("demo", string(hash), false), demo, ui.Handler(), true)
 		server.Access, server.ReloadCertificate = demoAccess, func() error { return nil }
+		// Simulated exit servers for the Nodes and Hub pages; nothing listens.
+		if hub, e := nodes.Demo(ctx, demo); e == nil {
+			server.Nodes = hub
+		}
 		fmt.Printf("Demo only: http://%s | username: demo | password: demo-panel-12345\n", *address)
 		return serve(ctx, *address, server, "", "")
 	default:

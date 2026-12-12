@@ -136,6 +136,9 @@ WantedBy=timers.target
 type AgentOptions struct {
 	Operations bool // leased paired GRE/FRP creation
 	Traffic    bool // optional local accounting and read-only summaries
+	// Code is a one-time enrollment code from the panel's command. It is
+	// handed to enrollment in the environment and never saved.
+	Code string
 }
 
 func agentBrokerBody(o AgentOptions) string {

@@ -198,6 +198,14 @@ func (s *Snapshots) Configure(now time.Time, in SnapshotSettings, revision uint6
 	return s.saveLocked()
 }
 
+// restore replaces the schedule from a reviewed backup, counting from now.
+func (s *Snapshots) restore(now time.Time, in SnapshotSettings) error {
+	s.mu.Lock()
+	revision := s.state.Revision
+	s.mu.Unlock()
+	return s.Configure(now, in, revision)
+}
+
 // Due reports whether a scheduled snapshot should run now.
 func (s *Snapshots) Due(now time.Time, loc *time.Location) bool {
 	s.mu.Lock()

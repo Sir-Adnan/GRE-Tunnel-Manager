@@ -40,6 +40,16 @@ func TestBackupRoutesRequireAuthenticationCSRFAndClosedInput(t *testing.T) {
 	if w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("backup cached")
 	}
+	// Progress answers without taking the recovery gate a restore holds.
+	s.backupGate <- struct{}{}
+	r := httptest.NewRequest("GET", "http://panel.local/api/backups/progress", nil)
+	r.AddCookie(cookie)
+	progress := httptest.NewRecorder()
+	s.ServeHTTP(progress, r)
+	<-s.backupGate
+	if progress.Code != 200 || !bytes.Contains(progress.Body.Bytes(), []byte(`"steps":[]`)) {
+		t.Fatal(progress.Code, progress.Body.String())
+	}
 	if control.PublicOperation("backup-restore") {
 		t.Fatal("large recovery payload exposed through generic operations")
 	}

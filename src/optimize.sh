@@ -71,7 +71,7 @@ gtm_optimize_rx_queues() {
 # A value of "-" means the profile leaves the key at its original value.
 # Every profile lists the same keys, so switching profiles can return a key.
 GTM_OPT_LEVELS='conservative balanced aggressive'
-GTM_OPT_GOALS='general users latency'
+GTM_OPT_GOALS='general users latency relay'
 # Below this, aggressive keeps balanced table and buffer sizes (a "2 GB" plan
 # reports about 1.9 GiB, so it is not capped).
 GTM_OPT_SMALL=$((1792 * 1048576))
@@ -114,12 +114,12 @@ gtm_optimize_catalog() {
             ka=600 kai=30 kap=5 fin=15;;
     esac
     case $goal in
-        users)
+        users|relay)
             ((somax >= 16384)) || somax=16384
             ((syn >= 16384)) || syn=16384
             ports='16384 65535'
-            case $level in conservative) tw=262144;; aggressive) tw=1048576;; *) tw=524288;; esac;;
-        latency) notsent=16384 udp=120 stream=300;;
+            case $level in conservative) tw=262144;; aggressive) tw=1048576;; *) tw=524288;; esac;;&
+        latency|relay) notsent=16384 udp=120 stream=300;;
     esac
     # About 350 bytes per tracked flow, within the level's share of memory, as a power of two.
     while ((limit * 2 <= memory * percent / 100 / 350 && limit < cap)); do limit=$((limit * 2)); done
@@ -133,6 +133,7 @@ gtm_optimize_catalog() {
         "conntrack|net.netfilter.nf_conntrack_tcp_timeout_close_wait|$close|lower|closing-tcp" \
         "conntrack|net.netfilter.nf_conntrack_udp_timeout|$udp|raise|udp" \
         "conntrack|net.netfilter.nf_conntrack_udp_timeout_stream|$stream|raise|udp-stream" \
+        'conntrack|net.netfilter.nf_conntrack_tcp_be_liberal|1|raise|liberal-tcp' \
         "queues|net.core.netdev_max_backlog|$backlog|raise|backlog" \
         "queues|net.core.netdev_budget|$budget|raise|budget" \
         "queues|net.core.netdev_budget_usecs|$usecs|raise|budget" \
@@ -208,7 +209,7 @@ gtm_optimize_bounds() {
         net.ipv4.tcp_rmem|net.ipv4.tcp_wmem) printf 'n3 4096 268435456';;
         net.ipv4.tcp_notsent_lowat) printf 'n 16384 4294967295';;
         net.ipv4.tcp_mtu_probing|net.ipv4.tcp_tw_reuse|net.ipv4.conf.all.rp_filter|net.ipv4.conf.default.rp_filter) printf 'n 0 2';;
-        net.ipv4.tcp_slow_start_after_idle|net.ipv4.conf.*.send_redirects|net.ipv4.conf.*.accept_redirects) printf 'n 0 1';;
+        net.ipv4.tcp_slow_start_after_idle|net.ipv4.conf.*.send_redirects|net.ipv4.conf.*.accept_redirects|net.netfilter.nf_conntrack_tcp_be_liberal) printf 'n 0 1';;
         net.ipv4.tcp_keepalive_time) printf 'n 60 7200';;
         net.ipv4.tcp_keepalive_intvl) printf 'n 5 120';;
         net.ipv4.tcp_keepalive_probes) printf 'n 3 10';;
@@ -287,7 +288,9 @@ gtm_optimize_value() {
     esac
 }
 
-gtm_optimize_memory() { awk '$1 == "MemTotal:" {printf "%d", $2 * 1024; found=1; exit} END {exit !found}' "${GTM_MEMINFO:-/proc/meminfo}" 2>/dev/null; }
+# "%.0f", not "%d": mawk 1.3.4-20200120 (Debian 12) caps "%d" at 2^31-1,
+# which read every server as 2 GiB and halved its connection-tracking limit.
+gtm_optimize_memory() { awk '$1 == "MemTotal:" {printf "%.0f", $2 * 1024; found=1; exit} END {exit !found}' "${GTM_MEMINFO:-/proc/meminfo}" 2>/dev/null; }
 
 gtm_optimize_link_of() { local key=${1#link.}; printf '%s' "${key%.*}"; }
 
@@ -442,11 +445,17 @@ gtm_optimize_persist() {
         gtm_optimize_owned_file "$GTM_OPT_MODULES" "$modules" "$old_modules" &&
         gtm_optimize_owned_file "$GTM_OPT_LINK_SCRIPT" "$links" "$old_links" || return 1
     [[ -n $unit || -n $old_unit ]] || return 0
+    # Stop and disable the boot unit while its file still exists; removing the
+    # file first leaves systemd with a "not-found active" unit.
+    if [[ -z $unit ]] && command -v systemctl >/dev/null 2>&1 && [[ -f $GTM_OPT_LINK_UNIT && ! -L $GTM_OPT_LINK_UNIT ]] &&
+        cmp -s "$GTM_OPT_LINK_UNIT" <(printf '%s' "$old_unit"); then
+        systemctl disable --now gre-manager-optimize.service >/dev/null 2>&1 || :
+    fi
     gtm_optimize_owned_file "$GTM_OPT_LINK_UNIT" "$unit" "$old_unit" || return 1
     [[ -z $unit || -z $old_unit ]] || return 0
     command -v systemctl >/dev/null 2>&1 || return 0
     if [[ -n $unit ]]; then systemctl daemon-reload && systemctl enable gre-manager-optimize.service >/dev/null 2>&1
-    else systemctl disable gre-manager-optimize.service >/dev/null 2>&1; systemctl daemon-reload; fi ||
+    else systemctl daemon-reload; fi ||
         printf 'Warning: the boot unit for link settings could not be updated; the settings apply until reboot.\n' >&2
     return 0
 }

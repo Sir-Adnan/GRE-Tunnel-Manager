@@ -120,22 +120,19 @@ export function dayLabel(
   value: number | string,
   locale: Locale,
   timeZone?: string,
+  weekday = true,
 ) {
   const date = new Date(value);
   const tag = locale === "fa" ? "fa-IR-u-nu-latn" : "en-GB";
+  const options: Intl.DateTimeFormatOptions = {
+    month: "short",
+    day: "numeric",
+    ...(weekday ? { weekday: "short" } : {}),
+  };
   try {
-    return date.toLocaleDateString(tag, {
-      month: "short",
-      day: "numeric",
-      weekday: "short",
-      timeZone,
-    });
+    return date.toLocaleDateString(tag, { ...options, timeZone });
   } catch {
-    return date.toLocaleDateString(tag, {
-      month: "short",
-      day: "numeric",
-      weekday: "short",
-    });
+    return date.toLocaleDateString(tag, options);
   }
 }
 

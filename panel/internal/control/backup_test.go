@@ -104,7 +104,7 @@ func TestRecoveryRejectsInvalidTrafficAndFutureSchema(t *testing.T) {
 		t.Fatal("invalid traffic baseline")
 	}
 	doc.Traffic = nil
-	doc.Version = 2
+	doc.Version = recoveryVersion + 1
 	in.Archive, _ = sealBackup(doc, in.Password)
 	if _, _, e := prepareRecovery(in); e == nil {
 		t.Fatal("future schema")

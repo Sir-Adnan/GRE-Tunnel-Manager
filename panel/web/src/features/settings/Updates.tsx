@@ -165,7 +165,7 @@ export function Updates() {
         ) : updating ? (
           <div className="access-summary" data-state="expiring" role="status">
             <Loader2 aria-hidden className="size-5 shrink-0 animate-spin" />
-            <div className="min-w-0 flex-1">
+            <div className="access-summary-text">
               <p className="font-medium">
                 {t("updateRunning").replace(
                   "{version}",
@@ -187,7 +187,7 @@ export function Updates() {
             ) : (
               <CheckCircle2 aria-hidden className="size-5 shrink-0" />
             )}
-            <div className="min-w-0 flex-1">
+            <div className="access-summary-text">
               <p className="font-medium">
                 {value.available
                   ? t("updateAvailable").replace("{version}", latest || "")
@@ -259,7 +259,7 @@ export function Updates() {
           </div>
         </details>
       </CardContent>
-      <CardFooter className="flex flex-wrap gap-2">
+      <CardFooter className="fill-actions flex flex-wrap gap-2">
         {value?.available && (
           <Button disabled={updating} onClick={start}>
             <ArrowUpCircle data-icon="inline-start" />

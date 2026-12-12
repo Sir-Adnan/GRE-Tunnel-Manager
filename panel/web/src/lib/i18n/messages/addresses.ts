@@ -6,7 +6,7 @@ export const addresses = {
   addresses: ["IP addresses", "آی‌پی‌ها"],
   ipIntro: [
     "This server's addresses and what uses each. After the datacenter changes an IP, move every tunnel, connection and reverse tunnel to the new one in one step. Additional IPs are kept in the manager's own units.",
-    "آی‌پی‌های این سرور و اینکه هر کدام کجا استفاده شده است. وقتی دیتاسنتر آی‌پی را عوض می‌کند، همه‌ی تونل‌ها، اتصال‌ها و تونل‌های معکوس را یک‌جا به آی‌پی جدید منتقل کنید. آی‌پی‌های اضافه در یونیت‌های خود برنامه نگه داشته می‌شوند.",
+    "آی‌پی‌های این سرور و اینکه هر کدام کجا استفاده شده است. وقتی دیتاسنتر آی‌پی را عوض می‌کند، همهٔ تونل‌ها، اتصال‌ها و تونل‌های معکوس را یک‌جا به آی‌پی جدید منتقل کنید. آی‌پی‌های اضافه در یونیت‌های خود برنامه نگه داشته می‌شوند.",
   ],
   ipLoadFailed: [
     "The address report could not be read.",
@@ -137,7 +137,7 @@ export const addresses = {
   ],
   ipPartnerOutdated: [
     "{n} holds the other end, but its Agent is older than {v}. Update it to change both sides from here, or run the command below there.",
-    "سر دیگر روی {n} است ولی نسخه‌ی Agent آن قدیمی‌تر از {v} است. برای تغییر هر دو سمت از اینجا آن را به‌روز کنید، یا دستور زیر را روی آن سرور اجرا کنید.",
+    "سر دیگر روی {n} است ولی نسخهٔ Agent آن قدیمی‌تر از {v} است. برای تغییر هر دو سمت از اینجا آن را به‌روز کنید، یا دستور زیر را روی آن سرور اجرا کنید.",
   ],
   ipPartnerOffline: [
     "{n} holds the other end but is not online with operations enabled. Run the command below there.",
@@ -227,7 +227,7 @@ export const addresses = {
   ipExtraRoute: ["Return route", "مسیر برگشت"],
   ipExtraRouteHelp: [
     "Most providers route additional IPs through the main gateway. Choose a separate gateway only when the provider gave one for this address; a source rule then sends its replies there.",
-    "بیشتر ارائه‌دهنده‌ها آی‌پی اضافه را از همان gateway اصلی عبور می‌دهند. فقط وقتی ارائه‌دهنده برای این آی‌پی gateway جدا داده، گزینه‌ی جدا را انتخاب کنید؛ در این حالت یک قانون مسیریابی پاسخ‌ها را از آن gateway می‌فرستد.",
+    "بیشتر ارائه‌دهنده‌ها آی‌پی اضافه را از همان gateway اصلی عبور می‌دهند. فقط وقتی ارائه‌دهنده برای این آی‌پی gateway جدا داده، گزینهٔ جدا را انتخاب کنید؛ در این حالت یک قانون مسیریابی پاسخ‌ها را از آن gateway می‌فرستد.",
   ],
   ipExtraRouteMain: ["Same as main", "مثل مسیر اصلی"],
   ipExtraRouteOwn: ["Separate gateway", "gateway جدا"],

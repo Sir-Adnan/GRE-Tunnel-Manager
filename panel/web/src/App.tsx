@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Loader2 } from "lucide-react";
+import { FlaskConical, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { PanelHeader } from "@/components/PanelHeader";
@@ -32,7 +32,7 @@ import { MobileNavigation } from "@/components/MobileNavigation";
 import { PanelSidebar } from "@/components/PanelSidebar";
 import { Overview } from "@/features/Overview";
 import { UpdateResultNotice } from "@/features/settings/Updates";
-import { Components, Settings } from "@/features/Settings";
+import { Settings } from "@/features/Settings";
 import { usePanelCommands } from "@/features/commands";
 import type { Connection } from "@/lib/api";
 import { createdConnection } from "@/features/check/model";
@@ -44,7 +44,10 @@ import {
   defaultPreferences,
   loadPreferences,
   savePreferences,
+  type Preferences,
 } from "@/lib/preferences";
+import { crossFade } from "@/lib/motion";
+import { rememberServer } from "@/lib/server-name";
 import { useSession } from "@/lib/use-session";
 import { useInventory } from "@/lib/use-inventory";
 import { useOperations } from "@/lib/use-operations";
@@ -82,6 +85,9 @@ const Maintenance = lazy(() =>
   import("@/features/Maintenance").then((module) => ({
     default: module.Maintenance,
   })),
+);
+const Engines = lazy(() =>
+  import("@/features/engines/Engines").then((m) => ({ default: m.Engines })),
 );
 const Optimize = lazy(() =>
   import("@/features/Optimize").then((module) => ({
@@ -132,7 +138,11 @@ function usePreferences() {
     root.lang = preferences.locale;
     root.dir = preferences.locale === "fa" ? "rtl" : "ltr";
   }, [preferences.locale]);
-  return [preferences, setPreferences] as const;
+  // A new theme or language repaints everything at once: fade to it.
+  const change = useCallback((next: Preferences) => {
+    crossFade(() => setPreferences(next));
+  }, []);
+  return [preferences, change] as const;
 }
 
 function useSystemDark() {
@@ -219,6 +229,8 @@ export default function App() {
     (request: unknown) => runOperation(request, refresh),
     [runOperation, refresh],
   );
+  const serverName = session?.demo ? undefined : inventory?.host.hostname;
+  useEffect(() => rememberServer(serverName), [serverName]);
   const { page, params, navigate } = usePanelRoute();
   const [form, setForm] = useState<FormState>();
   // Forms that explain their own failed save: the connection editor and the
@@ -354,9 +366,10 @@ export default function App() {
             />
             <main className="page-container" id="main">
               {session.demo && (
-                <Alert className="demo-banner mb-5">
-                  <AlertDescription>{t("demo")}</AlertDescription>
-                </Alert>
+                <p className="demo-banner" role="note">
+                  <FlaskConical aria-hidden />
+                  <span>{t("demo")}</span>
+                </p>
               )}
               {inventory && (
                 <SafeChangeBanner
@@ -434,7 +447,7 @@ export default function App() {
                         ) : page === "addresses" ? (
                           <Addresses refresh={refresh} />
                         ) : page === "components" ? (
-                          <Components inventory={inventory} run={run} />
+                          <Engines inventory={inventory} run={run} />
                         ) : page === "history" ? (
                           <History run={run} />
                         ) : page === "backups" ? (

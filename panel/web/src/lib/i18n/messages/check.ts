@@ -15,10 +15,10 @@ export const check = {
   ],
 
   // Packet path
-  pathTitle: ["Live packet path", "مسیر زنده‌ی بسته‌ها"],
+  pathTitle: ["Live packet path", "مسیر زندهٔ بسته‌ها"],
   pathHelp: [
     "Where this connection's traffic goes right now, read from the manager's own rule counters (kernel forwards) or open connections (relays). Nothing is sent to test it.",
-    "ترافیک این اتصال همین حالا کجا می‌رود. از شمارنده‌ی قوانین خود برنامه (اتصال‌های کرنل) یا اتصال‌های باز (رله‌ها) خوانده می‌شود و هیچ بسته‌ی آزمایشی ارسال نمی‌شود.",
+    "ترافیک این اتصال همین حالا کجا می‌رود. از شمارندهٔ قوانین خود برنامه (اتصال‌های کرنل) یا اتصال‌های باز (رله‌ها) خوانده می‌شود و هیچ بستهٔ آزمایشی ارسال نمی‌شود.",
   ],
   pathLoadFailed: [
     "The packet path could not be read.",
@@ -42,11 +42,11 @@ export const check = {
   pathRelay: ["Relays with {engine}", "رله با {engine}"],
   pathSourceServer: [
     "Destination sees this server's IP",
-    "مقصد IP این سرور را می‌بیند",
+    "مقصد آی‌پی این سرور را می‌بیند",
   ],
   pathSourceClient: [
     "Destination sees the client's IP",
-    "مقصد IP کاربر را می‌بیند",
+    "مقصد آی‌پی کاربر را می‌بیند",
   ],
   pathSent: ["Sent", "ارسال"],
   pathReceived: ["Received", "دریافت"],
@@ -76,12 +76,12 @@ export const check = {
   ],
   pathVerdictBody_dropped: [
     "{tool} keeps a FORWARD DROP policy (UFW or Docker) and the manager's accept rule is missing there. Fix it to let this connection through.",
-    "{tool} سیاست FORWARD DROP دارد (UFW یا Docker) و قانون اجازه‌ی برنامه آنجا نیست. با «رفع» اجازه‌ی عبور این اتصال را بدهید.",
+    "{tool} سیاست FORWARD DROP دارد (UFW یا Docker) و قانون اجازهٔ برنامه آنجا نیست. با «رفع» اجازهٔ عبور این اتصال را بدهید.",
   ],
   pathVerdict_idle: ["Waiting for traffic", "در انتظار ترافیک"],
   pathVerdictBody_idle: [
     "No client is using this connection right now. Connect from a client (for example, turn on your VPN app) and watch the path move.",
-    "الان کاربری از این اتصال استفاده نمی‌کند. از یک کاربر وصل شوید (مثلاً برنامه‌ی VPN را روشن کنید) و تغییر مسیر را ببینید.",
+    "الان کاربری از این اتصال استفاده نمی‌کند. از یک کاربر وصل شوید (مثلاً برنامهٔ VPN را روشن کنید) و تغییر مسیر را ببینید.",
   ],
   pathVerdict_stuck: [
     "Traffic arrives but does not leave this server",
@@ -97,11 +97,11 @@ export const check = {
   ],
   pathVerdictBody_noAnswer: [
     "Traffic leaves this server but no reply comes back. Check that the service runs on the destination port and that the destination's firewall allows this server's IP.",
-    "ترافیک از این سرور خارج می‌شود اما پاسخی برنمی‌گردد. بررسی کنید سرویس روی پورت مقصد در حال اجرا باشد و فایروال مقصد به IP این سرور اجازه بدهد.",
+    "ترافیک از این سرور خارج می‌شود اما پاسخی برنمی‌گردد. بررسی کنید سرویس روی پورت مقصد در حال اجرا باشد و فایروال مقصد به آی‌پی این سرور اجازه بدهد.",
   ],
   pathVerdictBody_noAnswerRelay: [
     "Clients are connected, but the relay has no connection to any destination. Check that the destination is up and allows this server's IP.",
-    "کاربران وصل هستند اما رله به هیچ مقصدی وصل نیست. بررسی کنید مقصد روشن باشد و به IP این سرور اجازه بدهد.",
+    "کاربران وصل هستند اما رله به هیچ مقصدی وصل نیست. بررسی کنید مقصد روشن باشد و به آی‌پی این سرور اجازه بدهد.",
   ],
   pathVerdict_partial: [
     "Some destinations do not answer",
@@ -123,11 +123,11 @@ export const check = {
   pathOpenFirewall: ["Open Firewall", "باز کردن فایروال"],
 
   // Badges on connection cards
-  cbSourceServer: ["Server IP", "IP سرور"],
-  cbSourceClient: ["Client IP", "IP کاربر"],
+  cbSourceServer: ["Server IP", "آی‌پی سرور"],
+  cbSourceClient: ["Client IP", "آی‌پی کاربر"],
   cbSourceHelp: [
     "The address the destination sees: this server's IP (masquerade) or the client's own IP.",
-    "آدرسی که مقصد می‌بیند: IP این سرور (masquerade) یا IP خود کاربر.",
+    "آدرسی که مقصد می‌بیند: آی‌پی این سرور (masquerade) یا آی‌پی خود کاربر.",
   ],
   cbAllow: ["Allow list", "فقط مجازها"],
   cbDeny: ["Block list", "مسدودها"],
@@ -136,7 +136,7 @@ export const check = {
   cbForwardBlocked: ["Forward blocked", "عبور مسدود"],
   cbFirewallHelp: [
     "Open the Firewall page for this connection.",
-    "صفحه‌ی فایروال این اتصال را باز کنید.",
+    "صفحهٔ فایروال این اتصال را باز کنید.",
   ],
   // Status chip and route chain in the connection list.
   route: ["Route", "مسیر"],

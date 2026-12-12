@@ -1,7 +1,13 @@
 // Health and protection choices inside a connection or GRE form: whether the
 // server checks are on, whether this owner is monitored, fails over and
 // notifies, and an optional confirm-or-revert window for the change itself.
-import { HeartPulse, ShieldCheck, BellRing, Undo2, Shuffle } from "lucide-react";
+import {
+  HeartPulse,
+  ShieldCheck,
+  BellRing,
+  Undo2,
+  Shuffle,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Choice } from "@/components/shared";
@@ -29,7 +35,11 @@ function Row({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <label className="protect-row" htmlFor={id} data-disabled={disabled || undefined}>
+    <label
+      className="protect-row"
+      htmlFor={id}
+      data-disabled={disabled || undefined}
+    >
       <span className="protect-icon" aria-hidden>
         {icon}
       </span>
@@ -37,7 +47,12 @@ function Row({
         <span className="block text-sm font-medium">{title}</span>
         <span className="block text-xs text-muted-foreground">{detail}</span>
       </span>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
     </label>
   );
 }
@@ -73,18 +88,31 @@ export function ProtectionFields({
       description={t("protectHelp")}
       action={
         onAdvanced && (
-          <Button type="button" variant="link" size="sm" className="h-auto shrink-0 p-0" onClick={onAdvanced}>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto shrink-0 p-0"
+            onClick={onAdvanced}
+          >
             {t("protectAdvanced")}
           </Button>
         )
       }
     >
       {settings && !settings.enabled && (
-        <div className="protect-callout" data-on={value.enable_health || undefined}>
+        <div
+          className="protect-callout"
+          data-on={value.enable_health || undefined}
+        >
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">{t("protectHealthOff")}</span>
+            <span className="block text-sm font-medium">
+              {t("protectHealthOff")}
+            </span>
             <span className="block text-xs text-muted-foreground">
-              {t("protectHealthOffHelp").replace("{s}", String(settings.interval)).replace("{n}", String(settings.fail_threshold))}
+              {t("protectHealthOffHelp")
+                .replace("{s}", String(settings.interval))
+                .replace("{n}", String(settings.fail_threshold))}
             </span>
           </span>
           <Switch
@@ -101,19 +129,30 @@ export function ProtectionFields({
           title={t("protectMonitor")}
           detail={
             settings
-              ? t("protectMonitorHelp").replace("{s}", String(settings.interval)).replace("{n}", String(settings.fail_threshold))
+              ? t("protectMonitorHelp")
+                  .replace("{s}", String(settings.interval))
+                  .replace("{n}", String(settings.fail_threshold))
               : t("protectMonitorHelpShort")
           }
           checked={value.monitor}
           disabled={!enabled}
-          onChange={(monitor) => set({ monitor, failover: monitor && value.failover })}
+          onChange={(monitor) =>
+            set({ monitor, failover: monitor && value.failover })
+          }
         />
         {failoverEligible !== undefined && (
           <Row
             id="protect-failover"
             icon={<Shuffle />}
             title={t("protectFailover")}
-            detail={failoverHint || t(failoverEligible ? "protectFailoverHelp" : "protectFailoverNeeds")}
+            detail={
+              failoverHint ||
+              t(
+                failoverEligible
+                  ? "protectFailoverHelp"
+                  : "protectFailoverNeeds",
+              )
+            }
             checked={value.failover && Boolean(failoverEligible)}
             disabled={!enabled || !value.monitor || !failoverEligible}
             onChange={(failover) => set({ failover })}
@@ -142,7 +181,9 @@ export function ProtectionFields({
               value={String(safeMinutes || 0)}
               choices={[0, 2, 5, 10].map((m) => ({
                 value: String(m),
-                label: m ? t("safeApplyMinutes").replace("{n}", String(m)) : t("safeApplyOff"),
+                label: m
+                  ? t("safeApplyMinutes").replace("{n}", String(m))
+                  : t("safeApplyOff"),
               }))}
               onChange={(next) => onSafeMinutes(Number(next))}
             />

@@ -5,6 +5,8 @@ export type ChecklistInput = {
   security?: { two_factor: boolean };
   connections: number;
   health?: { settings: { enabled: boolean } };
+  /** Usage collection is on; undefined until the live rates answered. */
+  traffic?: boolean;
   snapshots?: { settings: { enabled: boolean } };
   notify?: {
     settings: { webhook: { enabled: boolean }; telegram: { enabled: boolean } };
@@ -12,8 +14,17 @@ export type ChecklistInput = {
 };
 
 export type ChecklistItem = {
-  id: "https" | "twoFactor" | "connection" | "health" | "backups" | "alerts";
+  id:
+    | "https"
+    | "twoFactor"
+    | "connection"
+    | "health"
+    | "traffic"
+    | "backups"
+    | "alerts";
   done: boolean;
+  /** Turned on together by the one-click setup, under this request key. */
+  quick?: "health" | "traffic" | "snapshots";
   page: string;
   params?: Record<string, string>;
 };
@@ -21,7 +32,7 @@ export type ChecklistItem = {
 /** First-run steps, each judged from what the server reports. A source that
  * has not loaded (or failed) leaves its step out rather than guessing. */
 export function checklist(input: ChecklistInput, now: number): ChecklistItem[] {
-  const items: (ChecklistItem | undefined)[] = [
+  const items: (ChecklistItem | undefined | false)[] = [
     input.access && {
       id: "https",
       done: certificateState(input.access, now) === "valid",
@@ -44,11 +55,19 @@ export function checklist(input: ChecklistInput, now: number): ChecklistItem[] {
     input.health && {
       id: "health",
       done: input.health.settings.enabled,
+      quick: "health",
       page: "health",
+    },
+    input.traffic !== undefined && {
+      id: "traffic",
+      done: input.traffic,
+      quick: "traffic",
+      page: "traffic",
     },
     input.snapshots && {
       id: "backups",
       done: input.snapshots.settings.enabled,
+      quick: "snapshots",
       page: "backups",
     },
     input.notify && {
@@ -62,6 +81,19 @@ export function checklist(input: ChecklistInput, now: number): ChecklistItem[] {
   ];
   return items.filter((item): item is ChecklistItem => Boolean(item));
 }
+
+/** What the one-click setup would turn on; empty when all of it is on. */
+export function quickRequest(
+  items: readonly ChecklistItem[],
+): Partial<Record<NonNullable<ChecklistItem["quick"]>, true>> {
+  return Object.fromEntries(
+    items.filter((i) => i.quick && !i.done).map((i) => [i.quick, true]),
+  );
+}
+
+/** Once half is done the card steps back to one line above the dashboard. */
+export const checklistCollapsed = (items: readonly ChecklistItem[]) =>
+  items.filter((i) => i.done).length * 2 >= items.length;
 
 const hiddenKey = "gtm-checklist-hidden";
 

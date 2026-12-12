@@ -139,7 +139,7 @@ export function CertificateActions({
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <div className="fill-actions flex flex-wrap gap-2 max-sm:w-full">
         <Button
           variant={trusted ? "outline" : "default"}
           disabled={!value || busy}
@@ -369,7 +369,7 @@ function Switching({ url }: { url: string }) {
             )}
           </DialogDescription>
         </DialogHeader>
-        <p className="font-mono text-sm" dir="ltr">
+        <p className="ltr-value font-mono text-sm" dir="ltr">
           {url}
         </p>
         <DialogFooter>

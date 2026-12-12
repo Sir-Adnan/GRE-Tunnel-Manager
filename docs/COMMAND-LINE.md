@@ -28,6 +28,8 @@ The installer prints each step: the download with a progress bar, then the setup
 | --- | --- |
 | `gtm status [--json]` | Read-only status; JSON for scripts |
 | `gtm update [--check] [--version X.Y.Z] [--yes]` | Download, verify (SHA-256) and install a newer release; restores the current one if the new one does not start |
+| `gtm backup [FILE \| DIRECTORY]` | Encrypted backup of the whole setup; `--no-traffic`, `--backup-password-env VAR` |
+| `gtm restore FILE` | Restore on an empty panel and turn on what was on; `--paused`, `--address OLD=NEW`, `--interface OLD=NEW`, `--no-traffic`, `--no-settings`, `--yes` ([Backup and restore](BACKUP-RESTORE.md#from-ssh-or-while-installing)) |
 | `gtm https` | Certificate status and choices |
 | `gtm https issue [--domain NAME] [--email ADDRESS] [--cloudflare-token-file FILE]` | Trusted Let's Encrypt certificate for a domain or public IP |
 | `gtm https renew [--force]` · `self-signed` · `install --cert FILE --key FILE` | Renew now, go back to self-signed, or use Certbot/acme.sh files |
@@ -35,7 +37,7 @@ The installer prints each step: the download with a progress bar, then the setup
 | `gtm password [--generate \| --password-env VAR] [--user NAME]` | New login; signs out every session |
 | `gtm 2fa off [--yes]` | Turn two-factor sign-in off when the phone and recovery codes are lost; signs out every session. It is turned on in the panel (Settings → Security) |
 | `gtm logs [panel\|broker\|certificate\|update\|agent\|all] [-f] [-n N]` | Recent logs from the journal; `update` includes updates started from the panel |
-| `gtm agent install [--operations] [--traffic]` · `agent remove` | Outbound Agent on a server without the panel |
+| `gtm agent install [--operations] [--traffic]` · `agent remove` | Outbound Agent on a server without the panel; `GTM_ENROLL_CODE` in the environment enrolls it without the prompt |
 | `gtm controller enable --url https://IP:9443` | Let Agents connect to this panel |
 | `gtm remove [--yes]` | Remove the panel (type REMOVE to confirm) |
 
@@ -72,7 +74,7 @@ None of these change the server or contact the network.
 | --- | --- |
 | Connections | `state`, `create`, `create-reviewed`, `update`, `enable`, `disable`, `delete`, `plan`, `config-render`, `connection-path`, `diagnose` |
 | History and recovery | `history`, `history-restore`, `recovery-revision`, `recovery-render`, `recovery-import` |
-| Links | `gre-create`, `gre-delete`, `reverse-create`, `reverse-delete`, `pair-*`, `resource-rename` |
+| Links | `gre-create` (optional inner /30), `gre-update`, `gre-options ID RETURN FOU_PORT` (return route `0`/`1`, GRE over UDP port or `0`), `gre-create-many` (rows on stdin), `gre-history`, `gre-restore`, `gre-delete`, `reverse-create`, `reverse-delete`, `pair-*`, `resource-rename` |
 | Addresses | `address-uses`, `address-replace`, `readdress-check`, `readdress-apply`, `extra-list`, `extra-add`, `extra-keep`, `extra-delete` |
 | DNS | `dns-resolve`, `dns-cache`, `dns-policy`, `dns-refresh`, `dns-status`, `dns-apply`, `dns-restore` |
 | Firewall | `firewall-status`, `firewall-apply`, `firewall-confirm`, `firewall-revert` |

@@ -60,7 +60,7 @@ type PanelResult struct {
 }
 
 // Engines installed by --engines, in the order the engine expects.
-var Engines = []string{"iptables", "nftables", "haproxy", "realm", "frp", "rathole"}
+var Engines = []string{"iptables", "nftables", "haproxy", "realm", "frp", "rathole", "backhaul", "gost"}
 
 func (in *Installer) report() Reporter {
 	if in.Report == nil {
@@ -80,9 +80,10 @@ func (in *Installer) InstallPanel(ctx context.Context, o PanelOptions) (PanelRes
 	configPath := l.Path(ConfigFile)
 	_, statErr := os.Lstat(configPath)
 	fresh := errors.Is(statErr, os.ErrNotExist)
+	refresh := in.forwardingSaved()
 	// Account, release files and start, plus the steps this run needs.
 	count := 3
-	for _, needed := range []bool{h.LookPath("ip") != nil, fresh, o.Engines, o.Certificate != nil} {
+	for _, needed := range []bool{h.LookPath("ip") != nil, fresh, refresh, o.Engines, o.Certificate != nil} {
 		if needed {
 			count++
 		}
@@ -181,6 +182,9 @@ func (in *Installer) InstallPanel(ctx context.Context, o PanelOptions) (PanelRes
 		return result, fmt.Errorf("the panel did not start: %w", e)
 	}
 	r.Done("Panel is running")
+	if refresh {
+		in.refreshForwarding(ctx)
+	}
 	if o.Engines {
 		r.Step("Installing tunnel engines")
 		args := append([]string{l.Path(Engine), "--api", "install"}, Engines...)

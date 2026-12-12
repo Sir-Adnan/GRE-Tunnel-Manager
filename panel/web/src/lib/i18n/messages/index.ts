@@ -5,6 +5,9 @@ import { connections } from "./connections";
 import { traffic } from "./traffic";
 import { nodes } from "./nodes";
 import { resources } from "./resources";
+import { gre } from "./gre";
+import { hub } from "./hub";
+import { lab } from "./lab";
 import { backups } from "./backups";
 import { system } from "./system";
 import { login } from "./login";
@@ -25,7 +28,12 @@ import { templates } from "./templates";
 import { signin } from "./signin";
 import { server } from "./server";
 import { wizard } from "./wizard";
+import { guide } from "./guide";
 import { live } from "./live";
+import { groups } from "./groups";
+import { refresh } from "./refresh";
+import { usage } from "./usage";
+import { preflight } from "./preflight";
 
 export const modules = {
   access,
@@ -35,6 +43,9 @@ export const modules = {
   traffic,
   nodes,
   resources,
+  gre,
+  hub,
+  lab,
   backups,
   system,
   login,
@@ -54,7 +65,12 @@ export const modules = {
   signin,
   server,
   wizard,
+  guide,
   live,
+  groups,
+  refresh,
+  usage,
+  preflight,
 };
 
 export const messages = {
@@ -65,6 +81,9 @@ export const messages = {
   ...traffic,
   ...nodes,
   ...resources,
+  ...gre,
+  ...hub,
+  ...lab,
   ...backups,
   ...system,
   ...login,
@@ -84,5 +103,10 @@ export const messages = {
   ...signin,
   ...server,
   ...wizard,
+  ...guide,
   ...live,
+  ...groups,
+  ...refresh,
+  ...usage,
+  ...preflight,
 };

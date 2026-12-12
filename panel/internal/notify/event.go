@@ -6,6 +6,7 @@ package notify
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,16 +27,20 @@ const (
 	KindChangeReverted    = "change-reverted"
 	KindNodeOffline       = "node-offline"
 	KindNodeOnline        = "node-online"
+	KindQuotaNear         = "quota-near"
+	KindQuotaReached      = "quota-reached"
+	KindServerBusy        = "server-busy"
+	KindServerCalm        = "server-calm"
 	// kindLimited summarizes deliveries skipped by the rate limit.
 	kindLimited = "limited"
 )
 
 // Kinds lists every kind in the order the settings show them.
-var Kinds = []string{KindDown, KindUp, KindNodeOffline, KindNodeOnline, KindFailover, KindRollback, KindChangeReverted, KindOptimizeKept, KindMaintenanceFailed, KindMaintenance, KindBackupFailed, KindBackup}
+var Kinds = []string{KindDown, KindUp, KindNodeOffline, KindNodeOnline, KindServerBusy, KindServerCalm, KindQuotaNear, KindQuotaReached, KindFailover, KindRollback, KindChangeReverted, KindOptimizeKept, KindMaintenanceFailed, KindMaintenance, KindBackupFailed, KindBackup}
 
 // DefaultKinds are delivered externally on a fresh installation: problems
 // and their recovery, not routine successes.
-var DefaultKinds = []string{KindDown, KindUp, KindNodeOffline, KindNodeOnline, KindRollback, KindChangeReverted, KindMaintenanceFailed, KindBackupFailed}
+var DefaultKinds = []string{KindDown, KindUp, KindNodeOffline, KindNodeOnline, KindServerBusy, KindServerCalm, KindQuotaNear, KindQuotaReached, KindRollback, KindChangeReverted, KindMaintenanceFailed, KindBackupFailed}
 
 const (
 	SeverityInfo     = "info"
@@ -72,7 +77,7 @@ func severityOf(kind string) string {
 	switch kind {
 	case KindDown:
 		return SeverityCritical
-	case KindRollback, KindChangeReverted, KindMaintenanceFailed, KindBackupFailed, KindFailover, KindNodeOffline:
+	case KindRollback, KindChangeReverted, KindMaintenanceFailed, KindBackupFailed, KindFailover, KindNodeOffline, KindServerBusy, KindQuotaNear, KindQuotaReached:
 		return SeverityWarning
 	}
 	return SeverityInfo
@@ -102,10 +107,17 @@ var titles = map[string][2]string{
 	KindBackup:            {"Scheduled backup saved", "پشتیبان زمان‌بندی‌شده ذخیره شد"},
 	KindBackupFailed:      {"Scheduled backup failed", "پشتیبان زمان‌بندی‌شده ناموفق بود"},
 	KindNodeOffline:       {"Node %s is offline", "Node %s در دسترس نیست"},
+	KindQuotaNear:         {"%s is close to its traffic quota", "مصرف %s به سقف نزدیک است"},
+	KindQuotaReached:      {"%s reached its traffic quota", "مصرف %s به سقف رسید"},
 	KindNodeOnline:        {"Node %s is back online", "Node %s دوباره در دسترس است"},
+	KindServerBusy:        {"%s use has stayed high", "مصرف %s بالا مانده است"},
+	KindServerCalm:        {"%s use is back to normal", "مصرف %s عادی شد"},
 	KindTest:              {"Test notification from Traffic Manager", "اعلان آزمایشی از Traffic Manager"},
 	kindLimited:           {"Some notifications were not sent", "برخی اعلان‌ها ارسال نشدند"},
 }
+
+// resources name what a server load event is about.
+var resources = map[string][2]string{"cpu": {"CPU", "پردازنده"}, "memory": {"Memory", "حافظه"}, "disk": {"Disk", "دیسک"}}
 
 var icons = map[string]string{SeverityCritical: "🔴", SeverityWarning: "🟠", SeverityInfo: "🟢"}
 
@@ -123,6 +135,9 @@ func (e Event) Text(language, host string) string {
 		name := e.Name
 		if name == "" {
 			name = e.Owner
+		}
+		if r := resources[e.Args["resource"]]; r[index] != "" {
+			name = r[index]
 		}
 		title = fmt.Sprintf(title, name)
 	}
@@ -149,6 +164,18 @@ func (e Event) localDetail(lang int) string {
 		return pick("No report for "+d, "آخرین گزارش "+d+" پیش")
 	case e.Kind == KindNodeOnline && a["seconds"] != "":
 		return pick("Offline for ", "مدت قطع: ") + duration(a["seconds"], lang)
+	case e.Kind == KindServerBusy && a["percent"] != "":
+		return pick("Average "+a["percent"]+"% over "+a["minutes"]+" minutes", "میانگین "+a["percent"]+"% در "+a["minutes"]+" دقیقه")
+	case e.Kind == KindServerCalm && a["seconds"] != "":
+		return pick("High for ", "مدت بالا بودن: ") + duration(a["seconds"], lang)
+	case e.Kind == KindQuotaNear && a["limit"] != "":
+		return pick(a["percent"]+"% used: ", a["percent"]+"% مصرف شده: ") + bytesOf(a["used"], a["limit"], lang)
+	case e.Kind == KindQuotaReached && a["limit"] != "":
+		text := pick("Used ", "مصرف ") + bytesOf(a["used"], a["limit"], lang)
+		if a["paused"] != "" {
+			text += pick(". Its traffic is paused.", ". ترافیک آن متوقف شد.")
+		}
+		return text
 	case e.Kind == KindFailover && a != nil && a["excluded"] == "":
 		return pick("Every destination receives new flows again.", "همهٔ مقصدها دوباره اتصال جدید می‌گیرند.")
 	case e.Kind == KindFailover && a["excluded"] != "":
@@ -186,4 +213,20 @@ func duration(value string, lang int) string {
 		return fmt.Sprintf("%d%s", s, [2]string{"s", " ثانیه"}[lang])
 	}
 	return strings.Join(parts, " ")
+}
+
+// bytesOf renders "410.0 of 500.0 GiB" in the unit of the limit.
+func bytesOf(used, limit string, lang int) string {
+	u, e1 := strconv.ParseFloat(used, 64)
+	l, e2 := strconv.ParseFloat(limit, 64)
+	if e1 != nil || e2 != nil {
+		return ""
+	}
+	unit, size := "MiB", 1048576.0
+	for _, next := range []string{"GiB", "TiB"} {
+		if l >= size*1024 {
+			unit, size = next, size*1024
+		}
+	}
+	return fmt.Sprintf("%.1f %s %.1f %s", u/size, [2]string{"of", "از"}[lang], l/size, unit)
 }

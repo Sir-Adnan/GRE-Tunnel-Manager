@@ -5,6 +5,7 @@
 import type { Connection, Inventory } from "../../lib/api";
 import { parseSpans } from "../../lib/ports.ts";
 import { templateDraft } from "../../lib/templates.ts";
+import { DEFAULT_MTU, MIN_MTU } from "../gre/mtu.ts";
 
 export type Protocol = "tcp" | "udp" | "both";
 
@@ -70,7 +71,7 @@ export function wizardDefaults(inventory: Inventory): WizardDraft {
     remote: "",
     bind: inventory.host.addresses.find((ip) => !ip.includes(":")) ?? "",
     id: freeTunnelID(inventory),
-    mtu: 1430,
+    mtu: DEFAULT_MTU,
     ports: "443",
     protocol: "both",
     name: "",
@@ -118,7 +119,7 @@ export function wizardErrors(
     else if (greIDs(inventory).has(draft.id)) errors.id = "wizErrorIDUsed";
     if (
       !Number.isInteger(draft.mtu) ||
-      draft.mtu < 1280 ||
+      draft.mtu < MIN_MTU ||
       draft.mtu > maxMTU(draft.remote)
     )
       errors.mtu = "wizErrorMTU";

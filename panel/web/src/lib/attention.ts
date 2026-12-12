@@ -1,14 +1,23 @@
-// Derives the overview's "needs attention" list from inventory alone, so it needs no extra privileged call.
+// Derives the overview's "needs attention" list from inventory, plus the health checks and firewall
+// findings the page already loaded, so it needs no extra privileged call.
 import { staleLocal } from "../features/addresses/model.ts";
 
 /** systemd states that mean an enabled service is not doing its job. */
 const problemStates = new Set(["failed", "inactive", "deactivating"]);
 
 export type AttentionItem = {
-  kind: "connection" | "resource" | "engine" | "address";
+  kind:
+    | "connection"
+    | "resource"
+    | "engine"
+    | "address"
+    | "health"
+    | "firewall"
+    | "load";
   id: string;
   name: string;
-  /** systemd state for services; the missing engine for "engine" items; "addressGone" for addresses. */
+  /** systemd state for services; the missing engine for "engine" items; "addressGone" for addresses;
+   * a health status for failing checks; a message key for firewall findings; the average percent for load. */
   detail: string;
 };
 
@@ -32,6 +41,12 @@ type Inputs = {
   components: { id: string; installed: boolean }[];
   /** When given, local addresses in use that the server no longer has are listed first. */
   host?: { addresses: string[] };
+  /** Monitored paths whose checks fail (down) or partly fail (degraded). */
+  failing?: { owner: string; name: string; status: string }[];
+  /** What on the server itself has been busy for minutes (processor, memory, disk). */
+  load?: { id: string; name: string; percent: number }[];
+  /** Connections the firewall stops, with the message that says how. */
+  blocked?: { id: string; name: string; key: string }[];
 };
 
 export function attentionItems({
@@ -39,6 +54,9 @@ export function attentionItems({
   resources,
   components,
   host,
+  failing = [],
+  load = [],
+  blocked = [],
 }: Inputs): AttentionItem[] {
   const items: AttentionItem[] = [];
   // An IP change breaks everything bound to the old address; fixing it first fixes the rest.
@@ -82,5 +100,27 @@ export function attentionItems({
   ))
     if (missing.has(engine))
       items.push({ kind: "engine", id: engine, name: engine, detail: engine });
+  // One line per problem: a stopped service already explains its failed checks.
+  const listed = () => new Set(items.map((item) => item.id));
+  let known = listed();
+  for (const b of blocked)
+    if (!known.has(b.id))
+      items.push({ kind: "firewall", id: b.id, name: b.name, detail: b.key });
+  known = listed();
+  for (const f of failing)
+    if (!known.has(f.owner))
+      items.push({
+        kind: "health",
+        id: f.owner,
+        name: f.name,
+        detail: f.status,
+      });
+  for (const l of load)
+    items.push({
+      kind: "load",
+      id: l.id,
+      name: l.name,
+      detail: String(Math.round(l.percent)),
+    });
   return items;
 }

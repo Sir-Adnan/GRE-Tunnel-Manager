@@ -133,7 +133,7 @@ func NewOperations(directory string) (*Operations, error) {
 }
 
 func newOperations(h *health.Monitor, s *maintenance.Scheduler) *Operations {
-	return &Operations{Health: h, Maintenance: s, host: health.NewHostSampler(), prober: health.NetProber{Timeout: 3 * time.Second}, lookPath: exec.LookPath, uptime: systemUptime, runDir: "/run/gre-manager"}
+	return &Operations{Health: h, Maintenance: s, host: health.NewHostSampler(), prober: health.NetProber{Timeout: 3 * time.Second, Burst: health.BurstPings}, lookPath: exec.LookPath, uptime: systemUptime, runDir: "/run/gre-manager"}
 }
 
 func systemUptime() (time.Duration, bool) {
@@ -219,13 +219,19 @@ func (o *Operations) healthRound(ctx context.Context, m *Manager, now time.Time,
 	var host *health.HostSnapshot
 	if full {
 		maps.Copy(results, serviceResults(inventory, targets))
+		links := m.linkResults(ctx, inventory, targets)
+		pingPeers(ctx, o.prober, links)
+		maps.Copy(results, links)
 		host = o.host.Sample(now)
 		host.ConntrackCLI = o.conntrackCLI()
 	}
-	before := o.Health.OwnerStates()
+	before, loads := o.Health.OwnerStates(), o.Health.HighLoads()
 	changed := o.Health.Record(now, targets, results, host)
 	if changed && o.Notify != nil {
 		healthEvents(o.Notify, now, before, o.Health.OwnerStates())
+	}
+	if full && o.Notify != nil {
+		loadEvents(o.Notify, now, settings.Load.Minutes, loads, o.Health.HighLoads())
 	}
 	return inventory, o.Health.Flush(now, changed)
 }
@@ -296,7 +302,7 @@ func (o *Operations) execute(now time.Time, r Request, metrics *Metrics) (any, e
 	case "health-report":
 		return o.report(now, r.Health, metrics)
 	case "health-latency":
-		return o.Health.Latency(r.Health.Owner, r.Health.Range, now)
+		return o.Health.Latency(r.Health.Owner, r.Health.Range, now, o.Maintenance.Location())
 	case "health-configure":
 		if e := o.Health.Configure(now, r.Health.Settings, r.Health.Revision); e != nil {
 			return nil, e
@@ -386,7 +392,7 @@ func (m *Manager) maintain(ctx context.Context, action string, owner maintenance
 		return strings.TrimSpace(out), e
 	case "haproxy", "realm":
 		unit = "gtm-" + owner.ID
-	case "gre", "frp", "rathole":
+	case "gre", "frp", "rathole", "backhaul", "gost":
 	default:
 		return "", errors.New("engine has no maintenance action")
 	}

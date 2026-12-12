@@ -3,6 +3,7 @@ import {
   Check,
   Flame,
   Gauge,
+  Globe2,
   Leaf,
   ListChecks,
   Scale,
@@ -16,11 +17,7 @@ import { LocaleContext, useT } from "@/lib/i18n";
 import { number } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { goals, levels, sameProfile } from "./catalog";
-import type {
-  OptimizeGoal,
-  OptimizeLevel,
-  OptimizeProfile,
-} from "./types";
+import type { OptimizeGoal, OptimizeLevel, OptimizeProfile } from "./types";
 
 const levelIcons: Record<OptimizeLevel, LucideIcon> = {
   conservative: Leaf,
@@ -31,6 +28,7 @@ const goalIcons: Record<OptimizeGoal, LucideIcon> = {
   general: Gauge,
   users: Users,
   latency: Timer,
+  relay: Globe2,
 };
 
 /** A progress ring: how much of the viewed profile this server already has. */
@@ -71,7 +69,10 @@ function Intensity({
   const t = useT();
   const index = levels.indexOf(value);
   return (
-    <fieldset className="opt-intensity" style={{ "--step": index } as React.CSSProperties}>
+    <fieldset
+      className="opt-intensity"
+      style={{ "--step": index } as React.CSSProperties}
+    >
       <legend className="opt-field-legend">{t("optLevelLegend")}</legend>
       <div className="opt-intensity-stops">
         <div className="opt-intensity-track" aria-hidden>
@@ -132,7 +133,10 @@ function Goal({
           const Icon = goalIcons[goal];
           const checked = goal === value;
           return (
-            <label key={goal} className={cn("opt-goal-card", checked && "is-checked")}>
+            <label
+              key={goal}
+              className={cn("opt-goal-card", checked && "is-checked")}
+            >
               <input
                 type="radio"
                 name="opt-goal"
@@ -145,8 +149,12 @@ function Goal({
               <span className="opt-goal-card-icon" aria-hidden>
                 <Icon />
               </span>
-              <span className="opt-goal-card-title">{t(`optGoal_${goal}`)}</span>
-              <span className="opt-goal-card-hint">{t(`optGoalHint_${goal}`)}</span>
+              <span className="opt-goal-card-title">
+                {t(`optGoal_${goal}`)}
+              </span>
+              <span className="opt-goal-card-hint">
+                {t(`optGoalHint_${goal}`)}
+              </span>
               {checked && <Check className="opt-goal-card-check" aria-hidden />}
             </label>
           );
@@ -209,7 +217,10 @@ export function ControlCenter({
       aria-labelledby="opt-center-title"
     >
       <div className="opt-center-summary">
-        <Ring value={progress} label={t("optProgress").replace("{n}", String(Math.round(progress)))} />
+        <Ring
+          value={progress}
+          label={t("optProgress").replace("{n}", String(Math.round(progress)))}
+        />
         <div className="opt-center-text">
           <span className="opt-center-status" data-preview={previewing}>
             {previewing
@@ -261,7 +272,9 @@ export function ControlCenter({
       </div>
       {(previewing || (capped && selected.level === "aggressive")) && (
         <div className="flex flex-col gap-1.5" aria-live="polite">
-          {previewing && <p className="opt-profile-note">{t("optProfilePreview")}</p>}
+          {previewing && (
+            <p className="opt-profile-note">{t("optProfilePreview")}</p>
+          )}
           {capped && selected.level === "aggressive" && (
             <p className="opt-profile-note opt-warn">{t("optProfileCapped")}</p>
           )}

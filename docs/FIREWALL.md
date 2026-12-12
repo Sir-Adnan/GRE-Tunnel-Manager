@@ -79,6 +79,15 @@ Providers send abuse reports when a server scans private networks or sends spam.
   - The default gateway, this server's resolvers and connection destinations in private ranges are always excepted. For example, an Iranian DNS such as `10.202.10.10` keeps working.
 - **Block outgoing mail:** TCP port 25. Submission ports 465 and 587 stay open.
 
+## Invalid segments
+
+Every kernel forward (nftables and iptables) drops TCP segments that connection tracking marks `INVALID`, before they reach this server's own stack. Such a segment lies outside the window the kernel expects, which happens when a lossy or reordering path (a long international link, a GRE underlay) retransmits. It is not NATed, so without the drop the server answered it with a reset of its own and closed a live flow: the client kept a dead connection until it reconnected.
+
+- nftables: chain `gtm_invalid` in `table inet gre_manager`, prerouting priority -150. One rule per TCP listener (`ct state invalid` to the listening port) and one per destination (`ct state invalid` from the destination's address and port).
+- iptables: chain `GTM_INV` in the mangle table, jumped from `PREROUTING`, with the same two rule kinds.
+- Only owned listeners and destinations are matched, and nothing conntrack considers valid is dropped. UDP has no window and gets no rule.
+- **Optimization → Connection tracking** also offers `nf_conntrack_tcp_be_liberal`, which keeps most of these segments valid so they flow instead of being retransmitted ([Server optimization](OPTIMIZATION.md)).
+
 ## Automatic revert
 
 A change can be applied with **Undo unless confirmed** (off, 60 s, 2 min or 5 min).

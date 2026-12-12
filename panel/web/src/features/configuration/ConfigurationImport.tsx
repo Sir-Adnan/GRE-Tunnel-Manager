@@ -165,54 +165,60 @@ export function ConfigurationImport({
                   <Alert>
                     <AlertDescription className="flex flex-col gap-2">
                       <span>{t("importPortfwHelp")}</span>
-                      <code dir="ltr" className="text-xs">/etc/iptables-forward-manager/rules.db</code>
-                      {method === "iptables" && <span className="text-xs">{t("importPortfwIptables")}</span>}
+                      <code dir="ltr" className="text-xs">
+                        /etc/iptables-forward-manager/rules.db
+                      </code>
+                      {method === "iptables" && (
+                        <span className="text-xs">
+                          {t("importPortfwIptables")}
+                        </span>
+                      )}
                     </AlertDescription>
                   </Alert>
                 ) : (
-                <>
-                <FileField
-                  id="import-file"
-                  label={t("configFile")}
-                  help={t("importScopeHelp")}
-                  accept=".cfg,.conf,.toml,.json,.txt"
-                  disabled={busy}
-                  fileName={fileName}
-                  onFile={async (f) => {
-                    if (f.size > 65536) {
-                      setError(t("configFileTooLarge"));
-                      return;
-                    }
-                    setText(await f.text());
-                    setFileName(f.name);
-                    invalidate();
-                  }}
-                />
-                <Field>
-                  <FieldLabel htmlFor="import-text">
-                    {t("configText")}
-                  </FieldLabel>
-                  <textarea
-                    id="import-text"
-                    dir="ltr"
-                    spellCheck={false}
-                    maxLength={65536}
-                    className="config-editor"
-                    value={text}
-                    onChange={(e) => {
-                      setText(e.target.value);
-                      invalidate();
-                    }}
-                    placeholder={
-                      format === "json"
-                        ? '[ { "engine": "' + method + '", ... } ]'
-                        : method === "haproxy"
-                          ? "global\n\ndefaults\n    mode tcp\n\nfrontend ..."
-                          : "[network]\n\n[[endpoints]]\nlisten = ...\nremote = ..."
-                    }
-                  />
-                </Field>
-                </>
+                  <>
+                    <FileField
+                      id="import-file"
+                      label={t("configFile")}
+                      help={t("importScopeHelp")}
+                      accept=".cfg,.conf,.toml,.json,.txt"
+                      disabled={busy}
+                      fileName={fileName}
+                      onFile={async (f) => {
+                        if (f.size > 65536) {
+                          setError(t("configFileTooLarge"));
+                          return;
+                        }
+                        setText(await f.text());
+                        setFileName(f.name);
+                        invalidate();
+                      }}
+                    />
+                    <Field>
+                      <FieldLabel htmlFor="import-text">
+                        {t("configText")}
+                      </FieldLabel>
+                      <textarea
+                        id="import-text"
+                        dir="ltr"
+                        spellCheck={false}
+                        maxLength={65536}
+                        className="config-editor"
+                        value={text}
+                        onChange={(e) => {
+                          setText(e.target.value);
+                          invalidate();
+                        }}
+                        placeholder={
+                          format === "json"
+                            ? '[ { "engine": "' + method + '", ... } ]'
+                            : method === "haproxy"
+                              ? "global\n\ndefaults\n    mode tcp\n\nfrontend ..."
+                              : "[network]\n\n[[endpoints]]\nlisten = ...\nremote = ..."
+                        }
+                      />
+                    </Field>
+                  </>
                 )}
                 <Field orientation="horizontal">
                   <FieldLabel htmlFor="import-activate">
@@ -251,7 +257,12 @@ export function ConfigurationImport({
                             dir="ltr"
                             className="break-all font-mono text-xs"
                           >
-                            {endpoint(a.ip, c.port_mode === "map" && c.remote_ports ? c.remote_ports : targetPorts(a))}
+                            {endpoint(
+                              a.ip,
+                              c.port_mode === "map" && c.remote_ports
+                                ? c.remote_ports
+                                : targetPorts(a),
+                            )}
                           </bdi>
                         ))}
                       </div>

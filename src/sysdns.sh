@@ -125,9 +125,10 @@ gtm_sysdns_resolved_verify() {
     return 1
 }
 
-# Prints: mode, managed (0/1), current, upstream (resolved only), servers, original.
+# Prints: mode, managed (0/1), current, upstream (resolved only), active,
+# servers (ADDRESS or ADDRESS#TLS-NAME), original and the encrypted DNS mode.
 gtm_sysdns_status() {
-    local mode managed=0 saved='' original='' active=''
+    local mode managed=0 saved='' original='' active='' tls
     gtm_sysdns_paths
     mode=$(gtm_sysdns_mode)
     [[ -f $GTM_SYSDNS_DIR/servers ]] && { managed=1; saved=$(head -n 1 "$GTM_SYSDNS_DIR/servers"); }
@@ -141,6 +142,9 @@ gtm_sysdns_status() {
     elif [[ $mode == file ]]; then active=$(gtm_sysdns_nameservers "$GTM_RESOLV"); fi
     printf 'active\t%s\n' "$active"
     printf 'servers\t%s\noriginal\t%s\n' "$saved" "$original"
+    tls=off
+    [[ $managed == 0 || ! -f $GTM_SYSDNS_DIR/tls ]] || tls=$(head -n 1 "$GTM_SYSDNS_DIR/tls")
+    printf 'tls\t%s\n' "$tls"
 }
 
 # Renders a resolv.conf with SERVERS, keeping search/domain/options of BASE.
@@ -152,16 +156,39 @@ gtm_sysdns_resolv_render() {
     return 0
 }
 
+# Encrypted DNS (DNS-over-TLS) needs systemd-resolved: off, opportunistic
+# (TLS when the server offers it) or strict (TLS required; each server carries
+# its certificate name as ADDRESS#NAME). After a restart with TLS a lookup must
+# succeed, or the transaction restores the previous configuration.
+gtm_sysdns_resolves() {
+    local attempt
+    for attempt in 1 2 3 4; do
+        timeout 5 getent ahostsv4 "${GTM_SYSDNS_PROBE:-a.root-servers.net}" >/dev/null 2>&1 && return 0
+        ((attempt == 4)) || sleep "${GTM_SYSDNS_SETTLE:-1}"
+    done
+    return 1
+}
+
 gtm_sysdns_apply_checked() {
-    local mode server tmp
-    local -a servers=()
+    local mode server address name tmp tls=off encrypted=''
+    local -a servers=() addresses=()
+    if [[ ${1:-} == --tls=* ]]; then tls=${1#--tls=}; shift; fi
+    [[ $tls == off || $tls == opportunistic || $tls == strict ]] || { gtm_error "Unknown encrypted DNS mode: $tls"; return 2; }
     (( $# >= 1 && $# <= 4 )) || { gtm_error 'Choose one to four DNS servers.'; return 2; }
     for server in "$@"; do
-        gtm_sysdns_server "$server" || { gtm_error "Not a usable DNS server address: $server"; return 2; }
-        [[ " ${servers[*]} " == *" $server "* ]] || servers+=("$server")
+        address=${server%%#*}; name=''
+        [[ $server != *#* ]] || name=${server#*#}
+        gtm_sysdns_server "$address" || { gtm_error "Not a usable DNS server address: $address"; return 2; }
+        [[ -z $name ]] || gtm_hostname "$name" || { gtm_error "Not a valid TLS name for $address: $name"; return 2; }
+        if [[ $tls == strict ]]; then
+            [[ -n $name ]] || { gtm_error "Encrypted DNS needs the certificate name of $address (ADDRESS#NAME)."; return 2; }
+        else server=$address; fi
+        [[ " ${addresses[*]} " == *" $address "* ]] && continue
+        servers+=("$server"); addresses+=("$address")
     done
     gtm_root || return 1
     mode=$(gtm_sysdns_mode)
+    [[ $tls == off || $mode == resolved ]] || { gtm_error 'Encrypted DNS needs systemd-resolved; this server does not use it.'; return 2; }
     mkdir -p "$GTM_SYSDNS_DIR" && chmod 700 "$GTM_SYSDNS_DIR" || return 1
     case $mode in
         resolved)
@@ -179,18 +206,27 @@ gtm_sysdns_apply_checked() {
             tmp=$(mktemp "$GTM_SYSDNS_DROPIN.XXXXXX") || return 1
             # "~." routes every domain to these servers ahead of DHCP-provided ones.
             # List settings accumulate across drop-ins unless explicitly reset.
-            printf '# Managed by Traffic Manager (Optimization -> DNS).\n[Resolve]\nDNS=\nDNS=%s\nFallbackDNS=\nDomains=\nDomains=~.\n' "${servers[*]}" > "$tmp" &&
+            # DNSOverTLS is always written so a host-wide setting cannot turn
+            # the selected plain servers into required-TLS ones.
+            printf '# Managed by Traffic Manager (Optimization -> DNS).\n[Resolve]\nDNS=\nDNS=%s\nFallbackDNS=\nDomains=\nDomains=~.\nDNSOverTLS=%s\n' "${servers[*]}" "$(gtm_sysdns_tls_value "$tls")" > "$tmp" &&
                 chmod 644 "$tmp" && mv "$tmp" "$GTM_SYSDNS_DROPIN" || { rm -f "$tmp"; return 1; }
-            systemctl restart systemd-resolved && gtm_sysdns_resolved_verify "${servers[@]}" || return 1 ;;
+            systemctl restart systemd-resolved && gtm_sysdns_resolved_verify "${addresses[@]}" || return 1
+            if [[ $tls != off ]] && ! gtm_sysdns_resolves; then
+                gtm_error 'The servers did not answer over TLS (port 853 may be blocked here).'; return 1
+            fi ;;
         file)
             [[ -f $GTM_SYSDNS_DIR/resolv.conf.orig ]] || cp -p "$GTM_RESOLV" "$GTM_SYSDNS_DIR/resolv.conf.orig" || return 1
-            gtm_sysdns_publish "${servers[@]}" || return 1 ;;
+            gtm_sysdns_publish "${addresses[@]}" || return 1 ;;
         resolvconf|networkmanager) gtm_error "DNS on this server is managed by $mode; change it there."; return 1 ;;
         *) gtm_error 'Unknown resolver setup; DNS was not changed.'; return 1 ;;
     esac
     printf '%s\n' "${servers[*]}" > "$GTM_SYSDNS_DIR/servers" && chmod 600 "$GTM_SYSDNS_DIR/servers" || return 1
-    printf 'DNS servers set to %s (%s).\n' "${servers[*]}" "$mode"
+    printf '%s\n' "$tls" > "$GTM_SYSDNS_DIR/tls" && chmod 600 "$GTM_SYSDNS_DIR/tls" || return 1
+    [[ $tls == off ]] || encrypted=", encrypted: $tls"
+    printf 'DNS servers set to %s (%s%s).\n' "${addresses[*]}" "$mode" "$encrypted"
 }
+
+gtm_sysdns_tls_value() { case $1 in strict) printf yes;; opportunistic) printf opportunistic;; *) printf no;; esac; }
 
 # Writes resolv.conf and a boot unit that writes it again after the network
 # (DHCP clients may replace the file at boot).
@@ -244,7 +280,7 @@ gtm_sysdns_restore_checked() {
         tmp=$(mktemp "$GTM_RESOLV.XXXXXX") || return 1
         cp -p "$GTM_SYSDNS_DIR/resolv.conf.orig" "$tmp" && mv "$tmp" "$GTM_RESOLV" || { rm -f "$tmp"; return 1; }
     fi
-    rm -f "$GTM_SYSDNS_DIR/servers" "$GTM_SYSDNS_DIR/original" "$GTM_SYSDNS_DIR/resolv.conf.orig" "$GTM_SYSDNS_DIR/resolved.conf.orig" "$GTM_SYSDNS_DIR/resolved.conf.present" || return 1
+    rm -f "$GTM_SYSDNS_DIR/servers" "$GTM_SYSDNS_DIR/tls" "$GTM_SYSDNS_DIR/original" "$GTM_SYSDNS_DIR/resolv.conf.orig" "$GTM_SYSDNS_DIR/resolved.conf.orig" "$GTM_SYSDNS_DIR/resolved.conf.present" || return 1
     printf 'Original DNS configuration restored.\n'
 }
 
@@ -259,7 +295,7 @@ gtm_sysdns_transaction() {
     for file in "$GTM_SYSDNS_DIR" "$GTM_RESOLVED_DIR" "${GTM_SYSDNS_SCRIPT%/*}" "$GTM_SERVICE_DIR"; do
         [[ ! -L $file && ( ! -e $file || -d $file ) ]] || { gtm_error "Unsafe DNS directory: $file"; return 1; }
     done
-    local -a files=("$GTM_SYSDNS_DROPIN" "$GTM_SYSDNS_LEGACY_DROPIN" "$GTM_SYSDNS_SCRIPT" "$GTM_SYSDNS_SERVICE" "$GTM_SYSDNS_DIR/servers" "$GTM_SYSDNS_DIR/original" "$GTM_SYSDNS_DIR/resolv.conf.orig" "$GTM_SYSDNS_DIR/resolved.conf.orig" "$GTM_SYSDNS_DIR/resolved.conf.present")
+    local -a files=("$GTM_SYSDNS_DROPIN" "$GTM_SYSDNS_LEGACY_DROPIN" "$GTM_SYSDNS_SCRIPT" "$GTM_SYSDNS_SERVICE" "$GTM_SYSDNS_DIR/servers" "$GTM_SYSDNS_DIR/tls" "$GTM_SYSDNS_DIR/original" "$GTM_SYSDNS_DIR/resolv.conf.orig" "$GTM_SYSDNS_DIR/resolved.conf.orig" "$GTM_SYSDNS_DIR/resolved.conf.present")
     [[ $mode != file ]] || files+=("$GTM_RESOLV")
     [[ ! -f $GTM_SYSDNS_SERVICE ]] || { had_service=1; systemctl is-enabled --quiet "$GTM_SYSDNS_UNIT.service" && enabled=1; }
     stage=$(mktemp -d "$GTM_RUN_DIR/sysdns.XXXXXX") || return 1

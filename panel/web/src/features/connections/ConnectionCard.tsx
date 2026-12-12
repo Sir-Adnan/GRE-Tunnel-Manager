@@ -1,18 +1,19 @@
-// One connection as a card (phones and narrow panes). Quiet by default: the
-// status, the route, its live speed and the everyday actions. The toolbar's
-// "Select" turns every card into a selectable one. A long press is left to
+// One connection as a card (phones and narrow panes): who it is with its
+// switch, the route with its named figures, then badges and the everyday
+// actions. The toolbar's "Select" turns every card into a selectable one. A long press is left to
 // the browser, so addresses and names can be selected and copied; reordering
 // has its own list (components/ReorderList), so no card carries a drag handle.
 import type { ReactNode } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EngineGlyph, Status } from "@/components/shared";
 import { SwipeActions, type SwipeAction } from "@/components/SwipeActions";
-import { LiveRateBadge } from "@/features/traffic/live";
 import { engineName } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import type { Connection } from "@/lib/api";
 import type { Tone } from "@/lib/connection-tone";
-import { RouteChain, StatusChip } from "./RouteChain";
+import type { HealthView } from "@/features/operations/types";
+import { RouteLine } from "./RouteLine";
+import { StatusChip } from "./StatusChip";
 
 export function ConnectionCard({
   row,
@@ -20,6 +21,7 @@ export function ConnectionCard({
   status,
   health,
   badges,
+  power,
   actions,
   swipe,
   selecting,
@@ -30,10 +32,11 @@ export function ConnectionCard({
   row: Connection;
   tone: Tone;
   status: string;
-  /** The monitoring dot. */
-  health: ReactNode;
+  health?: HealthView;
   badges: ReactNode;
-  /** The footer's switch, edit and menu. */
+  /** The on/off switch. */
+  power: ReactNode;
+  /** Edit, details and the menu, across the foot. */
   actions: ReactNode;
   swipe: { start: SwipeAction[]; end: SwipeAction[] };
   selecting: boolean;
@@ -81,22 +84,20 @@ export function ConnectionCard({
                 {row.name}
               </button>
             )}
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="connection-card-facts">
               <EngineGlyph engine={row.engine} className="size-3.5" />
               <bdi>{engineName(row.engine)}</bdi>
+              <Status value={status} tone={tone} plain />
             </span>
           </div>
-          <LiveRateBadge id={row.id} className="is-stacked" />
+          {!selecting && power}
         </div>
-        <RouteChain connection={row} tone={tone} />
+        {/* While selecting, a tap on the route selects the card too. */}
+        <div inert={selecting}>
+          <RouteLine connection={row} tone={tone} health={health} speed />
+        </div>
         {badges}
-        <div className="connection-card-footer">
-          <span className="connection-card-state">
-            {health}
-            <Status value={status} tone={tone} />
-          </span>
-          {!selecting && actions}
-        </div>
+        {!selecting && actions}
       </article>
     </SwipeActions>
   );

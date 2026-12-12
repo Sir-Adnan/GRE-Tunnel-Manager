@@ -121,7 +121,10 @@ export function sortConnections<T extends Listable>(
   locale = "en",
 ): T[] {
   if (sort === "custom") return [...rows];
-  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+  const collator = new Intl.Collator(locale, {
+    numeric: true,
+    sensitivity: "base",
+  });
   const compare: (a: T, b: T) => number =
     sort === "name"
       ? (a, b) => collator.compare(a.name || a.id, b.name || b.id)

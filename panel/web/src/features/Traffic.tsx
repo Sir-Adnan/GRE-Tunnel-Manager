@@ -1,6 +1,6 @@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { TrafficWorkspace } from "./traffic/TrafficWorkspace";
-import { RefreshCw, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -21,17 +21,24 @@ import {
 } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PageTitle, TextField, Choice } from "@/components/shared";
+import { RefreshMenu } from "@/components/RefreshMenu";
 import { HelpTip } from "@/components/help";
 import type { Inventory } from "@/lib/api";
 import { engineName } from "@/lib/format";
-import { useContext } from "react";
+import { useContext, useMemo, useState } from "react";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import { useTraffic } from "./traffic/useTraffic";
 import { LiveTrafficProvider } from "./traffic/live";
-import { TrafficOverview } from "./traffic/TrafficOverview";
+import { CollectionOff, LiveOverview } from "./traffic/TrafficOverview";
+import { UsageChart } from "./traffic/UsageChart";
+import { QuotaOutlook } from "./traffic/QuotaOutlook";
+import { CustomersView } from "./traffic/CustomersView";
+import { useUsage } from "./traffic/use-usage";
+import { usageRanges, type UsageRange } from "./traffic/usage-chart";
 import { trafficResources } from "./traffic/resources";
 
 export function Traffic({
@@ -44,13 +51,16 @@ export function Traffic({
   const t = useT();
   const locale = useContext(LocaleContext);
   const { params, updateParams } = usePanelRoute();
-  const section = ["details", "collection"].includes(params.get("tab") || "")
+  const section = ["customers", "details", "collection"].includes(
+    params.get("tab") || "",
+  )
     ? params.get("tab")!
     : "usage";
   const setSection = (tab: string) =>
     updateParams({ tab: tab === "usage" ? "" : tab });
   const {
     enableAll,
+    keepRecord,
     metrics,
     enabled,
     setEnabled,
@@ -58,6 +68,10 @@ export function Traffic({
     setSampleInterval,
     retention,
     setRetention,
+    price,
+    setPrice,
+    currency,
+    setCurrency,
     ids,
     setIDs,
     all,
@@ -68,10 +82,27 @@ export function Traffic({
     dirty,
     invalid,
     protectionConflict,
+    collectEvery,
     refresh,
     save,
   } = useTraffic(run, inventory);
-  const resources = trafficResources(inventory);
+  const resources = useMemo(() => trafficResources(inventory), [inventory]);
+  const asked = params.get("range") as UsageRange;
+  const range = usageRanges.includes(asked) ? asked : "day";
+  const setRange = (next: UsageRange) =>
+    updateParams({ range: next === "day" ? "" : next });
+  const [focus, setFocus] = useState("");
+  const collecting = Boolean(metrics?.settings.enabled);
+  const usage = useUsage(range, {
+    enabled:
+      collecting &&
+      Boolean(metrics?.settings.retention_hours) &&
+      ["usage", "customers"].includes(section),
+    seconds: collectEvery,
+    version: String(metrics?.revision),
+  });
+  const openDetails = (id: string) =>
+    updateParams({ tab: "details", resource: id });
   return (
     <LiveTrafficProvider
       enabled={section !== "collection"}
@@ -90,23 +121,29 @@ export function Traffic({
                   metrics?.settings.enabled ? "collecting" : "collectionPaused",
                 )}
               </Badge>
-              <Button
-                variant="outline"
-                disabled={loading || busy}
-                onClick={() => void refresh()}
-              >
-                <RefreshCw
-                  data-icon="inline-start"
-                  className={loading ? "animate-spin" : undefined}
-                />
-                {t("refresh")}
-              </Button>
+              <RefreshMenu
+                rows={[
+                  { scope: "live" },
+                  {
+                    scope: "usage",
+                    auto: collectEvery,
+                    idle: !metrics?.settings.enabled,
+                  },
+                ]}
+                busy={loading || busy}
+                onRefresh={refresh}
+              />
             </div>
           }
         />
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {usage.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{usage.error}</AlertDescription>
           </Alert>
         )}
         {metrics?.error && (
@@ -121,7 +158,8 @@ export function Traffic({
           className="gap-5"
         >
           <TabsList layout="fill" aria-label={t("trafficSections")}>
-            <TabsTrigger value="usage">{t("allUsage")}</TabsTrigger>
+            <TabsTrigger value="usage">{t("usageTab")}</TabsTrigger>
+            <TabsTrigger value="customers">{t("customersTab")}</TabsTrigger>
             <TabsTrigger value="details">{t("usageDetails")}</TabsTrigger>
             <TabsTrigger value="collection">
               {t("collectionSettings")}
@@ -130,26 +168,62 @@ export function Traffic({
           </TabsList>
           {section !== "collection" && (
             <TabsContent value={section} className="flex flex-col gap-5">
-              {section === "usage" && (
-                <TrafficOverview
+              {!metrics ? (
+                <Skeleton className="h-80 w-full rounded-xl" />
+              ) : section !== "details" && !collecting ? (
+                <CollectionOff busy={busy} onEnable={() => void enableAll()} />
+              ) : section === "customers" ? (
+                <CustomersView
                   metrics={metrics}
                   resources={resources}
-                  busy={busy}
-                  onEnable={() => void enableAll()}
-                  onDetails={(id) =>
-                    updateParams({ tab: "details", resource: id })
+                  view={usage.view}
+                  range={range}
+                  onRange={setRange}
+                  onDetails={openDetails}
+                />
+              ) : (
+                section === "usage" && (
+                  <>
+                    <LiveOverview
+                      resources={resources}
+                      onDetails={openDetails}
+                    />
+                    <UsageChart
+                      view={usage.view}
+                      pending={usage.pending}
+                      range={range}
+                      onRange={setRange}
+                      focus={focus}
+                      onFocus={setFocus}
+                      resources={resources}
+                      settings={metrics.settings}
+                      busy={busy}
+                      onKeepRecord={() => void keepRecord()}
+                    />
+                    <QuotaOutlook
+                      metrics={metrics}
+                      resources={resources}
+                      onDetails={openDetails}
+                    />
+                  </>
+                )
+              )}
+              {section !== "customers" && (
+                <TrafficWorkspace
+                  inventory={inventory}
+                  view={section === "details" ? "details" : "list"}
+                  only={
+                    section === "usage" && resources.some((r) => r.id === focus)
+                      ? focus
+                      : ""
                   }
+                  onDetails={() => setSection("details")}
+                  metrics={metrics}
+                  busy={busy}
+                  refresh={refresh}
+                  run={run}
                 />
               )}
-              <TrafficWorkspace
-                inventory={inventory}
-                view={section === "details" ? "details" : "list"}
-                onDetails={() => setSection("details")}
-                metrics={metrics}
-                busy={busy}
-                refresh={refresh}
-                run={run}
-              />
             </TabsContent>
           )}
           <TabsContent value="collection">
@@ -247,10 +321,35 @@ export function Traffic({
                         { value: "720", label: t("historyMonth") },
                       ]}
                     />
+                    <div className="grid gap-6 sm:grid-cols-2">
+                      <TextField
+                        id="traffic-price"
+                        label={t("pricePerGiB")}
+                        help={t("priceHelp")}
+                        optional
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="any"
+                        value={price}
+                        disabled={!metrics || busy}
+                        onChange={(event) => setPrice(event.target.value)}
+                      />
+                      <TextField
+                        id="traffic-currency"
+                        label={t("currency")}
+                        optional
+                        maxLength={12}
+                        placeholder={t("currencyPlaceholder")}
+                        value={currency}
+                        disabled={!metrics || busy}
+                        onChange={(event) => setCurrency(event.target.value)}
+                      />
+                    </div>
                     {!all && (
                       <FieldSet>
                         <FieldLegend>{t("trackedResources")}</FieldLegend>
-                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        <div className="card-grid [--card-min:15rem]">
                           {resources.map((r) => (
                             <Field
                               className="rounded-lg border p-3"

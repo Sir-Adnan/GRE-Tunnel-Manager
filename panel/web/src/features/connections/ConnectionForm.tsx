@@ -1,9 +1,19 @@
-// Connection editor: three short steps (entrance → destinations → protection
+// Connection editor. A new connection opens as a short form (ports and
+// destination, everything else at its recommended value); "All settings"
+// shows the same draft as three short steps (entrance → destinations → protection
 // and review) beside a live route map. On phones it is a full-height sheet
 // and the map folds into the summary bar.
-import { useCallback, useContext, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRight, Check, ClipboardCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ClipboardCheck,
+  FlaskConical,
+  Loader2,
+  Minimize2,
+} from "lucide-react";
 import { EngineGlyph } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +53,11 @@ import { number } from "@/lib/format";
 import { ErrorExplain } from "@/components/ErrorExplain";
 import { availableTemplates, type TemplateID } from "@/lib/templates";
 import { TemplatePicker } from "./TemplatePicker";
+import { prefersShortForm, rememberForm } from "@/lib/form-size";
+import { QuickDefaults } from "./QuickDefaults";
+import { TestResults } from "./PreflightNotes";
+import { portTest, testTargets } from "./preflight";
+import { usePortCheck, useTargetCheck } from "./use-preflight";
 
 type Props = {
   inventory: Inventory;
@@ -85,6 +100,13 @@ export function ConnectionForm({
   });
   const { value, installed } = draft;
   const [step, setStep] = useState(0);
+  const creating = !original && !copy;
+  const [quick, setQuick] = useState(() => creating && prefersShortForm());
+  function showAll(all: boolean) {
+    rememberForm(!all);
+    setStep(0);
+    setQuick(!all);
+  }
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     // A failed save is explained; a field hint stays a plain alert.
@@ -117,7 +139,7 @@ export function ConnectionForm({
   const stored = inventory.dns?.find((n) => n.name === firstHost);
   const [policy, setPolicy] = useState<DNSPolicy>();
   const dnsPolicy: DNSPolicy = policy || {
-    every: stored?.every || 5,
+    every: stored?.every ?? 0,
     mode: stored?.mode || "all",
   };
   const { requestClose, confirmation } = useDiscardChanges(
@@ -138,6 +160,63 @@ export function ConnectionForm({
       setResolved((r) => ({ ...r, [host]: null }));
     }
   }
+
+  // Live checks: the ports as they are typed, a destination once its field is
+  // left, and everything again on "Test before saving".
+  const portCheck = usePortCheck(value.enabled ? portTest(value) : undefined);
+  const targetCheck = useTargetCheck(value.protocol);
+  const [checked, setChecked] = useState(0);
+  const [testing, setTesting] = useState(false);
+  const [tested, setTested] = useState(false);
+  const candidates = testTargets(value, resolved);
+  const latest = useRef({ candidates, run: targetCheck.run });
+  useEffect(() => {
+    latest.current = { candidates, run: targetCheck.run };
+  });
+  const reachable = candidates.map((c) => c.address).join();
+  useEffect(() => {
+    if (checked)
+      void latest.current.run(latest.current.candidates).catch(() => {});
+  }, [checked, reachable]);
+  const answersOf = (target: Connection["targets"][number]) =>
+    testTargets({ ...value, targets: [target] }, resolved).map((one) => ({
+      target: one,
+      answer: targetCheck.answerFor(one),
+    }));
+  // The first result scrolls into view; later runs update it in place.
+  const revealResults = useCallback(
+    (node: HTMLDivElement | null) =>
+      node?.scrollIntoView({ block: "center", behavior: "smooth" }),
+    [],
+  );
+  async function test() {
+    if (!validStep()) return;
+    setTesting(true);
+    setTested(true);
+    setError("");
+    try {
+      await targetCheck.run(candidates, true);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setTesting(false);
+    }
+  }
+  const results = tested && (
+    <div ref={revealResults}>
+      <TestResults
+        engine={value.engine}
+        ports={portCheck}
+        targets={candidates.map((target) => ({
+          target,
+          answer: targetCheck.answerFor(target),
+        }))}
+        unresolved={value.targets
+          .map((x) => x.ip)
+          .filter((ip) => isHostname(ip) && !resolved[ip]?.length)}
+      />
+    </div>
+  );
 
   const kernel = kernelEngines.includes(value.engine);
   const spans = parseSpans(value.ports, kernel).spans;
@@ -258,7 +337,7 @@ export function ConnectionForm({
         const saved = inventory.dns?.find((n) => n.name === name);
         const wanted = saved
           ? saved.every !== dnsPolicy.every || saved.mode !== dnsPolicy.mode
-          : dnsPolicy.every !== 5 || dnsPolicy.mode !== "all";
+          : dnsPolicy.every !== 0 || dnsPolicy.mode !== "all";
         if (wanted) {
           try {
             await onSubmit({
@@ -324,31 +403,37 @@ export function ConnectionForm({
                 </DialogDescription>
               </div>
             </div>
-            <ol className="form-steps" aria-label={t("connectionSections")}>
-              {steps.map((key, index) => (
-                <li
-                  key={key}
-                  aria-current={index === step ? "step" : undefined}
-                  data-state={
-                    index < step ? "done" : index === step ? "current" : "next"
-                  }
-                >
-                  <button
-                    type="button"
-                    className="form-step-button"
-                    disabled={index > step}
-                    onClick={() => index < step && setStep(index)}
+            {!quick && (
+              <ol className="form-steps" aria-label={t("connectionSections")}>
+                {steps.map((key, index) => (
+                  <li
+                    key={key}
+                    aria-current={index === step ? "step" : undefined}
+                    data-state={
+                      index < step
+                        ? "done"
+                        : index === step
+                          ? "current"
+                          : "next"
+                    }
                   >
-                    <span className="form-step-index">
-                      {index < step ? <Check /> : index + 1}
-                    </span>
-                    <span className="form-step-label">{t(key)}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
+                    <button
+                      type="button"
+                      className="form-step-button"
+                      disabled={index > step}
+                      onClick={() => index < step && setStep(index)}
+                    >
+                      <span className="form-step-index">
+                        {index < step ? <Check /> : index + 1}
+                      </span>
+                      <span className="form-step-label">{t(key)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
           </DialogHeader>
-          <DialogBody key={step}>
+          <DialogBody key={quick ? "quick" : step}>
             <div className="connection-editor-grid">
               <div className="min-w-0">
                 {error && (
@@ -406,11 +491,15 @@ export function ConnectionForm({
                     }}
                     onSubmit={(event) => {
                       event.preventDefault();
-                      if (step < steps.length - 1) next();
+                      if (quick) {
+                        if (!validStep()) return;
+                        if (unresolved) setError(t("dnsNoAddressBlock"));
+                        else void submit();
+                      } else if (step < steps.length - 1) next();
                       else void submit();
                     }}
                   >
-                    {step === 0 && !original && !copy && (
+                    {(quick || step === 0) && creating && (
                       <div className="mb-5">
                         <TemplatePicker
                           templates={availableTemplates(inventory, engines)}
@@ -419,26 +508,42 @@ export function ConnectionForm({
                         />
                       </div>
                     )}
-                    {step === 0 && (
+                    {(quick || step === 0) && (
                       <EntranceStep
+                        quick={quick}
+                        portCheck={portCheck}
                         draft={draft}
                         inventory={inventory}
                         engines={engines}
                         editing={Boolean(original)}
                       />
                     )}
-                    {step === 1 && (
+                    {(quick || step === 1) && (
                       <DestinationsStep
+                        quick={quick}
+                        onCheck={() => setChecked((n) => n + 1)}
+                        answersOf={answersOf}
                         draft={draft}
                         resolved={resolved}
                         onResolve={(host) => void resolve(host)}
                         policy={dnsPolicy}
+                        ttl={stored?.ttl}
                         onPolicy={setPolicy}
                         portText={portText}
                       />
                     )}
-                    {step === 2 && (
+                    {quick && (
                       <div className="form-sections">
+                        {results}
+                        <QuickDefaults
+                          value={final}
+                          onAll={() => showAll(true)}
+                        />
+                      </div>
+                    )}
+                    {!quick && step === 2 && (
+                      <div className="form-sections">
+                        {results}
                         <ProtectionFields
                           settings={health?.settings}
                           value={protect}
@@ -491,9 +596,38 @@ export function ConnectionForm({
                 {t(value.enabled ? "willStart" : "willSaveDisabled")}
               </p>
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="connection-editor-actions">
+              {!quick && creating && step === 0 && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => showAll(false)}
+                >
+                  <Minimize2 data-icon="inline-start" />
+                  {t("quickShort")}
+                </Button>
+              )}
+              {(quick || step === steps.length - 1) && (
+                <Button
+                  variant="outline"
+                  disabled={busy || testing}
+                  onClick={() => void test()}
+                >
+                  {testing ? (
+                    <Loader2
+                      data-icon="inline-start"
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <FlaskConical data-icon="inline-start" />
+                  )}
+                  <span className="max-sm:hidden">{t("preTest")}</span>
+                  <span className="sm:hidden">{t("preTestShort")}</span>
+                </Button>
+              )}
               <Button
                 variant="outline"
+                className={quick ? "max-sm:hidden" : undefined}
                 disabled={busy}
                 onClick={() => (step ? setStep(step - 1) : requestClose())}
               >
@@ -505,7 +639,7 @@ export function ConnectionForm({
                 )}
                 {t(step ? "back" : "cancel")}
               </Button>
-              {step === steps.length - 1 ? (
+              {quick || step === steps.length - 1 ? (
                 <Button
                   type="submit"
                   form="connection-form"

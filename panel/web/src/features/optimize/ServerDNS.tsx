@@ -1,14 +1,19 @@
-// Optimization → DNS: the resolvers this server itself uses. Presets
-// (international and Iranian) or manual servers, a speed test from the
-// server, apply that survives reboots, and restore of the original.
+// Optimization → DNS: the resolvers this server itself uses. A suggestion for
+// the server's role (Iran or abroad), presets (international and Iranian) or
+// manual servers, a backup provider, encrypted DNS (DNS-over-TLS), a speed and
+// answer check from the server, apply that survives reboots, and restore.
 import { useContext, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Gauge,
   Globe2,
   Loader2,
+  Lock,
   RotateCcw,
   ServerCog,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
   Zap,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
@@ -22,23 +27,31 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/help";
 import { PageTitle } from "@/components/shared";
 import { Segmented } from "@/components/Segmented";
 import { Confirm, type ConfirmRequest } from "@/features/maintenance/Confirm";
-import { api } from "@/lib/api";
+import { api, type Resource } from "@/lib/api";
 import { errorMessage, LocaleContext, useT } from "@/lib/i18n";
 import { number } from "@/lib/format";
 import { useLoaded } from "@/features/operations/hooks";
+import {
+  planServers,
+  serverRole,
+  suggestDNS,
+  tlsName,
+  trustworthy,
+  type DNSPreset,
+  type DNSProbe,
+  type EncryptedDNS,
+  type ServerRole,
+} from "./dns-plan";
 
-type Preset = {
-  id: string;
-  name: string;
-  group: "global" | "iran";
-  servers: string[];
-  ipv6: string[];
-};
 type ServerDNSView = {
   mode: "resolved" | "file" | "resolvconf" | "networkmanager" | "unknown";
   managed: boolean;
@@ -47,23 +60,25 @@ type ServerDNSView = {
   active?: string[];
   servers: string[];
   original: string[];
-  presets: Preset[];
-};
-type Probe = {
-  server: string;
-  ok: number;
-  tried: number;
-  rtt_ms: number;
-  error?: string;
+  tls?: EncryptedDNS;
+  presets: DNSPreset[];
 };
 
 const ipv4 =
   /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
-const usable = (s: string) =>
-  (ipv4.test(s) && !/^(0|127)\./.test(s)) ||
-  (/^[0-9a-f:]+$/i.test(s) && s.includes(":") && !/^(::1?|fe[89ab])/i.test(s));
+const hostname = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*$/;
+// An address, optionally with its DNS-over-TLS certificate name (ADDRESS#NAME).
+const usable = (entry: string) => {
+  const [s, name, extra] = entry.split("#");
+  if (extra !== undefined || (name !== undefined && !hostname.test(name)))
+    return false;
+  return (
+    (ipv4.test(s) && !/^(0|127)\./.test(s)) ||
+    (/^[0-9a-f:]+$/i.test(s) && s.includes(":") && !/^(::1?|fe[89ab])/i.test(s))
+  );
+};
 
-function Latency({ probe }: { probe?: Probe }) {
+function Latency({ probe }: { probe?: DNSProbe }) {
   const t = useT(),
     locale = useContext(LocaleContext);
   if (!probe)
@@ -99,12 +114,102 @@ function Latency({ probe }: { probe?: Probe }) {
   );
 }
 
+/** Whether a resolver's answers were checked and can be trusted. */
+function AnswerCheck({ probe }: { probe?: DNSProbe }) {
+  const t = useT();
+  if (!probe?.ok || !probe.check) return null;
+  if (probe.check === "ok")
+    return (
+      <Badge variant="outline" className="gap-1">
+        <ShieldCheck className="size-3 text-success-text" aria-hidden />
+        {t("dnsCheckOk")}
+      </Badge>
+    );
+  return (
+    <Badge variant="destructive" className="gap-1">
+      <ShieldAlert className="size-3" aria-hidden />
+      {t(probe.check === "wrong" ? "dnsCheckWrong" : "dnsCheckNx")}
+    </Badge>
+  );
+}
+
+/** The role-based suggestion: tests from the server, then selects below. */
+function Suggestion({
+  role,
+  detected,
+  onRole,
+  testing,
+  onSuggest,
+  outcome,
+}: {
+  role?: ServerRole;
+  detected?: ServerRole;
+  onRole: (role: ServerRole) => void;
+  testing: boolean;
+  onSuggest: () => void;
+  outcome?: { ok: boolean; text: string };
+}) {
+  const t = useT();
+  return (
+    <section className="dns-suggest" aria-labelledby="dns-suggest-title">
+      <div className="dns-suggest-head">
+        <h3 id="dns-suggest-title" className="dns-suggest-title">
+          <Sparkles className="size-4" aria-hidden />
+          {t("dnsSuggestTitle")}
+        </h3>
+        <Segmented
+          label={t("dnsRoleLabel")}
+          value={role ?? ""}
+          onChange={(v) => onRole(v as ServerRole)}
+          options={[
+            { value: "iran", label: t("dnsRoleIran") },
+            { value: "abroad", label: t("dnsRoleAbroad") },
+          ]}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {role
+          ? t(role === "iran" ? "dnsSuggestIran" : "dnsSuggestAbroad")
+          : t("dnsRoleUnknown")}
+        {role && role === detected && <> {t("dnsRoleDetected")}</>}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!role || testing}
+          onClick={onSuggest}
+        >
+          {testing ? (
+            <Loader2 data-icon="inline-start" className="animate-spin" />
+          ) : (
+            <Sparkles data-icon="inline-start" />
+          )}
+          {t(testing ? "dnsTesting" : "dnsSuggestRun")}
+        </Button>
+        <p
+          role="status"
+          className={
+            outcome && !outcome.ok
+              ? "text-xs text-destructive"
+              : "text-xs text-muted-foreground"
+          }
+        >
+          {outcome?.text}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function ServerDNS({
   run,
   tabs,
+  resources,
 }: {
   run: (request: unknown) => Promise<void>;
   tabs: ReactNode;
+  resources: Resource[];
 }) {
   const t = useT();
   const {
@@ -112,37 +217,48 @@ export function ServerDNS({
     error,
     reload,
   } = useLoaded<ServerDNSView>("dns", () => 0);
+  const detected = useMemo(() => serverRole(resources), [resources]);
+  const [role, setRole] = useState<ServerRole | undefined>(detected);
   const [group, setGroup] = useState<"global" | "iran" | "manual">("global");
   const [choice, setChoice] = useState<string>();
+  const [backupId, setBackupId] = useState("");
   const [ipv6, setIPv6] = useState(false);
+  const [tls, setTLS] = useState<EncryptedDNS>("off");
   const [manual, setManual] = useState("");
-  const [probes, setProbes] = useState<Record<string, Probe>>({});
+  const [probes, setProbes] = useState<Record<string, DNSProbe>>({});
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState("");
+  const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest>();
   const presets = useMemo(() => view?.presets ?? [], [view]);
   const preset = presets.find((p) => p.id === choice);
+  const backup =
+    group === "manual" ? undefined : presets.find((p) => p.id === backupId);
   const manualList = manual.split(/[\s,]+/).filter(Boolean);
   const manualBad = manualList.filter((s) => !usable(s));
   const servers =
     group === "manual"
       ? manualList.slice(0, 4)
-      : preset
-        ? [...preset.servers, ...(ipv6 ? preset.ipv6 : [])].slice(0, 4)
-        : [];
-  const supported = view?.mode === "resolved" || view?.mode === "file";
+      : planServers(preset, backup, ipv6);
+  const resolved = view?.mode === "resolved";
+  const supported = resolved || view?.mode === "file";
+  // Required TLS needs a certificate name for every server.
+  const tlsReady =
+    servers.length > 0 && servers.every((s) => tlsName(s, presets));
+  const encryption: EncryptedDNS = resolved ? tls : "off";
+  const blocked = encryption === "strict" && !tlsReady;
   const inUse = view
     ? view.mode === "resolved"
       ? (view.active ?? [])
       : view.current
     : [];
-  // The fastest preset: best median latency of its first server.
+  // The fastest preset with correct answers: best median latency of its first server.
   const fastest = useMemo(() => {
     let best: { id: string; rtt: number } | undefined;
     for (const p of presets.filter((x) => x.group === group)) {
       const probe = probes[p.servers[0]];
-      if (probe?.ok && (!best || probe.rtt_ms < best.rtt))
+      if (trustworthy(probe) && (!best || probe.rtt_ms < best.rtt))
         best = { id: p.id, rtt: probe.rtt_ms };
     }
     return best?.id;
@@ -152,16 +268,46 @@ export function ServerDNS({
     setTesting(true);
     setTestError("");
     try {
-      const out = await api<Probe[]>("dns/test", { servers: list ?? [] });
-      setProbes((current) => ({
-        ...current,
+      const out = await api<DNSProbe[]>("dns/test", { servers: list ?? [] });
+      const next = {
+        ...probes,
         ...Object.fromEntries(out.map((p) => [p.server, p])),
-      }));
+      };
+      setProbes(next);
+      return next;
     } catch (e) {
       setTestError(errorMessage(e));
+      return undefined;
     } finally {
       setTesting(false);
     }
+  }
+  async function suggest() {
+    if (!role) return;
+    setOutcome(undefined);
+    const tested = await test();
+    if (!tested) return;
+    const s = suggestDNS(role, presets, tested, resolved);
+    if (!s) {
+      setOutcome({ ok: false, text: t("dnsSuggestNone") });
+      return;
+    }
+    const first = presets.find((p) => p.id === s.primary)!;
+    const second = presets.find((p) => p.id === s.backup);
+    setGroup(first.group);
+    setChoice(first.id);
+    setBackupId(second?.id ?? "");
+    setIPv6(false);
+    setTLS(s.tls);
+    setOutcome({
+      ok: true,
+      text: t("dnsSuggested").replace(
+        "{p}",
+        second
+          ? `${first.name} · ${t("dnsSuggestedBackup").replace("{p}", second.name)}`
+          : first.name,
+      ),
+    });
   }
   async function change(request: unknown) {
     setBusy(true);
@@ -175,11 +321,14 @@ export function ServerDNS({
   const apply = () =>
     setConfirm({
       title: t("dnsApplyTitle"),
-      body: t(
-        view?.mode === "resolved" ? "dnsApplyResolved" : "dnsApplyFile",
-      ).replace("{s}", servers.join(", ")),
+      body:
+        t(
+          view?.mode === "resolved" ? "dnsApplyResolved" : "dnsApplyFile",
+        ).replace("{s}", servers.map((s) => s.split("#")[0]).join(", ")) +
+        (encryption !== "off" ? ` ${t("dnsApplyTLS")}` : ""),
       action: t("dnsApply"),
-      run: () => change({ action: "dns-apply", dns: { servers } }),
+      run: () =>
+        change({ action: "dns-apply", dns: { servers, tls: encryption } }),
     });
   const restore = () =>
     setConfirm({
@@ -244,6 +393,12 @@ export function ServerDNS({
                 </bdi>
               </div>
             )}
+            {view?.managed && view.tls && view.tls !== "off" && (
+              <p className="flex items-center gap-1.5 text-sm">
+                <Lock className="size-4 text-success-text" aria-hidden />
+                {t("dnsEncrypted").replace("{m}", t(`dnsTLS_${view.tls}`))}
+              </p>
+            )}
             {view?.managed ? (
               <div className="flex flex-col gap-2">
                 <p className="flex items-center gap-1.5 text-sm text-success-text">
@@ -307,6 +462,17 @@ export function ServerDNS({
             </div>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            <Suggestion
+              role={role}
+              detected={detected}
+              onRole={(next) => {
+                setRole(next);
+                setOutcome(undefined);
+              }}
+              testing={testing}
+              onSuggest={() => void suggest()}
+              outcome={outcome}
+            />
             <Segmented
               label={t("dnsChoose")}
               value={group}
@@ -354,20 +520,36 @@ export function ServerDNS({
                 </p>
                 {manualList.length > 0 && !manualBad.length && (
                   <div className="flex flex-col gap-1.5">
-                    {manualList.slice(0, 4).map((s) => (
-                      <div key={s} className="dns-row" data-static>
-                        <bdi dir="ltr" className="font-mono text-sm">
-                          {s}
-                        </bdi>
-                        <Latency probe={probes[s]} />
-                      </div>
-                    ))}
+                    {manualList.slice(0, 4).map((entry) => {
+                      const s = entry.split("#")[0];
+                      return (
+                        <div key={entry} className="dns-row" data-static>
+                          <span className="dns-row-body">
+                            <span className="dns-row-top">
+                              <bdi dir="ltr" className="font-mono text-sm">
+                                {s}
+                              </bdi>
+                              <Latency probe={probes[s]} />
+                            </span>
+                            {probes[s]?.check && (
+                              <span className="dns-tags">
+                                <AnswerCheck probe={probes[s]} />
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
                     <Button
                       variant="ghost"
                       size="sm"
                       className="self-start"
                       disabled={testing}
-                      onClick={() => void test(manualList.slice(0, 4))}
+                      onClick={() =>
+                        void test(
+                          manualList.slice(0, 4).map((s) => s.split("#")[0]),
+                        )
+                      }
                     >
                       <Gauge data-icon="inline-start" />
                       {t("dnsTestThese")}
@@ -383,46 +565,50 @@ export function ServerDNS({
               >
                 {presets
                   .filter((p) => p.group === group)
-                  .map((p) => (
-                    <label
-                      key={p.id}
-                      className="dns-row"
-                      data-checked={choice === p.id || undefined}
-                    >
-                      <input
-                        type="radio"
-                        name="dns-preset"
-                        className="sr-only"
-                        checked={choice === p.id}
-                        onChange={() => setChoice(p.id)}
-                      />
-                      <span className="dns-radio" aria-hidden />
-                      <span className="dns-row-body">
-                        <span className="dns-row-top">
-                          <span className="dns-name">{p.name}</span>
-                          <Latency probe={probes[p.servers[0]]} />
-                        </span>
-                        <bdi dir="ltr" className="dns-servers">
-                          {p.servers.map((s) => (
-                            <span key={s}>{s}</span>
-                          ))}
-                        </bdi>
-                        {(fastest === p.id ||
-                          (view?.managed &&
-                            p.servers.every((s) =>
-                              view.servers.includes(s),
-                            ))) && (
-                          <span className="dns-tags">
-                            {fastest === p.id && (
-                              <Badge className="gap-1" variant="secondary">
-                                <Zap className="size-3" aria-hidden />
-                                {t("dnsFastest")}
-                              </Badge>
-                            )}
-                            {view?.managed &&
-                              p.servers.every((s) =>
-                                view.servers.includes(s),
-                              ) && (
+                  .map((p) => {
+                    const probe = probes[p.servers[0]];
+                    const used =
+                      view?.managed &&
+                      p.servers.every((s) => view.servers.includes(s));
+                    return (
+                      <label
+                        key={p.id}
+                        className="dns-row"
+                        data-checked={choice === p.id || undefined}
+                      >
+                        <input
+                          type="radio"
+                          name="dns-preset"
+                          className="sr-only"
+                          checked={choice === p.id}
+                          onChange={() => {
+                            setChoice(p.id);
+                            if (backupId === p.id) setBackupId("");
+                          }}
+                        />
+                        <span className="dns-radio" aria-hidden />
+                        <span className="dns-row-body">
+                          <span className="dns-row-top">
+                            <span className="dns-name">{p.name}</span>
+                            <Latency probe={probe} />
+                          </span>
+                          <bdi dir="ltr" className="dns-servers">
+                            {p.servers.map((s) => (
+                              <span key={s}>{s}</span>
+                            ))}
+                          </bdi>
+                          {(fastest === p.id ||
+                            used ||
+                            probe?.check ||
+                            p.tls) && (
+                            <span className="dns-tags">
+                              {fastest === p.id && (
+                                <Badge className="gap-1" variant="secondary">
+                                  <Zap className="size-3" aria-hidden />
+                                  {t("dnsFastest")}
+                                </Badge>
+                              )}
+                              {used && (
                                 <Badge variant="outline" className="gap-1">
                                   <CheckCircle2
                                     className="size-3"
@@ -431,11 +617,19 @@ export function ServerDNS({
                                   {t("dnsInUse")}
                                 </Badge>
                               )}
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  ))}
+                              <AnswerCheck probe={probe} />
+                              {p.tls && (
+                                <Badge variant="outline" className="gap-1">
+                                  <Lock className="size-3" aria-hidden />
+                                  {t("dnsOffersTLS")}
+                                </Badge>
+                              )}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
                 {group === "iran" && (
                   <p className="mt-1 text-xs text-muted-foreground">
                     {t("dnsIranHelp")}
@@ -443,11 +637,84 @@ export function ServerDNS({
                 )}
               </div>
             )}
-            {group !== "manual" && preset && preset.ipv6.length > 0 && (
-              <label className="flex items-center justify-between gap-3 text-sm">
-                {t("dnsAddIPv6")}
-                <Switch checked={ipv6} onCheckedChange={setIPv6} />
-              </label>
+            {group !== "manual" && preset && (
+              <div className="dns-options">
+                <div className="dns-option">
+                  <label htmlFor="dns-backup" className="text-sm font-medium">
+                    {t("dnsBackup")}
+                  </label>
+                  <NativeSelect
+                    id="dns-backup"
+                    className="w-full sm:w-56"
+                    value={backupId}
+                    onChange={(e) => setBackupId(e.target.value)}
+                  >
+                    <NativeSelectOption value="">
+                      {t("dnsBackupNone")}
+                    </NativeSelectOption>
+                    {(["global", "iran"] as const).map((g) => (
+                      <optgroup
+                        key={g}
+                        label={t(
+                          g === "global" ? "dnsGroupGlobal" : "dnsGroupIran",
+                        )}
+                      >
+                        {presets
+                          .filter((p) => p.group === g && p.id !== preset.id)
+                          .map((p) => (
+                            <NativeSelectOption key={p.id} value={p.id}>
+                              {p.name}
+                            </NativeSelectOption>
+                          ))}
+                      </optgroup>
+                    ))}
+                  </NativeSelect>
+                  <p className="text-xs text-muted-foreground">
+                    {t("dnsBackupHelp")}
+                  </p>
+                </div>
+                {preset.ipv6.length > 0 && (
+                  <label className="flex items-center justify-between gap-3 text-sm">
+                    {t("dnsAddIPv6")}
+                    <Switch checked={ipv6} onCheckedChange={setIPv6} />
+                  </label>
+                )}
+              </div>
+            )}
+            {view && (
+              <div className="dns-option">
+                <span className="flex items-center gap-1.5 text-sm font-medium">
+                  <Lock className="size-4" aria-hidden />
+                  {t("dnsTLS")}
+                  <HelpTip label={t("dnsTLS")}>{t("dnsTLSHelp")}</HelpTip>
+                </span>
+                {resolved ? (
+                  <>
+                    <Segmented
+                      label={t("dnsTLS")}
+                      value={encryption}
+                      onChange={(v) => setTLS(v as EncryptedDNS)}
+                      options={[
+                        { value: "off", label: t("dnsTLS_off") },
+                        {
+                          value: "opportunistic",
+                          label: t("dnsTLS_opportunistic"),
+                        },
+                        { value: "strict", label: t("dnsTLS_strict") },
+                      ]}
+                    />
+                    {blocked && servers.length > 0 && (
+                      <p className="text-xs text-destructive">
+                        {t("dnsTLSNeedsNames")}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {t("dnsTLSUnsupported")}
+                  </p>
+                )}
+              </div>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
               <p className="min-w-0 text-xs text-muted-foreground">
@@ -455,8 +722,17 @@ export function ServerDNS({
                   <>
                     {t("dnsWillUse")}{" "}
                     <bdi dir="ltr" className="font-mono">
-                      {servers.join(", ")}
+                      {servers.map((s) => s.split("#")[0]).join(", ")}
                     </bdi>
+                    {encryption !== "off" && (
+                      <>
+                        {" · "}
+                        {t("dnsEncrypted").replace(
+                          "{m}",
+                          t(`dnsTLS_${encryption}`),
+                        )}
+                      </>
+                    )}
                   </>
                 ) : (
                   t("dnsPickOne")
@@ -467,6 +743,7 @@ export function ServerDNS({
                   !supported ||
                   busy ||
                   !servers.length ||
+                  blocked ||
                   manualBad.length > 0 ||
                   (group === "manual" && manualList.length > 4)
                 }

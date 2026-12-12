@@ -11,7 +11,7 @@ test_dir=$(mktemp -d)
 cleanup() {
     local status=$?
     if ((status)); then for log in "$test_dir"/*.log; do [[ ! -f $log ]] || tail -20 "$log" >&2; done; fi
-    for child in "${routing_pid:-}" "${realm_peer_pid:-}" "${health_pid:-}" "${held_pid:-}" "${proxy_server_pid:-}" "${capture_pid:-}" "${rathole_client_pid:-}" "${rathole_server_pid:-}" "${gateway_pid:-}" "${relay_pid:-}" "${frpc_pid:-}" "${frps_pid:-}" "${server_pid:-}" "${client_ns:-}" "${backend_ns:-}"; do [[ -z $child ]] || kill "$child" 2>/dev/null || true; done
+    for child in "${routing_pid:-}" "${realm_peer_pid:-}" "${health_pid:-}" "${held_pid:-}" "${proxy_server_pid:-}" "${capture_pid:-}" "${rathole_client_pid:-}" "${rathole_server_pid:-}" "${backhaul_client_pid:-}" "${backhaul_server_pid:-}" "${gost_client_pid:-}" "${gost_server_pid:-}" "${gateway_pid:-}" "${relay_pid:-}" "${frpc_pid:-}" "${frps_pid:-}" "${server_pid:-}" "${client_ns:-}" "${backend_ns:-}"; do [[ -z $child ]] || kill "$child" 2>/dev/null || true; done
     # mktemp above creates this absolute private root; never follow symlinks out.
     [[ $test_dir == /tmp/tmp.* && -d $test_dir ]] || return 1
     find "$test_dir" -mindepth 1 -depth -delete; rmdir "$test_dir"
@@ -47,8 +47,8 @@ nft -f "$test_dir/rules.nft"
 if nft list table inet gre_manager | grep -q 'gtm-F000001'; then printf 'Unexpected success: %s\n' 'nft list table inet gre_manager  grep -q gtm-F000001' >&2; exit 1; fi
 
 # Real request/reply paths, without touching host interfaces or /run/netns.
-unshare -n sleep 120 & client_ns=$!
-unshare -n sleep 120 & backend_ns=$!
+unshare -n sleep infinity & client_ns=$!
+unshare -n sleep infinity & backend_ns=$!
 sleep 0.2
 ip link set lo up
 ip link add tm_in type veth peer name tm_client
@@ -77,6 +77,34 @@ nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28443
 path=$(gtm_path_nft F000002)
 awk -F '\t' '$2 == "new" && $4 > 0 {n = 1} $2 == "out" && $3 == "203.0.113.20" && $4 > 0 {o = 1} $2 == "back" && $3 == "203.0.113.20" && $4 > 0 {b = 1} END {exit !(n && o && b)}' <<< "$path" || { printf 'Packet path counters missing:\n%s\n' "$path" >&2; exit 1; }
 printf 'PASS: the live packet path reads real nftables counters in both directions.\n'
+# An out-of-window segment from the destination is INVALID to conntrack and so
+# not NATed. It must be dropped, not answered by this server's own stack with a
+# reset that closes the destination's side of a live flow (fixed in v1.8.0). Without the
+# owned drop the reset appears and the held connection breaks: the field fault.
+# stray_round prints "RESETS BROKEN" (resets this server sent, 1 if the held
+# connection failed).
+# Wait until a relay listens instead of guessing its start-up time.
+listening() { local attempt; for attempt in {1..60}; do ! ss -Hltn "sport = :$1" | grep -q . || return 0; sleep 0.1; done; printf 'Nothing listens on TCP %s\n' "$1" >&2; return 1; }
+out_rsts() { awk '$1 == "Tcp:" && !h {for (i = 1; i <= NF; i++) if ($i == "OutRsts") c = i; h = 1; next} $1 == "Tcp:" {print $c}' /proc/net/snmp; }
+stray_round() {
+    local before stray_pid hold_pid broken=0
+    before=$(out_rsts)
+    nsenter -t "$backend_ns" -n python3 tests/packet_probe.py stray tm_backend 203.0.113.20 28001 & stray_pid=$!
+    sleep 0.3
+    nsenter -t "$client_ns" -n python3 tests/packet_probe.py hold 192.0.2.10 "$1" 1.5 > "$test_dir/hold.log" 2>&1 & hold_pid=$!
+    wait "$stray_pid" || { printf 'The stray segment was not sent\n' >&2; exit 1; }
+    wait "$hold_pid" || broken=1
+    sleep 0.2
+    printf '%s %s\n' "$(( $(out_rsts) - before ))" "$broken"
+}
+[[ $(stray_round 28443) == '0 0' ]] || { cat "$test_dir/hold.log" >&2; printf 'An INVALID segment caused a reset or broke the held connection\n' >&2; exit 1; }
+nft list chain inet gre_manager gtm_invalid | grep -q 'ip saddr 203.0.113.20 tcp sport 28001 ct state invalid counter packets [1-9]' \
+    || { printf 'The INVALID drop did not count the stray segment\n' >&2; exit 1; }
+nft flush chain inet gre_manager gtm_invalid
+read -r resets broken < <(stray_round 28443)
+(( resets > 0 && broken )) || { printf 'Without the drop the fault did not reproduce (resets %s, broken %s)\n' "$resets" "$broken" >&2; exit 1; }
+gtm_nft_render | nft -f -
+printf 'PASS: INVALID segments of an owned flow are dropped instead of reset; the flow keeps working.\n'
 # Firewall guard (inet gtm_guard): source allow/deny lists on a forward and
 # abuse protection for new uplink traffic to private ranges.
 (
@@ -366,6 +394,10 @@ if command -v iptables-restore >/dev/null; then
     path=$(gtm_path_iptables F000003 4)
     awk -F '\t' '$2 == "new" && $4 > 0 {n = 1} $2 == "out" && $3 == "203.0.113.20" && $4 > 0 {o = 1} $2 == "back" && $3 == "203.0.113.20" && $4 > 0 {b = 1} END {exit !(n && o && b)}' <<< "$path" || { printf 'iptables packet path counters missing:\n%s\n' "$path" >&2; exit 1; }
     printf 'PASS: the live packet path reads real iptables counters in both directions.\n'
+    [[ $(stray_round 28444) == '0 0' ]] || { cat "$test_dir/hold.log" >&2; printf 'An INVALID segment of an iptables forward caused a reset or broke the connection\n' >&2; exit 1; }
+    iptables -t mangle -S GTM_INV | grep -q -- '-s 203.0.113.20/32 -p tcp -m tcp --sport 28001 -m conntrack --ctstate INVALID' \
+        || { printf 'The iptables INVALID drop is missing\n' >&2; exit 1; }
+    printf 'PASS: iptables forwards drop INVALID segments instead of resetting them.\n'
     GTM_RECORDS=()
     gtm_iptables_apply 4
     iptables -P FORWARD ACCEPT
@@ -415,7 +447,7 @@ if command -v haproxy >/dev/null; then
         systemd-analyze verify --man=no "$test_dir/gtm-F000001.service"
     fi
     haproxy -W -db -f "$test_dir/haproxy.conf" > "$test_dir/haproxy.log" 2>&1 & relay_pid=$!
-    sleep 0.3
+    listening 28443
     python3 tests/packet_probe.py client 127.0.0.1 28443 tcp
     if command -v socat >/dev/null; then
         old_worker=$(gtm_haproxy_pid F000001)
@@ -440,18 +472,25 @@ if command -v haproxy >/dev/null; then
     gtm_haproxy_render > "$test_dir/haproxy.conf"
     haproxy -c -f "$test_dir/haproxy.conf"
     haproxy -W -db -f "$test_dir/haproxy.conf" > "$test_dir/haproxy.log" 2>&1 & relay_pid=$!
-    sleep 1.5
+    # Health checks run every second; a loaded host may need a few rounds.
+    for attempt in {1..50}; do
+        python3 tests/packet_probe.py client 127.0.0.1 28443 tcp > "$test_dir/http-unready.log" 2>&1 || break
+        sleep 0.2
+    done
     if python3 tests/packet_probe.py client 127.0.0.1 28443 tcp > "$test_dir/http-unready.log" 2>&1; then
         printf 'HTTP readiness incorrectly accepted an unhealthy application.\n' >&2; exit 1
     fi
     touch "$test_dir/http-ready"
-    for attempt in {1..30}; do
+    for attempt in {1..50}; do
         if python3 tests/packet_probe.py client 127.0.0.1 28443 tcp > "$test_dir/http-ready.log" 2>&1; then break; fi
-        sleep 0.1
+        sleep 0.2
     done
     python3 tests/packet_probe.py client 127.0.0.1 28443 tcp
     rm "$test_dir/http-ready"
-    sleep 1.5
+    for attempt in {1..50}; do
+        python3 tests/packet_probe.py client 127.0.0.1 28443 tcp > "$test_dir/http-unready.log" 2>&1 || break
+        sleep 0.2
+    done
     if python3 tests/packet_probe.py client 127.0.0.1 28443 tcp > "$test_dir/http-unready.log" 2>&1; then exit 1; fi
     kill "$relay_pid" "$health_pid"; wait "$relay_pid" || true; wait "$health_pid" || true; relay_pid=''; health_pid=''
     printf 'PASS: HTTP readiness rejects reachable-but-unhealthy targets and recovers without changing TCP data.\n'
@@ -473,7 +512,7 @@ if command -v haproxy >/dev/null; then
         (GTM_CONFIG_DIR=$test_dir; gtm_haproxy_render) > "$test_dir/haproxy.conf"
         haproxy -c -f "$test_dir/haproxy.conf"
         haproxy -W -db -f "$test_dir/haproxy.conf" > "$test_dir/haproxy.log" 2>&1 & relay_pid=$!
-        sleep 0.3
+        listening 28443
         python3 tests/routing_probe.py client "$request_mode" 28443 route-b.test /special/child B "$test_dir/route.crt"
         kill "$relay_pid"; wait "$relay_pid" || true; relay_pid=''
     done
@@ -482,7 +521,7 @@ if command -v haproxy >/dev/null; then
     gtm_record_validate "$line"; gtm_haproxy_render > "$test_dir/haproxy.conf"
     haproxy -c -f "$test_dir/haproxy.conf"
     haproxy -W -db -f "$test_dir/haproxy.conf" > "$test_dir/haproxy.log" 2>&1 & relay_pid=$!
-    sleep 0.3
+    listening 28443
     affinity_target=$(python3 tests/routing_probe.py client http 28443 route-a.test / 'A|B' "$test_dir/route.crt")
     for attempt in {1..5}; do python3 tests/routing_probe.py client http 28443 route-a.test / "$affinity_target" "$test_dir/route.crt"; done
     kill "$relay_pid"; wait "$relay_pid" || true; relay_pid=''
@@ -491,7 +530,7 @@ if command -v haproxy >/dev/null; then
     gtm_record_validate "$line"; gtm_haproxy_render > "$test_dir/haproxy.conf"
     haproxy -c -f "$test_dir/haproxy.conf"
     haproxy -W -db -f "$test_dir/haproxy.conf" > "$test_dir/haproxy.log" 2>&1 & relay_pid=$!
-    sleep 0.3
+    listening 28443
     affinity_target=$(python3 tests/routing_probe.py client http 28443 route-a.test / 'A|B' "$test_dir/route.crt" ::1)
     for attempt in {1..3}; do python3 tests/routing_probe.py client http 28443 route-a.test / "$affinity_target" "$test_dir/route.crt" ::1; done
     kill "$relay_pid"; wait "$relay_pid" || true; relay_pid=''
@@ -508,7 +547,7 @@ if command -v haproxy >/dev/null; then
         gtm_haproxy_render > "$test_dir/haproxy.conf"
         haproxy -c -f "$test_dir/haproxy.conf"
         haproxy -W -db -f "$test_dir/haproxy.conf" > "$test_dir/haproxy.log" 2>&1 & relay_pid=$!
-        sleep 0.3
+        listening 28443
         nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28443 tcp
         kill "$relay_pid"; wait "$relay_pid" || true; relay_pid=''
     done
@@ -521,7 +560,7 @@ if command -v realm >/dev/null; then
     gtm_relay_loop_check
     gtm_realm_render > "$test_dir/realm.toml"
     realm -c "$test_dir/realm.toml" > "$test_dir/realm.log" 2>&1 & relay_pid=$!
-    sleep 0.3
+    listening 28443
     python3 tests/packet_probe.py client 127.0.0.1 28443
     nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28443
     kill "$relay_pid"; wait "$relay_pid" || true; relay_pid=''
@@ -529,7 +568,7 @@ if command -v realm >/dev/null; then
     gtm_record_validate "$line"
     gtm_realm_render > "$test_dir/realm.toml"
     realm -c "$test_dir/realm.toml" > "$test_dir/realm.log" 2>&1 & relay_pid=$!
-    sleep 0.3
+    listening 28443
     python3 tests/packet_probe.py client 127.0.0.1 28443
     kill "$relay_pid"; wait "$relay_pid" || true; relay_pid=''
     nsenter -t "$backend_ns" -n python3 tests/haproxy_probe.py server 192.0.2.2 > "$test_dir/proxy-server.log" 2>&1 & proxy_server_pid=$!
@@ -539,7 +578,7 @@ if command -v realm >/dev/null; then
         line+="$proxy_version;log=error"
         gtm_record_validate "$line"; gtm_realm_render > "$test_dir/realm.toml"
         realm -c "$test_dir/realm.toml" > "$test_dir/realm.log" 2>&1 & relay_pid=$!
-        sleep 0.3
+        listening 28443
         nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28443 tcp
         kill "$relay_pid"; wait "$relay_pid" || true; relay_pid=''
     done
@@ -551,7 +590,7 @@ if command -v realm >/dev/null; then
     line=$'F000001\tRealm WS entrance\trealm\ttcp\t0.0.0.0\t28443\tsingle\t1\tpreserve\tany\t203.0.113.20:28009@1\t3\tremote_transport=ws;ws_host=relay.test;ws_path=/relay;log=error'
     gtm_record_validate "$line"; gtm_realm_profile_preflight; gtm_realm_render > "$test_dir/realm.toml"
     realm -c "$test_dir/realm.toml" > "$test_dir/realm.log" 2>&1 & relay_pid=$!
-    sleep 0.5
+    listening 28443
     python3 tests/packet_probe.py client 127.0.0.1 28443 tcp 131072
     kill "$relay_pid" "$realm_peer_pid"; wait "$relay_pid" "$realm_peer_pid" || true; relay_pid=''; realm_peer_pid=''
     printf 'PASS: pinned Realm WebSocket profiles carry TCP payloads.\n'
@@ -579,13 +618,17 @@ if command -v frpc >/dev/null && command -v frps >/dev/null; then
             haproxy -c -f "$test_dir/gateway.conf"
             haproxy -db -f "$test_dir/gateway.conf" > "$test_dir/gateway.log" 2>&1 & gateway_pid=$!
         fi
-        sleep 0.2
+        # frps (and the WSS gateway) can take a few hundred milliseconds to bind,
+        # and frpc exits after its first failed login.
+        for port in "$P_CONTROL" ${gateway_pid:+"$P_INTERNAL"}; do
+            for attempt in {1..60}; do [[ -z $(ss -Hlntu "sport = :$port") ]] || break; sleep 0.1; done
+        done
         frpc -c "$test_dir/frpc.toml" > "$test_dir/frpc.log" 2>&1 & frpc_pid=$!
         # Registration is asynchronous; KCP/TLS can need more than a fixed 0.7s.
         ready=0
         for ((attempt=0;attempt<50;attempt++)); do
             if [[ -n $(ss -Hltn "sport = :$P_PUBLIC") ]]; then ready=1; break; fi
-            kill -0 "$frpc_pid" "$frps_pid" || break
+            kill -0 "$frpc_pid" "$frps_pid" 2>/dev/null || break
             sleep 0.1
         done
         ((ready==1)) || { printf 'FRP %s did not expose its public TCP port.\n' "$P_TRANSPORT" >&2; exit 1; }
@@ -594,6 +637,20 @@ if command -v frpc >/dev/null && command -v frps >/dev/null; then
         frpc_pid=''; frps_pid=''
         if [[ -n ${gateway_pid:-} ]]; then kill "$gateway_pid"; wait "$gateway_pid" || true; gateway_pid=''; fi
     done
+    # TCP + UDP: a TCP and a UDP proxy share the public port.
+    P_TRANSPORT=tcp; P_PROTO=both
+    P_ROLE=entrance; P_LOCAL_IP=127.0.0.1; gtm_frp_render > "$test_dir/frps.toml"
+    P_ROLE=destination; P_LOCAL_IP=203.0.113.20; gtm_frp_render > "$test_dir/frpc.toml"
+    frpc verify -c "$test_dir/frpc.toml"
+    frps -c "$test_dir/frps.toml" > "$test_dir/frps.log" 2>&1 & frps_pid=$!
+    for attempt in {1..60}; do [[ -z $(ss -Hlnt "sport = :$P_CONTROL") ]] || break; sleep 0.1; done
+    frpc -c "$test_dir/frpc.toml" > "$test_dir/frpc.log" 2>&1 & frpc_pid=$!
+    for attempt in {1..50}; do [[ -z $(ss -Hlnt "sport = :$P_PUBLIC") || -z $(ss -Hlnu "sport = :$P_PUBLIC") ]] || break; sleep 0.1; done
+    python3 tests/packet_probe.py client 127.0.0.1 28443 tcp 131072
+    python3 tests/packet_probe.py client 127.0.0.1 28443 udp 1200
+    kill "$frpc_pid" "$frps_pid"; wait "$frpc_pid" "$frps_pid" || true
+    frpc_pid=''; frps_pid=''; P_PROTO=tcp
+    printf 'PASS: FRP TCP + UDP shares one public port through two proxies.\n'
 fi
 
 if command -v rathole >/dev/null; then
@@ -609,7 +666,7 @@ if command -v rathole >/dev/null; then
     RUST_LOG=warn rathole "$test_dir/rathole-server.toml" > "$test_dir/rathole-server.log" 2>&1 & rathole_server_pid=$!
     sleep 0.2
     # A different, otherwise valid server key must not establish a tunnel.
-    RATH_KEY=$(rathole --genkey | awk '/^Public Key:/ {getline; print; exit}')
+    RATH_KEY=$(rathole --genkey | awk '/^Public Key:/ && key == "" {getline; key = $0} END {print key}')
     gtm_rathole_render > "$test_dir/rathole-wrong-key.toml"
     RUST_LOG=warn rathole "$test_dir/rathole-wrong-key.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
     sleep 0.5
@@ -623,6 +680,126 @@ if command -v rathole >/dev/null; then
     python3 tests/packet_probe.py client 127.0.0.1 28555 udp 1200
     kill "$rathole_client_pid" "$rathole_server_pid"; wait "$rathole_client_pid" "$rathole_server_pid" || true
     rathole_client_pid=''; rathole_server_pid=''
+    # Plain TCP transport: no key on either side, same TCP and UDP services.
+    RATH_TRANSPORT=plain; RATH_KEY=-
+    RATH_ROLE=entrance; gtm_rathole_render > "$test_dir/rathole-plain-server.toml"
+    RATH_ROLE=destination; gtm_rathole_render > "$test_dir/rathole-plain-client.toml"
+    ! grep -q noise "$test_dir/rathole-plain-server.toml" "$test_dir/rathole-plain-client.toml" || { printf 'Plain rathole config contains Noise\n' >&2; exit 1; }
+    RUST_LOG=warn rathole "$test_dir/rathole-plain-server.toml" > "$test_dir/rathole-server.log" 2>&1 & rathole_server_pid=$!
+    sleep 0.2
+    RUST_LOG=warn rathole "$test_dir/rathole-plain-client.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
+    sleep 0.7
+    python3 tests/packet_probe.py client 127.0.0.1 28555 tcp 131072
+    python3 tests/packet_probe.py client 127.0.0.1 28555 udp 1200
+    kill "$rathole_client_pid" "$rathole_server_pid"; wait "$rathole_client_pid" "$rathole_server_pid" || true
+    rathole_client_pid=''; rathole_server_pid=''; unset RATH_TRANSPORT
+    # Plain WebSocket, where the build has it (x86_64; the aarch64 build does not).
+    if gtm_rathole_feature websocket; then
+        RATH_TRANSPORT=websocket; RATH_KEY=-
+        RATH_ROLE=entrance; gtm_rathole_render > "$test_dir/rathole-ws-server.toml"
+        RATH_ROLE=destination; gtm_rathole_render > "$test_dir/rathole-ws-client.toml"
+        RUST_LOG=warn rathole "$test_dir/rathole-ws-server.toml" > "$test_dir/rathole-server.log" 2>&1 & rathole_server_pid=$!
+        sleep 0.3
+        RUST_LOG=warn rathole "$test_dir/rathole-ws-client.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
+        sleep 3
+        python3 tests/packet_probe.py client 127.0.0.1 28555 tcp 131072
+        python3 tests/packet_probe.py client 127.0.0.1 28555 udp 1200
+        kill "$rathole_client_pid" "$rathole_server_pid"; wait "$rathole_client_pid" "$rathole_server_pid" || true
+        rathole_client_pid=''; rathole_server_pid=''; unset RATH_TRANSPORT
+        printf 'PASS: rathole plain WebSocket carries TCP and UDP.\n'
+    fi
+    # TLS and WSS verify the entrance certificate, issued for the tunnel's name.
+    if gtm_rathole_feature tls && gtm_rathole_feature websocket; then
+        saved_config=$GTM_CONFIG_DIR; GTM_CONFIG_DIR=$test_dir; RATH_KEY=''
+        for name in namespace-test other; do
+            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=$name" \
+                -addext "subjectAltName=DNS:$name" -keyout "$test_dir/$name.pem" -out "$test_dir/$name.crt.pem" 2>/dev/null
+        done
+        rathole_der() { openssl "$1" -in "$2" -outform DER | base64 -w0; }
+        for RATH_TRANSPORT in tls wss; do
+            RATH_CERT=$(rathole_der x509 "$test_dir/namespace-test.crt.pem")
+            RATH_ROLE=entrance; RATH_TLS_KEY=$(rathole_der pkey "$test_dir/namespace-test.pem")
+            gtm_rathole_tls_files "$test_dir" gtm-rathole-entrance-namespace-test
+            gtm_rathole_render > "$test_dir/rathole-tls-server.toml"
+            RATH_ROLE=destination; RATH_TLS_KEY=''
+            # A destination trusting another certificate must not connect.
+            RATH_CERT=$(rathole_der x509 "$test_dir/other.crt.pem")
+            gtm_rathole_tls_files "$test_dir" gtm-rathole-destination-namespace-test
+            gtm_rathole_render > "$test_dir/rathole-tls-client.toml"
+            [[ $(stat -c %a "$test_dir/gtm-rathole-entrance-namespace-test.p12") == 600 && ! -e $test_dir/gtm-rathole-destination-namespace-test.key ]] || { printf 'rathole TLS file modes or ownership\n' >&2; exit 1; }
+            RUST_LOG=warn rathole "$test_dir/rathole-tls-server.toml" > "$test_dir/rathole-server.log" 2>&1 & rathole_server_pid=$!
+            sleep 0.3
+            RUST_LOG=warn rathole "$test_dir/rathole-tls-client.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
+            sleep 1.5
+            if python3 tests/packet_probe.py client 127.0.0.1 28555 tcp 2> "$test_dir/expected-rejection.log"; then
+                printf 'rathole %s accepted an untrusted certificate\n' "$RATH_TRANSPORT" >&2; exit 1
+            fi
+            kill "$rathole_client_pid"; wait "$rathole_client_pid" || true
+            RATH_CERT=$(rathole_der x509 "$test_dir/namespace-test.crt.pem")
+            gtm_rathole_tls_files "$test_dir" gtm-rathole-destination-namespace-test
+            RUST_LOG=warn rathole "$test_dir/rathole-tls-client.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
+            sleep 3
+            python3 tests/packet_probe.py client 127.0.0.1 28555 tcp 131072
+            python3 tests/packet_probe.py client 127.0.0.1 28555 udp 1200
+            kill "$rathole_client_pid" "$rathole_server_pid"; wait "$rathole_client_pid" "$rathole_server_pid" || true
+            rathole_client_pid=''; rathole_server_pid=''
+            rm -f "$test_dir"/gtm-rathole-*-namespace-test.*
+        done
+        GTM_CONFIG_DIR=$saved_config; unset RATH_TRANSPORT RATH_CERT RATH_TLS_KEY
+        printf 'PASS: rathole TLS and WSS carry TCP and UDP and refuse an untrusted certificate.\n'
+    fi
+fi
+if command -v backhaul >/dev/null; then
+    gtm_backhaul_binary
+    saved_config=$GTM_CONFIG_DIR; GTM_CONFIG_DIR=$test_dir
+    BH_NAME=namespace-test; BH_HOST=127.0.0.1; BH_CONTROL=27334; BH_PUBLIC=28556
+    BH_LOCAL_IP=203.0.113.20; BH_LOCAL_PORT=28001; BH_TOKEN=abcdefghijklmnopqrstuvwx
+    # tcp also carries UDP; the mux and WSS transports carry TCP; udp carries UDP.
+    for pair in tcp:both tcpmux:tcp wssmux:tcp udp:udp; do
+        BH_TRANSPORT=${pair%:*}; BH_PROTO=${pair#*:}
+        BH_ROLE=entrance
+        if gtm_backhaul_tls; then gtm_backhaul_certificate "$GTM_CONFIG_DIR/gtm-backhaul-entrance-$BH_NAME.crt" "$GTM_CONFIG_DIR/gtm-backhaul-entrance-$BH_NAME.key"; fi
+        gtm_backhaul_render > "$test_dir/backhaul-server.toml"
+        BH_ROLE=destination; gtm_backhaul_render > "$test_dir/backhaul-client.toml"
+        backhaul -c "$test_dir/backhaul-server.toml" > "$test_dir/backhaul-server.log" 2>&1 & backhaul_server_pid=$!
+        sleep 0.3
+        backhaul -c "$test_dir/backhaul-client.toml" > "$test_dir/backhaul-client.log" 2>&1 & backhaul_client_pid=$!
+        sleep 1.5
+        [[ $BH_PROTO == udp ]] || python3 tests/packet_probe.py client 127.0.0.1 28556 tcp 131072
+        [[ $BH_PROTO == tcp ]] || python3 tests/packet_probe.py client 127.0.0.1 28556 udp 1200
+        kill "$backhaul_client_pid" "$backhaul_server_pid"; wait "$backhaul_client_pid" "$backhaul_server_pid" || true
+        backhaul_client_pid=''; backhaul_server_pid=''
+        # skip_optz keeps host-wide sysctls untouched.
+        ! grep -q 'Applying TCP optimizations' "$test_dir/backhaul-server.log" "$test_dir/backhaul-client.log" || { printf 'Backhaul changed host tuning\n' >&2; exit 1; }
+    done
+    GTM_CONFIG_DIR=$saved_config
+    printf 'PASS: Backhaul tcp (TCP+UDP), tcpmux, wssmux and udp carry traffic without host tuning.\n'
+fi
+if command -v gost >/dev/null; then
+    gtm_gost_binary
+    GT_NAME=namespace-test; GT_HOST=127.0.0.1; GT_CONTROL=27335; GT_PUBLIC=28557
+    GT_LOCAL_IP=203.0.113.20; GT_LOCAL_PORT=28001; GT_TOKEN=abcdefghijklmnopqrstuvwx
+    for pair in tcp:both mwss:both grpc:tcp quic:udp tcp:tcp; do
+        GT_TRANSPORT=${pair%:*}; GT_PROTO=${pair#*:}
+        GT_ROLE=entrance; gtm_gost_render > "$test_dir/gost-server.yaml"
+        GT_ROLE=destination; gtm_gost_render > "$test_dir/gost-client.yaml"
+        gost -C "$test_dir/gost-server.yaml" > "$test_dir/gost-server.log" 2>&1 & gost_server_pid=$!
+        sleep 0.5
+        gost -C "$test_dir/gost-client.yaml" > "$test_dir/gost-client.log" 2>&1 & gost_client_pid=$!
+        sleep 2
+        [[ $GT_PROTO == udp ]] || python3 tests/packet_probe.py client 127.0.0.1 28557 tcp 131072
+        [[ $GT_PROTO == tcp ]] || python3 tests/packet_probe.py client 127.0.0.1 28557 udp 1200
+        kill "$gost_client_pid"; wait "$gost_client_pid" || true; gost_client_pid=''
+        if [[ $GT_PROTO == tcp ]]; then
+            # The relay refuses CONNECT to anything but its public address.
+            gost -L "tcp://127.0.0.1:28558/203.0.113.20:28001" -F "relay://gtm:$GT_TOKEN@127.0.0.1:27335" > "$test_dir/gost-proxy.log" 2>&1 & gost_client_pid=$!
+            sleep 1
+            if python3 tests/packet_probe.py client 127.0.0.1 28558 tcp 2> /dev/null; then printf 'The GOST relay allowed CONNECT\n' >&2; exit 1; fi
+            kill "$gost_client_pid"; wait "$gost_client_pid" || true; gost_client_pid=''
+        fi
+        kill "$gost_server_pid"; wait "$gost_server_pid" || true; gost_server_pid=''
+    done
+    printf 'PASS: GOST relay over tcp, mwss, grpc and quic carries TCP and UDP; CONNECT is refused for TCP services.\n'
 fi
 
 if command -v iptables >/dev/null; then
@@ -755,5 +932,161 @@ fi
     if ip link show gre-out-240 >/dev/null 2>&1; then printf 'Unexpected success: %s\n' 'ip link show gre-out-240 /dev/null 21' >&2; exit 1; fi
     nsenter -t "$backend_ns" -n ip link del dev gre240
     printf 'PASS: paired GRE carries TCP/UDP and fingerprint recovery preserves operator changes.\n'
+)
+# GRE edits on real interfaces: a custom inner network carries traffic, a new
+# MTU is applied live, and a deleted tunnel comes back from its restore point.
+(
+    GTM_CONFIG_DIR="$test_dir/edit-a"; GTM_SERVICE_DIR=$GTM_CONFIG_DIR; GTM_RUN_DIR=$GTM_CONFIG_DIR; mkdir -p "$GTM_CONFIG_DIR"
+    gtm_paths
+    GTM_SERVICE_DIR=$GTM_CONFIG_DIR; GTM_RUN_DIR=$GTM_CONFIG_DIR
+    systemctl() {
+        local verb=$1 unit=${*: -1} line
+        local -a args=()
+        unit=${unit%.service}
+        case $verb in
+            daemon-reload) return 0;;
+            is-active) ip link show gre-out-241 >/dev/null 2>&1;;
+            enable|restart)
+                [[ $verb != restart ]] || ip link del dev gre-out-241 2>/dev/null
+                while IFS= read -r line; do
+                    [[ $line == ExecStart=* ]] || continue
+                    read -r -a args <<< "${line#ExecStart=}"
+                    [[ ${args[0]} == /sbin/ip ]] || return 1
+                    ip "${args[@]:1}" || return 1
+                done < "$GTM_SERVICE_DIR/$unit.service";;
+            disable) ip link del dev gre-out-241;;
+            *) return 1;;
+        esac
+    }
+    gtm_link_create 241 iran 203.0.113.20 203.0.113.1 1430 172.16.41.0 >/dev/null
+    nsenter -t "$backend_ns" -n bash -c '
+        source ./gre.sh; gtm_paths
+        GTM_CONFIG_DIR=$1; GTM_SERVICE_DIR=$1; GTM_RUN_DIR=$1; mkdir -p "$1"
+        systemctl() { return 0; }
+        gtm_link_create 241 kharej 203.0.113.1 203.0.113.20 1430 172.16.41.0
+    ' _ "$test_dir/edit-b" >/dev/null
+    while IFS= read -r line; do
+        [[ $line == ExecStart=* ]] || continue
+        read -r -a args <<< "${line#ExecStart=}"
+        nsenter -t "$backend_ns" -n ip "${args[@]:1}"
+    done < "$test_dir/edit-b/gre-tun-241.service"
+    ip -o -4 address show dev gre-out-241 | grep -q ' 172.16.41.2/30 ' || { printf 'The custom inner network was not assigned\n' >&2; exit 1; }
+    python3 tests/packet_probe.py client 172.16.41.1 28001
+    # sysfs shows the namespace it was mounted in; ask ip for this one.
+    link() { ip -o link show dev gre-out-241 | awk '{sub(":", "", $1); for (i = 1; i < NF; i++) if ($i == "mtu") print $1, $(i+1)}'; }
+    index=$(link); index=${index%% *}
+    gtm_link_update 241 203.0.113.20 203.0.113.1 1380 >/dev/null
+    [[ $(link) == "$index 1380" ]] || { printf 'The MTU change was not applied live\n' >&2; exit 1; }
+    python3 tests/packet_probe.py client 172.16.41.1 28001
+    gtm_link_delete 241 >/dev/null
+    ! ip link show gre-out-241 >/dev/null 2>&1 || { printf 'The deleted tunnel is still up\n' >&2; exit 1; }
+    # Read the whole list: an early awk exit would end the writer with SIGPIPE under pipefail.
+    point=$(gtm_gre_history | awk -F'\t' '$4 == "delete" && point == "" {point = $2} END {print point}')
+    gtm_gre_restore "$point" >/dev/null
+    [[ $(link) == *' 1380' ]] || { printf 'The restored tunnel lost its MTU\n' >&2; exit 1; }
+    python3 tests/packet_probe.py client 172.16.41.1 28001
+    systemctl disable gre-tun-241
+    nsenter -t "$backend_ns" -n ip link del dev gre241
+    printf 'PASS: GRE with a custom inner network carries traffic, takes a new MTU live and is restored after deletion.\n'
+)
+# Real client IP over GRE: the entrance forwards with "preserve" (no SNAT) to
+# the far end's inner address, and the far end's return route sends replies
+# back through the tunnel. The far end's own default route is made unreachable
+# and its reverse-path filter strict, so only the return route can carry the
+# reply. GRE over UDP (FOU) is checked the same way where the kernel has it.
+(
+    GTM_CONFIG_DIR="$test_dir/client-a"; GTM_SERVICE_DIR=$GTM_CONFIG_DIR; GTM_RUN_DIR=$GTM_CONFIG_DIR; mkdir -p "$GTM_CONFIG_DIR"
+    gtm_paths
+    GTM_SERVICE_DIR=$GTM_CONFIG_DIR; GTM_RUN_DIR=$GTM_CONFIG_DIR
+    far="$test_dir/client-b"
+    # Runs a unit's ip commands (VERB start or stop); a leading "-" ignores a
+    # failure, as systemd does. Extra arguments prefix each command (nsenter).
+    unit_run() {
+        local file=$1 verb=$2 line command ignore
+        local -a args=()
+        shift 2
+        while IFS= read -r line; do
+            case $verb:$line in
+                start:ExecStartPre=*|start:ExecStart=*|stop:ExecStop=*|stop:ExecStopPost=*) ;;
+                *) continue;;
+            esac
+            command=${line#*=}; ignore=0
+            [[ $command != -* ]] || { ignore=1; command=${command#-}; }
+            read -r -a args <<< "$command"
+            [[ ${args[0]} == /sbin/ip ]] || return 1
+            "$@" ip "${args[@]:1}" 2>/dev/null || ((ignore)) || return 1
+        done < "$file"
+    }
+    systemctl() {
+        local verb=$1 unit=${*: -1} file
+        unit=${unit%.service}; file="$GTM_SERVICE_DIR/$unit.service"
+        case $verb in
+            daemon-reload) return 0;;
+            is-active) ip link show gre-out-242 >/dev/null 2>&1;;
+            enable) unit_run "$file" start;;
+            restart) unit_run "$file" stop; unit_run "$file" start;;
+            disable) unit_run "$file" stop;;
+            *) return 1;;
+        esac
+    }
+    far_engine() {
+        nsenter -t "$backend_ns" -n bash -c '
+            source ./gre.sh; gtm_paths
+            GTM_CONFIG_DIR=$1; GTM_SERVICE_DIR=$1; GTM_RUN_DIR=$1; mkdir -p "$1"
+            systemctl() { return 0; }
+            shift; "$@"
+        ' _ "$far" "$@" >/dev/null
+    }
+    far_unit() { unit_run "$far/gre-tun-242.service" "$1" nsenter -t "$backend_ns" -n; }
+    ask() { nsenter -t "$client_ns" -n python3 tests/packet_probe.py ask 192.0.2.10 28446 "${1:-4}"; }
+    gtm_link_create 242 iran 203.0.113.20 203.0.113.1 1400 >/dev/null
+    far_engine gtm_link_create 242 kharej 203.0.113.1 203.0.113.20 1400
+    far_engine gtm_link_options 242 1 0
+    grep -q '^ExecStart=/sbin/ip rule add from 10.0.242.1 lookup 5442 pref 5442$' "$far/gre-tun-242.service" || { printf 'The return route was not written\n' >&2; exit 1; }
+    far_unit start
+    nsenter -t "$backend_ns" -n sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.default.rp_filter=1
+    nsenter -t "$backend_ns" -n sysctl -qw net.ipv4.conf.gre242.rp_filter=1
+    nsenter -t "$backend_ns" -n ip route replace unreachable default
+    nsenter -t "$backend_ns" -n python3 tests/packet_probe.py whoami 28002 & whoami_pid=$!
+    trap 'kill "$whoami_pid" 2>/dev/null || :' EXIT
+    sleep 0.3
+    GTM_RECORDS=($'F000011\tClient IP test\tnftables\ttcp\t192.0.2.10\t28446\tsingle\t1\tpreserve\ttm_in\t10.0.242.1:28002@1\t1')
+    gtm_preflight
+    gtm_nft_render | nft -f -
+    seen=$(ask) || { printf 'No reply through the return route\n' >&2; exit 1; }
+    [[ $seen == 192.0.2.2 ]] || { printf 'The far end saw %s instead of the client address\n' "$seen" >&2; exit 1; }
+    # Without the return route the reply leaves by the (unreachable) default:
+    # the same request fails, so the route above is what carried it.
+    nsenter -t "$backend_ns" -n ip rule del pref 5442
+    if ask 1.5 >/dev/null 2>&1; then printf 'A reply came back without the return route\n' >&2; exit 1; fi
+    nsenter -t "$backend_ns" -n ip rule add from 10.0.242.1 lookup 5442 pref 5442
+    printf 'PASS: a forward that keeps the client IP is answered through the GRE return route (strict rp_filter).\n'
+    modprobe fou 2>/dev/null || :
+    if ip fou add port 5599 ipproto 47 2>/dev/null; then
+        ip fou del port 5599
+        gtm_link_options 242 0 5542 >/dev/null
+        far_unit stop
+        far_engine gtm_link_options 242 1 5542
+        far_unit start
+        ip -d link show dev gre-out-242 | grep -q 'encap fou' || { printf 'The tunnel is not wrapped in UDP\n' >&2; exit 1; }
+        seen=$(ask) || { printf 'No reply over GRE in UDP\n' >&2; exit 1; }
+        [[ $seen == 192.0.2.2 ]] || { printf 'Over UDP the far end saw %s\n' "$seen" >&2; exit 1; }
+        # With protocol 47 dropped on the path, traffic still flows: the tunnel
+        # really travels as UDP now.
+        nft -f - <<< 'table inet gtm_fou_test { chain out { type filter hook output priority 0; ip protocol gre drop; } }'
+        seen=$(ask) || { printf 'GRE over UDP still needed protocol 47\n' >&2; exit 1; }
+        nft delete table inet gtm_fou_test
+        printf 'PASS: GRE over UDP (FOU) carries the forward and keeps the client IP.\n'
+    else
+        printf 'SKIP: this kernel has no FOU support (module fou); GRE over UDP not exercised.\n'
+    fi
+    kill "$whoami_pid" 2>/dev/null || :
+    GTM_RECORDS=()
+    gtm_nft_render | nft -f -
+    systemctl disable gre-tun-242
+    far_unit stop
+    nsenter -t "$backend_ns" -n ip route replace default via 203.0.113.1
+    nsenter -t "$backend_ns" -n sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0
+    ! nsenter -t "$backend_ns" -n ip rule show pref 5442 | grep -q . || { printf 'The return rule outlived the tunnel\n' >&2; exit 1; }
 )
 printf 'PASS: isolated nftables IPv4/IPv6, idempotence, deletion and available engine checks.\n'

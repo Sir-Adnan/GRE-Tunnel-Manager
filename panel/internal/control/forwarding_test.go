@@ -3,6 +3,8 @@ package control
 import (
 	"context"
 	"errors"
+	"net"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -89,14 +91,29 @@ func TestServerDNSParsingValidationAndResolverTest(t *testing.T) {
 	}
 	saved := dnsQuery
 	defer func() { dnsQuery = saved }()
-	dnsQuery = func(_ context.Context, server, _ string) error {
-		if server == "192.0.2.53" {
-			return errors.New("timeout")
+	dnsQuery = func(_ context.Context, server, name string) ([]netip.Addr, error) {
+		switch {
+		case server == "192.0.2.53":
+			return nil, errors.New("timeout")
+		case name == "a.root-servers.net.":
+			return []netip.Addr{netip.MustParseAddr("198.41.0.4")}, nil
+		case name == "k.root-servers.net." && server == "192.0.2.54":
+			return []netip.Addr{netip.MustParseAddr("10.10.34.35")}, nil
+		case name == "k.root-servers.net.":
+			return []netip.Addr{netip.MustParseAddr("193.0.14.129")}, nil
+		case strings.HasPrefix(name, "gtm-check-") && server == "192.0.2.55":
+			return []netip.Addr{netip.MustParseAddr("192.0.2.80")}, nil
+		case strings.HasPrefix(name, "gtm-check-"):
+			return nil, &net.DNSError{Err: "no such host", IsNotFound: true}
 		}
-		return nil
+		return []netip.Addr{netip.MustParseAddr("203.0.113.1")}, nil
 	}
-	results := testResolvers(context.Background(), []string{"1.1.1.1", "192.0.2.53"})
-	if results[0].OK != 3 || results[0].Error != "" || results[1].OK != 0 || results[1].Error != "timeout" {
+	results := testResolvers(context.Background(), []string{"1.1.1.1", "192.0.2.53", "192.0.2.54", "192.0.2.55"})
+	if results[0].OK != 3 || results[0].Error != "" || results[0].Check != "ok" || results[1].OK != 0 || results[1].Error != "timeout" || results[1].Check != "" {
+		t.Fatal(results)
+	}
+	// A changed fixed address and an answer for a missing name are reported.
+	if results[2].Check != "wrong" || results[3].Check != "nxdomain" {
 		t.Fatal(results)
 	}
 	all, _ := dnsTestServers(DNSInput{})
@@ -111,11 +128,51 @@ func TestServerDNSParsingValidationAndResolverTest(t *testing.T) {
 	if _, e := m.dns(context.Background(), Request{Action: "dns-resolve", DNS: DNSInput{Name: "a.example;id"}}); e == nil {
 		t.Fatal("bad name accepted")
 	}
-	if _, e := m.dns(context.Background(), Request{Action: "dns-policy", DNS: DNSInput{Policy: &DNSPolicy{Name: "a.example", Every: 0, Mode: "all"}}}); e == nil {
-		t.Fatal("bad policy accepted")
+	for _, bad := range []int{-1, 61} {
+		if _, e := m.dns(context.Background(), Request{Action: "dns-policy", DNS: DNSInput{Policy: &DNSPolicy{Name: "a.example", Every: bad, Mode: "all"}}}); e == nil {
+			t.Fatal("bad policy accepted", bad)
+		}
 	}
 	if got := parseDNSRefresh("a.example\t4\tchanged\t203.0.113.9\nbad\tline\n"); len(got) != 1 || got[0].Status != "changed" {
 		t.Fatal(got)
+	}
+}
+
+func TestServerDNSEncryptionAndTTL(t *testing.T) {
+	v := parseServerDNS("mode\tresolved\nmanaged\t1\nactive\t1.1.1.1#cloudflare-dns.com 9.9.9.9\nservers\t1.1.1.1#cloudflare-dns.com 9.9.9.9#dns.quad9.net\ntls\tstrict\n")
+	if v.TLS != "strict" || strings.Join(v.Servers, " ") != "1.1.1.1 9.9.9.9" || strings.Join(v.Active, " ") != "1.1.1.1 9.9.9.9" {
+		t.Fatal(v)
+	}
+	if parseServerDNS("tls\tmaybe\n").TLS != "off" {
+		t.Fatal("unknown TLS mode kept")
+	}
+	r := &scriptRunner{answers: map[string]string{}}
+	m := &Manager{Runner: r}
+	ctx := context.Background()
+	// Strict TLS takes the preset's certificate name or the one entered.
+	if _, e := m.dns(ctx, Request{Action: "dns-apply", DNS: DNSInput{TLS: "strict", Servers: []string{"1.1.1.1", "192.0.2.1#dns.example"}}}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := m.dns(ctx, Request{Action: "dns-apply", DNS: DNSInput{Servers: []string{"9.9.9.9#dns.quad9.net"}}}); e != nil {
+		t.Fatal(e)
+	}
+	calls := strings.Join(r.calls, "\n")
+	if !strings.Contains(calls, "dns-apply --tls=strict 1.1.1.1#cloudflare-dns.com 192.0.2.1#dns.example") || !strings.Contains(calls, "dns-apply --tls=off 9.9.9.9") {
+		t.Fatal(calls)
+	}
+	for _, bad := range []DNSInput{
+		{TLS: "strict", Servers: []string{"178.22.122.100"}},
+		{TLS: "always", Servers: []string{"1.1.1.1"}},
+		{Servers: []string{"1.1.1.1#bad name"}},
+		{Servers: []string{"1.1.1.1#x;reboot"}},
+	} {
+		if _, e := m.dns(ctx, Request{Action: "dns-apply", DNS: bad}); e == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	names, _ := parseDNSView("name\ta.example\t4\t1700000000\t0\tall\t203.0.113.10\t300\nname\tb.example\t4\t1700000000\t5\tfirst\t203.0.113.11\n")
+	if len(names) != 2 || names[0].TTL != 300 || names[0].Every != 0 || names[1].TTL != 0 || names[1].Every != 5 {
+		t.Fatal(names)
 	}
 }
 

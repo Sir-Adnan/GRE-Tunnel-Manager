@@ -24,7 +24,7 @@
     @apply flex size-5 items-center justify-center rounded-full border text-[11px] tabular-nums [&_svg]:size-3;
   }
   .form-steps li[data-state="current"] .form-step-index {
-    @apply border-primary bg-primary text-primary-foreground;
+    @apply border-primary bg-primary text-[var(--button-primary-foreground,var(--primary-foreground))];
   }
   .form-steps li[data-state="done"] .form-step-index {
     @apply border-success text-success-text;
@@ -70,12 +70,12 @@
     min-height: 44px;
     font-size: 16px;
   }
-  [data-slot="button"][data-size="default"],
-  [data-slot="button"][data-size="lg"],
-  [data-slot="button"][data-size="icon"] {
+  [data-button][data-size="default"],
+  [data-button][data-size="lg"],
+  [data-button][data-size="icon"] {
     min-height: 44px;
   }
-  [data-slot="button"][data-size="icon"] {
+  [data-button][data-size="icon"] {
     min-width: 44px;
   }
   .dialog-shell {
@@ -231,6 +231,10 @@
   .form-sections {
     @apply flex min-w-0 flex-col gap-4;
   }
+  /* The short form shows several steps, each with its own stack. */
+  .form-sections + .form-sections {
+    @apply mt-4;
+  }
   .form-section .review-block {
     @apply border-0 bg-transparent p-0;
   }
@@ -331,7 +335,14 @@
   .target-host {
     @apply col-span-2 min-w-0;
   }
+  /* A port alone on its row takes the row. */
+  .target-fields[data-port]:not([data-weight]) > :last-child {
+    grid-column: 1 / -1;
+  }
   @container (min-width: 30rem) {
+    .target-fields[data-port]:not([data-weight]) > :last-child {
+      grid-column: auto;
+    }
     .target-fields {
       grid-template-columns: minmax(0, 1fr) 6.5rem;
     }
@@ -372,7 +383,7 @@
   }
   .advanced-block > summary::after {
     content: "";
-    @apply ms-auto size-2 shrink-0 rotate-45 border-e-[1.5px] border-b-[1.5px] border-muted-foreground transition-transform;
+    @apply ms-auto size-2 shrink-0 rotate-45 border-r-[1.5px] border-b-[1.5px] border-muted-foreground transition-transform;
   }
   .advanced-block[open] > summary::after {
     transform: rotate(-135deg);
@@ -417,24 +428,30 @@
 }
 
 @layer components {
-  .health-dot {
-    @apply inline-block size-2 shrink-0 rounded-full;
-    background: var(--muted-foreground);
-    opacity: 0.45;
+  /* Health monitoring beside the runtime badge (components/shared HealthMark). */
+  .health-mark {
+    @apply inline-grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground;
+    opacity: 0.5;
   }
-  .health-dot[data-status="up"] {
-    background: var(--success);
+  .health-mark svg {
+    @apply size-3.5;
+  }
+  .health-mark:is(
+    [data-status="up"],
+    [data-status="degraded"],
+    [data-status="down"]
+  ) {
     opacity: 1;
   }
-  .health-dot[data-status="degraded"] {
-    background: var(--warning);
-    opacity: 1;
+  .health-mark[data-status="up"] {
+    color: var(--success-text);
   }
-  .health-dot[data-status="down"] {
-    background: var(--destructive);
-    opacity: 1;
-    box-shadow: 0 0 0 3px
-      color-mix(in srgb, var(--destructive) 22%, transparent);
+  .health-mark[data-status="degraded"] {
+    color: var(--warning-text);
+  }
+  .health-mark[data-status="down"] {
+    color: var(--destructive-text);
+    background: color-mix(in srgb, var(--destructive) 16%, transparent);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -442,6 +459,7 @@
   .target-row,
   .target-chevron,
   .choice-card,
+  .option-card,
   .advanced-block > summary::after {
     transition: none !important;
   }
@@ -533,6 +551,24 @@
   }
   .dns-latency[data-state="bad"] {
     @apply text-destructive;
+  }
+  /* The role-based suggestion: a tinted panel above the provider list. */
+  .dns-suggest {
+    @apply flex min-w-0 flex-col gap-2.5 rounded-xl border p-3.5;
+    border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
+    background: color-mix(in srgb, var(--primary) 5%, transparent);
+  }
+  .dns-suggest-head {
+    @apply flex min-w-0 flex-wrap items-center justify-between gap-2;
+  }
+  .dns-suggest-title {
+    @apply flex items-center gap-2 text-sm font-medium;
+  }
+  .dns-options {
+    @apply flex flex-col gap-3;
+  }
+  .dns-option {
+    @apply flex min-w-0 flex-col gap-1.5;
   }
   .dns-textarea {
     @apply min-h-20 w-full rounded-lg border border-input bg-background p-3 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive;
@@ -777,5 +813,357 @@
     i:nth-child(2),
   .password-meter[data-strength="strong"] i:nth-child(3) {
     background: var(--meter);
+  }
+  /* The GRE MTU field (features/gre/MtuPicker): measured presets, a custom
+     value, a scale with the best measured band and a note. */
+  .mtu-picker {
+    @apply gap-2.5;
+  }
+  /* The shared card picker (components/OptionCards): MTU presets, engines,
+     connection presets, transports and wizard scenarios. */
+  .option-picker {
+    container-type: inline-size;
+    @apply min-w-0;
+  }
+  .option-cards {
+    @apply grid gap-2;
+    grid-template-columns: repeat(var(--option-columns, 4), minmax(0, 1fr));
+  }
+  .option-cards[data-columns="1"] {
+    --option-columns: 1;
+  }
+  .option-cards[data-columns="2"] {
+    --option-columns: 2;
+  }
+  .option-cards[data-columns="3"] {
+    --option-columns: 3;
+  }
+  .option-card {
+    @apply relative flex min-w-0 cursor-pointer flex-col gap-1 rounded-xl border bg-background p-2.5 transition-[border-color,background-color,box-shadow] hover:border-foreground/25;
+  }
+  .option-card[data-disabled] {
+    @apply cursor-not-allowed opacity-60;
+  }
+  .option-card:has(input:focus-visible) {
+    @apply ring-2 ring-ring;
+  }
+  .option-card[data-checked] {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 8%, var(--background));
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .option-card-head {
+    @apply flex items-center justify-between gap-2;
+  }
+  .option-card-icon {
+    @apply flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground [&_svg]:size-3.5;
+  }
+  .option-card[data-checked] .option-card-icon {
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+  .option-card-value {
+    @apply min-w-0 truncate font-mono text-sm leading-none font-semibold tracking-tight tabular-nums;
+  }
+  /* A number (an MTU) reads larger than a word (a transport). */
+  .mtu-picker .option-card-value {
+    @apply text-lg;
+  }
+  .option-card-title {
+    @apply flex min-w-0 flex-wrap items-center gap-1 text-[13px] leading-snug font-medium;
+  }
+  .option-card-tag {
+    @apply rounded-md border px-1 text-[11px] leading-4 font-normal text-muted-foreground;
+  }
+  .option-card-tag[data-tone="measured"] {
+    color: var(--success-text);
+    border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+  }
+  .option-card-tag[data-tone="recommended"] {
+    color: var(--primary-text);
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  }
+  .option-card-tag[data-tone="warning"] {
+    color: var(--warning-text);
+    border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+  }
+  .option-card-help {
+    @apply text-[11px] leading-snug text-muted-foreground;
+  }
+  .mtu-custom {
+    @apply flex flex-wrap items-center gap-x-3 gap-y-2;
+  }
+  .mtu-custom-label {
+    @apply text-xs text-muted-foreground;
+  }
+  .mtu-custom-input {
+    @apply relative w-36;
+  }
+  .mtu-custom-input input {
+    @apply pe-12 font-mono tabular-nums;
+    appearance: textfield;
+  }
+  /* The unit sits where the browser draws its spin arrows. */
+  .mtu-custom-input input::-webkit-inner-spin-button,
+  .mtu-custom-input input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+  .mtu-custom-input[data-custom] input {
+    border-color: var(--primary);
+  }
+  .mtu-custom-unit {
+    @apply pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-muted-foreground;
+  }
+  .mtu-scale {
+    @apply flex flex-col gap-1;
+  }
+  .mtu-scale-track {
+    @apply relative h-1.5 rounded-full;
+    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  }
+  .mtu-scale-band {
+    @apply absolute inset-y-0 rounded-full;
+    background: color-mix(in srgb, var(--success) 55%, transparent);
+  }
+  .mtu-scale-marker {
+    @apply absolute top-1/2 size-3.5 rounded-full border-2 bg-background;
+    border-color: var(--primary);
+    translate: -50% -50%;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+  [dir="rtl"] .mtu-scale-marker {
+    translate: 50% -50%;
+  }
+  .mtu-scale[data-zone="low"] .mtu-scale-marker,
+  .mtu-scale[data-zone="high"] .mtu-scale-marker {
+    border-color: var(--warning);
+  }
+  .mtu-scale-labels {
+    @apply flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums;
+  }
+  .mtu-note {
+    @apply flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0;
+  }
+  .mtu-note[data-zone="band"] svg {
+    color: var(--success-text);
+  }
+  .mtu-note[data-zone="low"] svg,
+  .mtu-note[data-zone="high"] svg {
+    color: var(--warning-text);
+  }
+  .mtu-note[data-zone="invalid"] {
+    @apply text-destructive;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .mtu-scale-marker {
+      transition: inset-inline-start 160ms ease-out;
+    }
+  }
+  /* Narrow dialogs and phones: three or four columns become two, the
+     explanation stays; very narrow pickers keep one card per row. */
+  @container (max-width: 34rem) {
+    .option-cards:is([data-columns="3"], [data-columns="4"]) {
+      --option-columns: 2;
+    }
+  }
+  /* Two-up cards with a sentence each read better stacked on a phone. */
+  @container (max-width: 24rem) {
+    .option-cards[data-columns="2"] {
+      --option-columns: 1;
+    }
+  }
+  @container (max-width: 17rem) {
+    .option-cards {
+      --option-columns: 1;
+    }
+  }
+}
+
+/* The reverse tunnel form (features/reverse) and the New tunnel guide. */
+@layer components {
+  /* The chosen transport, quietly at the end of the folded list's title. */
+  .advanced-summary-value {
+    @apply ms-2 font-mono text-xs font-normal text-muted-foreground;
+  }
+  .install-prompt {
+    @apply flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border p-3 text-sm;
+    border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+    background: color-mix(in srgb, var(--warning) 7%, var(--background));
+  }
+  .install-prompt > p:first-child {
+    @apply min-w-0 flex-1 basis-60 leading-relaxed;
+  }
+  .install-prompt > p[role="alert"] {
+    @apply basis-full text-xs;
+  }
+  /* The token field with its buttons beside it; under it on phones. */
+  .token-row {
+    @apply grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto];
+  }
+  .token-row-actions {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .peer-settings {
+    @apply flex flex-col gap-4 rounded-xl border p-4;
+    border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+    background: color-mix(in srgb, var(--primary) 5%, var(--background));
+  }
+  .peer-settings-head {
+    @apply flex min-w-0 flex-wrap items-start gap-3;
+  }
+  .peer-settings-head > .min-w-0 {
+    @apply basis-48;
+  }
+  .peer-settings-notes {
+    @apply flex list-disc flex-col gap-1 ps-5 text-xs leading-relaxed text-muted-foreground;
+  }
+  .guide-step {
+    @apply text-xs font-medium text-muted-foreground tabular-nums;
+  }
+  .guide-why {
+    @apply flex items-start gap-3 rounded-xl border p-3 text-sm leading-relaxed;
+    background: color-mix(in srgb, var(--muted) 30%, transparent);
+  }
+  .guide-why > svg {
+    @apply mt-0.5 size-4 shrink-0;
+    color: var(--warning-text);
+  }
+}
+
+@layer components {
+  /* The review of a two-server tunnel: entrance, the method on the wire,
+     destination. Left to right in both languages, like the topology. */
+  .pair-review-route {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .pair-review-end {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.25rem;
+    border: 1px solid var(--surface-line, var(--border));
+    border-radius: var(--radius-lg, 0.75rem);
+    padding: var(--card-pad-sm, 0.75rem);
+  }
+  .pair-review-wire {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    height: 2.25rem;
+    color: var(--primary);
+  }
+  .pair-review-wire::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: calc(50% - 1px);
+    height: 2px;
+    background: repeating-linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--primary) 60%, transparent) 0 6px,
+      transparent 6px 12px
+    );
+    background-size: 12px 2px;
+    animation: pair-wire 0.9s linear infinite;
+  }
+  .pair-review-wire > svg {
+    position: relative;
+    z-index: 1;
+    width: 2rem;
+    height: 2rem;
+    padding: 0.4rem;
+    border-radius: 999px;
+    background: var(--background);
+    box-shadow: 0 0 0 1px var(--surface-line, var(--border));
+  }
+  /* The dashes flow from the entrance toward the destination. */
+  @keyframes pair-wire {
+    to {
+      background-position: 12px 0;
+    }
+  }
+  @media (max-width: 30rem) {
+    .pair-review-route {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pair-review-wire {
+      justify-self: center;
+      width: 2.25rem;
+      height: 3rem;
+    }
+    .pair-review-wire::before {
+      inset-inline: auto;
+      left: calc(50% - 1px);
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      height: auto;
+      background: repeating-linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--primary) 60%, transparent) 0 6px,
+        transparent 6px 12px
+      );
+      background-size: 2px 12px;
+      animation-name: pair-wire-down;
+    }
+  }
+  @keyframes pair-wire-down {
+    to {
+      background-position: 0 12px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pair-review-wire::before {
+      animation: none;
+    }
+  }
+}
+
+/* The connection form's live checks and the "Test before saving" list. */
+@layer components {
+  .checked-field {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .preflight-notes {
+    @apply flex flex-col gap-1.5 empty:hidden;
+  }
+  .preflight-note {
+    @apply flex min-w-0 items-start gap-2 text-xs leading-5 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0;
+    --state: var(--muted-foreground);
+  }
+  .preflight-note svg {
+    color: var(--state);
+  }
+  .preflight-note[data-state="ok"] {
+    --state: var(--success-text);
+  }
+  .preflight-note[data-state="warn"] {
+    --state: var(--warning-text);
+  }
+  .preflight-note[data-state="bad"] {
+    --state: var(--destructive-text);
+    color: var(--destructive-text);
+  }
+  .preflight-results {
+    @apply flex flex-col gap-2.5 rounded-xl border p-4;
+    border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+    background: color-mix(in srgb, var(--primary) 5%, transparent);
+  }
+  .preflight-results h3 {
+    @apply flex items-center gap-2 text-sm font-semibold [&_svg]:size-4 [&_svg]:text-primary-text;
+  }
+  .connection-editor-actions {
+    @apply flex shrink-0 flex-wrap justify-end gap-2;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preflight-note,
+  .preflight-results {
+    animation: panel-reveal var(--motion-base) var(--ease-out) backwards;
   }
 }

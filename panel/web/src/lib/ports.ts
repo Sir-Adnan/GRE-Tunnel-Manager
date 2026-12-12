@@ -21,7 +21,8 @@ export function parseSpan(word: string): Span | undefined {
   return { first, last };
 }
 
-export type SpanError = "empty" | "invalid" | "overlap" | "tooMany" | "relayRange";
+export type SpanError =
+  "empty" | "invalid" | "overlap" | "tooMany" | "relayRange";
 
 /**
  * Kernel engines keep each range as one span (one rule); relays expand to
@@ -42,7 +43,8 @@ export function parseSpans(
     if (!kernel) {
       if (spanLength(s) > 32) return { spans, error: "relayRange" };
       for (let p = s.first; p <= s.last; p++)
-        if (!spans.some((o) => o.first === p)) spans.push({ first: p, last: p });
+        if (!spans.some((o) => o.first === p))
+          spans.push({ first: p, last: p });
     } else {
       if (!repeat && spans.some((o) => o.first <= s.last && s.first <= o.last))
         return { spans, error: "overlap" };
@@ -115,10 +117,16 @@ export function isHostname(value: string) {
 
 /** The record spelling of a target's port: "443" or "3000-3999". */
 export const targetPorts = (t: { port: number; port_last?: number }) =>
-  t.port_last && t.port_last > t.port ? `${t.port}-${t.port_last}` : String(t.port);
+  t.port_last && t.port_last > t.port
+    ? `${t.port}-${t.port_last}`
+    : String(t.port);
 
 /** The first span of LENGTH ports after START that no listed port list uses. */
-export function freeSpan(used: string[], start: number, length: number): Span | undefined {
+export function freeSpan(
+  used: string[],
+  start: number,
+  length: number,
+): Span | undefined {
   const taken: Span[] = used.flatMap((ports) => parseSpans(ports, true).spans);
   for (let first = start + 1; first + length - 1 <= 65535; first++) {
     const last = first + length - 1;

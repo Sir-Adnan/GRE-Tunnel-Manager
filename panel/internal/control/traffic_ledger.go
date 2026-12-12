@@ -57,6 +57,8 @@ func (m *Metrics) Summary() MetricsView {
 	v := m.view
 	v.History = nil
 	v.Cycles = nil
+	v.Alerted = nil
+	v.Forecasts = m.usage.forecasts(m.view, time.Now().UTC())
 	return cloneMetrics(v)
 }
 func (m *Metrics) Archive(id string) (TrafficArchive, error) {
@@ -96,6 +98,7 @@ func cloneMetrics(v MetricsView) MetricsView {
 	next.Counters = maps.Clone(v.Counters)
 	next.Blocked = maps.Clone(v.Blocked)
 	next.Policies = maps.Clone(v.Policies)
+	next.Alerted = maps.Clone(v.Alerted)
 	next.History = make(map[string][]TrafficPoint, len(v.History))
 	for id, points := range v.History {
 		next.History[id] = slices.Clone(points)
@@ -235,6 +238,10 @@ func (m *Metrics) Change(ctx context.Context, action string, change TrafficChang
 			restoreRules := m.reconcile(ctx, inventory)
 			return MetricsView{}, errors.Join(e, restoreFile, restoreRules)
 		}
+	}
+	if action == "metrics-forget" {
+		delete(m.usage.Series, change.ID)
+		m.saveUsage(time.Now().UTC(), true)
 	}
 	if e := m.save(); e != nil {
 		return MetricsView{}, fmt.Errorf("traffic policy applied but final ledger persistence failed: %w", e)

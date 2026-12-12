@@ -18,7 +18,7 @@ type componentProbe struct {
 }
 type engineCommand struct{ id, binary, argument string }
 
-var engineCommands = []engineCommand{{"iptables", "iptables", "--version"}, {"nftables", "nft", "--version"}, {"haproxy", "haproxy", "-v"}, {"realm", "realm", "--version"}, {"frp", "frpc", "--version"}, {"frps", "frps", "--version"}, {"rathole", "rathole", "--version"}}
+var engineCommands = []engineCommand{{"iptables", "iptables", "--version"}, {"nftables", "nft", "--version"}, {"haproxy", "haproxy", "-v"}, {"realm", "realm", "--version"}, {"frp", "frpc", "--version"}, {"frps", "frps", "--version"}, {"rathole", "rathole", "--version"}, {"backhaul", "backhaul", "-v"}, {"gost", "gost", "-V"}}
 var engineVersion = regexp.MustCompile(`([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})([-+~][a-zA-Z0-9.+~_-]{1,40})?\b`)
 
 func parseEngineVersion(id, output string) string {
@@ -57,6 +57,17 @@ func parseEngineVersion(id, output string) string {
 		if strings.ContainsAny(text, " \n\r\t") || !engineVersion.MatchString(text) {
 			return ""
 		}
+	case "gost":
+		// GOST prints "gost 3.3.3 (go1.x linux/amd64)".
+		if !strings.HasPrefix(text, "gost ") || strings.Contains(text, "\n") {
+			return ""
+		}
+		text = strings.Fields(text)[1]
+	case "backhaul":
+		// Backhaul prints only its tag, such as v0.7.2.
+		if strings.ContainsAny(text, " \n\r\t") || !strings.HasPrefix(text, "v") {
+			return ""
+		}
 	}
 	m := engineVersion.FindStringSubmatch(text)
 	if m == nil {
@@ -91,6 +102,19 @@ func compatibility(id, version string) string {
 	case "rathole":
 		if base == "0.5.0" {
 			return "pinned"
+		}
+		return "unsupported"
+	case "backhaul":
+		if base == "0.7.2" {
+			return "pinned"
+		}
+		return "unsupported"
+	case "gost":
+		if base == "3.3.3" {
+			return "pinned"
+		}
+		if strings.HasPrefix(base, "3.") {
+			return "unverified"
 		}
 		return "unsupported"
 	case "haproxy":
