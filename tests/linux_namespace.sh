@@ -999,8 +999,8 @@ fi
     gtm_paths
     GTM_SERVICE_DIR=$GTM_CONFIG_DIR; GTM_RUN_DIR=$GTM_CONFIG_DIR
     far="$test_dir/client-b"
-    # Runs a unit's ip commands (VERB start or stop); a leading "-" ignores a
-    # failure, as systemd does. Extra arguments prefix each command (nsenter).
+    # Runs a unit's ip and modprobe commands (VERB start or stop); a leading "-"
+    # ignores a failure, as systemd does. Extra arguments prefix each command.
     unit_run() {
         local file=$1 verb=$2 line command ignore
         local -a args=()
@@ -1013,8 +1013,8 @@ fi
             command=${line#*=}; ignore=0
             [[ $command != -* ]] || { ignore=1; command=${command#-}; }
             read -r -a args <<< "$command"
-            [[ ${args[0]} == /sbin/ip ]] || return 1
-            "$@" ip "${args[@]:1}" 2>/dev/null || ((ignore)) || return 1
+            [[ ${args[0]} == /sbin/ip || ${args[0]} == /sbin/modprobe ]] || return 1
+            "$@" "${args[0]##*/}" "${args[@]:1}" 2>/dev/null || ((ignore)) || return 1
         done < "$file"
     }
     systemctl() {
@@ -1073,7 +1073,7 @@ fi
         [[ $seen == 192.0.2.2 ]] || { printf 'Over UDP the far end saw %s\n' "$seen" >&2; exit 1; }
         # With protocol 47 dropped on the path, traffic still flows: the tunnel
         # really travels as UDP now.
-        nft -f - <<< 'table inet gtm_fou_test { chain out { type filter hook output priority 0; ip protocol gre drop; } }'
+        nft -f - <<< 'table inet gtm_fou_test { chain out { type filter hook output priority 0; ip protocol gre drop; }; }'
         seen=$(ask) || { printf 'GRE over UDP still needed protocol 47\n' >&2; exit 1; }
         nft delete table inet gtm_fou_test
         printf 'PASS: GRE over UDP (FOU) carries the forward and keeps the client IP.\n'
