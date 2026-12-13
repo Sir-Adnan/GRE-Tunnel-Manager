@@ -2,14 +2,14 @@
 
 This is a direction for future work, not a promise. The [changelog](CHANGELOG.md) records what shipped, and the [capability matrix](ENGINE-CAPABILITIES.md) describes what each engine adapter supports today.
 
-## Available in v1.8.0
+## Available in v1.8.1
 
 - **Setup and administration:** a one-line installer with a short guided setup, the `gtm` command for status, updates, HTTPS, port, password, logs and removal, built-in Let's Encrypt for a domain or IP with automatic renewal, and one-click updates, certificates, two-factor sign-in and a session list in the panel.
-- **Connections:** kernel forwards (nftables, iptables) with port ranges and mapping, HAProxy and Realm relays, GRE tunnels and reverse tunnels (Backhaul, GOST, rathole, FRP) with their protocols and transports in one bilingual panel. A short form asks only for ports and destination and tests both before saving. A two-server wizard creates a GRE tunnel and the forward through it in one flow. GRE tunnels can be edited, turned off, restored and carried over UDP (FOU) where protocol 47 is blocked, with an optional return route that lets forwards keep the client IP. Configuration inspection and editing, reviewed imports, templates, safe apply and drag-and-drop ordering.
+- **Connections:** kernel forwards (nftables, iptables) with port ranges and mapping, HAProxy and Realm relays, GRE tunnels and reverse tunnels (Backhaul, GOST, rathole, FRP) with their protocols and transports in one bilingual panel. One form holds every setting, picks known destinations in one tap, tests ports and destinations before saving and moves a saved connection to another engine with all its destinations. A two-server wizard creates a GRE tunnel and the forward through it in one flow. GRE tunnels can be edited, turned off, restored and carried over UDP (FOU) where protocol 47 is blocked, with an optional return route that lets forwards keep the client IP. Configuration inspection and editing, reviewed imports, safe apply and drag-and-drop ordering.
 - **Live view:** a live dashboard with a network map that you can rearrange, live speed per connection with a one-minute chart, traffic over time with quota forecasts and customer totals, one auto-refresh control, Health and Traffic grouped by kind or by route, and link quality on each GRE tunnel.
 - **Health and monitoring:** optional checks with uptime, outages, latency history per connection (one hour to 30 days), weekly reports, failover for balanced kernel forwards, a GRE quality and MTU test, a connection check with the live packet path, guided diagnosis and an opt-in Prometheus endpoint. Notifications go to webhook and Telegram, including Nodes going offline and coming back and a server that stays busy.
 - **Server care:** firewall status with fixes, per-connection access rules and abuse protection, an IP addresses page that moves everything after an IP change, server optimization with profiles (including *Relay abroad*) and automatic undo, server DNS with a tested suggestion, a backup provider and DNS-over-TLS, maintenance plans, change history with restore, and scheduled encrypted backups.
-- **More than one server:** optional Nodes with outbound Agents enrolled by one pasted line, a hub that connects one entrance to several exits and forwards through them with failover, coordinated GRE and reverse-tunnel creation, a lab that tries methods between real servers and ranks them, MTU changes on both ends, readdressing both GRE ends, far-side checks, speed tests and read-only traffic summaries.
+- **More than one server:** optional Nodes with outbound Agents enrolled by one pasted line, one list of the tunnels between servers that creates, edits, switches and deletes GRE and reverse tunnels on both ends, one entrance with several exits and failover between them, a lab that tries methods between real servers and ranks them, MTU changes on both ends, readdressing both GRE ends, far-side checks, speed tests and read-only traffic summaries.
 
 ## Next
 
@@ -19,9 +19,8 @@ This is a direction for future work, not a promise. The [changelog](CHANGELOG.md
 | 2 | Both ends from the two-server wizard | When the foreign server is an online Node, create its GRE end through the paired operation instead of showing values to enter; same rollback and confirmation as paired creation |
 | 3 | Off-server backup copies | Scheduled encrypted backups sent to Telegram or a webhook, size-bounded, with secrets never logged and a restore tested from the copy |
 | 4 | Sign-in address allowlist | Addresses and networks allowed to sign in, a check that the current browser stays allowed, and `gtm` as the recovery path |
-| 5 | Shared reverse-connection lifecycle | Versioned state for all four reverse engines, secret references, edit/restore and migration tests; existing instances retained |
-| 6 | Bandwidth limits for kernel forwards | Per-connection rate limits in the owned nftables table, measured under load; existing forwards unchanged until opted in |
-| 7 | Scheduled local traffic cycles | Explicit timezone and retention policy, restart-safe scheduling and confirmed reset semantics |
+| 5 | Bandwidth limits for kernel forwards | Per-connection rate limits in the owned nftables table, measured under load; existing forwards unchanged until opted in |
+| 6 | Scheduled local traffic cycles | Explicit timezone and retention policy, restart-safe scheduling and confirmed reset semantics |
 
 Quota pauses stay sampled and opt-in. Byte-exact kernel quota objects, remote quota edits, customer accounts, unrestricted HAProxy ACLs and Realm native TLS/WSS are not planned features.
 

@@ -81,7 +81,7 @@ export function ConnectionWorkspace({
             </ActionButton>
             <Button
               variant="outline"
-              className="max-sm:w-9 max-sm:px-0"
+              className="max-sm:w-11 max-sm:gap-0 max-sm:px-0!"
               aria-label={t("importConfiguration")}
               onClick={() => setImporting(true)}
             >
@@ -90,7 +90,7 @@ export function ConnectionWorkspace({
             </Button>
             <Button
               variant="outline"
-              className="max-sm:w-9 max-sm:px-0"
+              className="max-sm:w-11 max-sm:gap-0 max-sm:px-0!"
               title={t("wizOpenHelp")}
               onClick={() => updateParams({ wizard: "gre" })}
             >

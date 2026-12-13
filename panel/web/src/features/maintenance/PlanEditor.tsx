@@ -221,11 +221,7 @@ export function PlanEditor({
     guards({ window: a || b ? `${a}-${b}` : "" });
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent
-        closeLabel={t("close")}
-        scrollLayout="body"
-        className="sm:max-w-2xl"
-      >
+      <DialogContent closeLabel={t("close")} className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             {t(initial?.id ? "mxEditPlan" : "mxNewPlan")}

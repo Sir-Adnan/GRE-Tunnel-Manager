@@ -19,8 +19,18 @@ export const autoFocusField = () => !touchFirst();
  * (focusable, tabIndex -1) instead of its first field.
  */
 export function quietOpenFocus(event: Event) {
-  if (event.defaultPrevented || !touchFirst()) return;
-  focusContainer(event);
+  if (event.defaultPrevented) return;
+  if (touchFirst() || startsWithRadio(event.currentTarget))
+    focusContainer(event);
+}
+
+// A ring on the first card of a radio group would read as the chosen one.
+function startsWithRadio(container: EventTarget | null) {
+  if (!(container instanceof HTMLElement)) return false;
+  const first = container.querySelector(
+    "a[href], button:not([hidden], :disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)",
+  );
+  return first instanceof HTMLInputElement && first.type === "radio";
 }
 
 /**

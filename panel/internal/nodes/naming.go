@@ -45,3 +45,26 @@ func (h *Hub) adoptHostname(index int, inventory json.RawMessage) {
 		h.state = next
 	}
 }
+
+// tunnelName names both ends of a paired reverse tunnel after what the
+// operator called it, so it reads the same in the list, the service names and
+// the logs of both servers. Part of the job ID keeps it unique.
+func tunnelName(name, id string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+		if b.Len() >= 24 {
+			break
+		}
+	}
+	base := strings.Trim(b.String(), "-")
+	if base == "" {
+		base = "pair"
+	}
+	return base + "-" + id[:6]
+}

@@ -24,7 +24,7 @@ export const tunnels = {
     "Checked by {node} at {t}",
     "بررسی‌شده توسط {node} در {t}",
   ],
-  farSideTab: ["Tunnels", "تونل‌ها"],
+  farSideTab: ["Checks from there", "بررسی از آن سمت"],
   farSideIntro: [
     "This node pings the far end of each of its GRE tunnels and reports the result with its host load, so a one-way problem (usually a firewall) is visible from here.",
     "این Node انتهای هر تونل GRE خود را ping می‌کند و نتیجه را همراه با بار سرور گزارش می‌دهد؛ این‌طور مشکل یک‌طرفه (معمولاً فایروال) از همین‌جا دیده می‌شود.",
@@ -41,10 +41,6 @@ export const tunnels = {
   farSideAnswers: ["Answers", "پاسخ می‌دهد"],
   farSideSilent: ["No answer", "بدون پاسخ"],
   farSideIfaceDown: ["interface down", "رابط پایین است"],
-  farSideSummary: [
-    "{ok} of {n} tunnels answer from this side",
-    "{ok} از {n} تونل از این سمت پاسخ می‌دهند",
-  ],
   nodeCpu: ["CPU", "CPU"],
   nodeMemory: ["Memory", "حافظه"],
   nodeFlows: ["Connection table", "جدول اتصال"],
@@ -59,5 +55,152 @@ export const tunnels = {
   speedHelp: [
     "The speed test sends TCP data through the tunnel for 5 seconds each way. The node opens a one-time port on its tunnel address only after it checks in (up to a minute), accepts one connection and closes it.",
     "تست سرعت در هر جهت 5 ثانیه دادهٔ TCP از داخل تونل می‌فرستد. Node فقط بعد از گزارش بعدی خود (تا یک دقیقه) یک پورت یک‌بارمصرف روی آدرس تونل باز می‌کند، یک اتصال می‌پذیرد و می‌بندد.",
+  ],
+
+  // Reverse page: both ends in one go.
+  quickConnect: ["Quick connect", "اتصال سریع"],
+  quickConnectHelp: [
+    "Pick the Iran server and the servers abroad. Both ends are made from here, and the server abroad dials into Iran.",
+    "سرور ایران و سرورهای خارج را انتخاب کنید. هر دو سمت از همین‌جا ساخته می‌شود و سرور خارج به ایران وصل می‌شود.",
+  ],
+  quickConnectNoServer: [
+    "Join the other server to this panel once, then both ends are made from here in one step. Or set up this end by hand and copy the code to the other panel.",
+    "سرور دیگر را یک بار به این پنل اضافه کنید تا هر دو سمت با هم ساخته شوند. یا این سمت را دستی بسازید و کدش را در پنل دیگر بچسبانید.",
+  ],
+  quickConnectStart: ["Connect servers", "وصل کردن سرورها"],
+  quickConnectAdd: ["Add a server", "افزودن سرور"],
+  quickConnectManual: ["Set up by hand", "ساخت دستی"],
+
+  // The GRE and Reverse lists and a tunnel's details (features/tunnels).
+  tunnelHere: ["This server", "این سرور"],
+  tunnelThere: ["Other server", "سرور مقابل"],
+  tunnelPeerUnknown: ["not connected yet", "هنوز وصل نشده"],
+  tunnelTargetThere: [
+    "service set at the entrance",
+    "سرویس روی ورودی تعیین شده",
+  ],
+  tunnelNumber: ["No.", "شمارهٔ"],
+  tunnelSearch: ["Name, address or port", "نام، آدرس یا پورت"],
+  tunnelCount: ["{n} tunnels", "{n} تونل"],
+  tunnelState_ok: ["Working", "سالم"],
+  tunnelState_problem: ["Needs attention", "نیاز به بررسی"],
+  tunnelState_off: ["Off", "خاموش"],
+  tunnelDetails: ["Tunnel details", "جزئیات تونل"],
+  tunnelPrevious: ["Previous tunnel", "تونل قبلی فهرست"],
+  tunnelNext: ["Next tunnel", "تونل بعدی فهرست"],
+  tunnelPeerOpen: ["Other server's settings", "تنظیمات سرور مقابل"],
+  tunnelTests: ["Tests", "آزمایش‌ها"],
+  tunnelEntrance: ["Entrance", "ورودی"],
+  tunnelDestination: ["Destination", "مقصد"],
+  tunnelTarget: ["Service address", "آدرس سرویس"],
+  tunnelBoot: ["Start at boot", "روشن شدن خودکار"],
+  tunnelInnerHere: ["Inner IP, this server", "آی‌پی داخلی این سرور"],
+  tunnelInnerThere: ["Inner IP, other server", "آی‌پی داخلی سرور مقابل"],
+  tunnelRidersTitle: ["Connections through it", "اتصال‌های عبوری"],
+  tunnelRidersNone: [
+    "No connection uses this tunnel yet.",
+    "هنوز هیچ اتصالی از این تونل رد نمی‌شود.",
+  ],
+  tunnelRiders: ["{n} connections", "{n} اتصال"],
+  tunnelAddressGone: ["Address missing here", "آدرس روی این سرور نیست"],
+  tunnelAddressGoneTitle: [
+    "The tunnel's own address is not on this server any more. Edit the tunnel or use IP changed.",
+    "آدرس این سمت تونل دیگر روی این سرور نیست. تونل را ویرایش کنید یا از «آی‌پی عوض شده» استفاده کنید.",
+  ],
+  tunnelNoBoot: ["Not started at boot", "بعد از ریبوت روشن نمی‌شود"],
+  tunnelNoBootTitle: [
+    "It runs now, but a restart of the server leaves it off. Turn it off and on again to change that.",
+    "الان روشن است ولی بعد از راه‌اندازی دوبارهٔ سرور خاموش می‌ماند. برای تغییر، یک بار خاموش و روشنش کنید.",
+  ],
+  greFouOnTitle: [
+    "This tunnel travels inside UDP on this port",
+    "این تونل داخل UDP روی این پورت می‌رود",
+  ],
+  greReturnRouteOnTitle: [
+    "Replies go back through this tunnel",
+    "جواب‌ها از همین تونل برمی‌گردند",
+  ],
+  tunnelDeleteTitle: ["Delete {name}?", "{name} حذف شود؟"],
+  tunnelRestoreConfirm: [
+    "Put {name} back as saved at {time}? The tunnel restarts for a moment; its current settings are saved first.",
+    "تونل {name} به وضعیت ذخیره‌شده در {time} برگردد؟ تونل لحظه‌ای دوباره راه می‌افتد و تنظیمات فعلی‌اش اول ذخیره می‌شود.",
+  ],
+  tunnelEmpty: ["No tunnels yet", "هنوز تونلی ندارید"],
+  greEmptyHelp: [
+    "A GRE tunnel links this server with another one. Connections then leave through it.",
+    "تونل GRE این سرور را به یک سرور دیگر وصل می‌کند و اتصال‌ها از آن عبور می‌کنند.",
+  ],
+  reverseEmptyHelp: [
+    "The server abroad dials into this one, so nothing has to reach it from here. Use Quick connect above, or set up this end by hand.",
+    "در تونل معکوس سرور خارج به ورودی وصل می‌شود. از «اتصال سریع» بالا استفاده کنید یا این سمت را دستی بسازید.",
+  ],
+  grePeerHelp: [
+    "Create the same tunnel on the other server with these values.",
+    "همین تونل را روی سرور مقابل با این مقدارها بسازید.",
+  ],
+
+  // Editing and copying a reverse tunnel.
+  reverseCopyTitle: ["New tunnel from a copy", "تونل تازه از روی این تونل"],
+  reverseEditHelp: [
+    "Change anything here. The tunnel's technical name and this server's role stay.",
+    "هر چیزی را اینجا عوض کنید. نام فنی تونل و نقش این سرور ثابت می‌ماند.",
+  ],
+  reverseEditServerDesc: [
+    "The entrance address, the ports and the shared token.",
+    "آدرس ورودی، پورت‌ها و توکن مشترک.",
+  ],
+  reverseNameHelp: [
+    "Part of the tunnel's identity on both servers; it does not change later. The display name can.",
+    "بخشی از شناسهٔ تونل روی هر دو سرور است و بعداً عوض نمی‌شود؛ نام نمایشی را می‌توان عوض کرد.",
+  ],
+  reverseTokenKept: [
+    "Empty keeps the saved token. A new one must be set on the other server too.",
+    "خالی یعنی توکن ذخیره‌شده می‌ماند. توکن تازه باید روی سرور مقابل هم گذاشته شود.",
+  ],
+  tokenUnchanged: ["Unchanged", "بدون تغییر"],
+  tokenNew: ["new", "تازه"],
+  noiseKeyHelp: [
+    "The entrance's settings code fills it. It is under Other server in that tunnel's details.",
+    "با چسباندن کد تنظیمات ورودی خودش پر می‌شود. کد در جزئیات همان تونل، بخش «سرور مقابل» است.",
+  ],
+  reversePortsSame: [
+    "Must differ from the public port.",
+    "باید با پورت عمومی فرق داشته باشد.",
+  ],
+  reverseProtocolThere: [
+    "Set on the other server; this end passes both.",
+    "روی سرور مقابل تعیین می‌شود؛ این سمت هر دو را عبور می‌دهد.",
+  ],
+  reverseReadFailed: [
+    "The saved settings could not be read.",
+    "تنظیمات ذخیره‌شده خوانده نشد.",
+  ],
+  reverseReviewPeer: [
+    "After saving, the other server's settings and code open here.",
+    "بعد از ذخیره، تنظیمات و کد سرور مقابل همین‌جا باز می‌شود.",
+  ],
+  reverseChangePeer: [
+    "The other server must get the same change; until then the tunnel is down. Its new settings open after saving.",
+    "سرور مقابل هم باید همین تغییر را بگیرد و تا آن موقع تونل قطع است. بعد از ذخیره، تنظیمات تازهٔ آن باز می‌شود.",
+  ],
+  reverseChangeRestart: [
+    "The tunnel stops for a few seconds. If the new settings do not start, the previous ones come back by themselves.",
+    "تونل چند ثانیه قطع می‌شود. اگر تنظیمات تازه بالا نیاید، تنظیمات قبلی خودکار برمی‌گردد.",
+  ],
+  reverseChangeEngine: [
+    "Another engine is a new service: its health and usage history start again.",
+    "موتور تازه یک سرویس تازه است؛ سابقهٔ سلامت و مصرف آن از نو شروع می‌شود.",
+  ],
+  reverseChangeCustom: [
+    "This tunnel's file has settings made by hand or by an older release. Saving writes the standard ones.",
+    "فایل این تونل تنظیمات دستی یا قدیمی دارد. با ذخیره، تنظیمات استاندارد جای آن‌ها می‌نشیند.",
+  ],
+  reverseDeleteSaved: [
+    "This end is removed from this server. A copy is kept; Restore points can bring it back.",
+    "این سمت تونل از این سرور حذف می‌شود. نسخه‌ای از آن می‌ماند و از «نقاط بازگردانی» می‌توان آن را برگرداند.",
+  ],
+  reversePeerPublic: [
+    "Set the public port on the entrance; this server does not know it.",
+    "پورت عمومی را روی سرور ورودی تعیین کنید؛ این سرور آن را نمی‌داند.",
   ],
 } satisfies Messages;

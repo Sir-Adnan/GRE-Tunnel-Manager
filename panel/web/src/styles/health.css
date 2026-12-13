@@ -122,6 +122,39 @@
   .problem-actions {
     @apply flex flex-wrap gap-2;
   }
+  /* The server's own line: one card for all the paths it makes weak. */
+  .problem-name > strong {
+    @apply text-sm font-semibold;
+  }
+  .line-more {
+    @apply flex min-w-0 flex-col gap-3 border-t pt-3;
+    grid-column: 1 / -1;
+  }
+  .line-facts {
+    @apply grid gap-2;
+    grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  }
+  .line-facts > div {
+    @apply min-w-0 rounded-lg bg-muted/50 px-3 py-2;
+  }
+  .line-facts dt {
+    @apply text-xs text-muted-foreground;
+  }
+  .line-facts dd {
+    @apply font-semibold tabular-nums;
+  }
+  .line-facts [data-hot] dd {
+    color: var(--warning-text);
+  }
+  .line-paths {
+    @apply flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground;
+  }
+  .line-paths > button {
+    @apply max-w-full truncate rounded-md border px-2 py-1 font-medium text-foreground transition-colors hover:bg-accent;
+  }
+  .line-advice {
+    @apply flex max-w-prose list-decimal flex-col gap-1.5 ps-5 text-sm;
+  }
   @media (min-width: 64rem) {
     .problem-card {
       grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr) auto;

@@ -55,6 +55,12 @@ export function parseSpans(
   return { spans };
 }
 
+const singlePorts = (s: Span): Span[] =>
+  Array.from({ length: spanLength(s) }, (_, i) => ({
+    first: s.first + i,
+    last: s.first + i,
+  }));
+
 export const totalPorts = (spans: Span[]) =>
   spans.reduce((sum, s) => sum + spanLength(s), 0);
 
@@ -73,6 +79,14 @@ export function remoteSpans(
   if (mode === "map") {
     const parsed = parseSpans(remote, true, true);
     if (parsed.error) return { spans: [], error: parsed.error };
+    // Relays listen port by port, so a remote range of the same total size is
+    // read port by port too (model.remoteSpans does the same).
+    if (
+      parsed.spans.length !== local.length &&
+      local.every((s) => spanLength(s) === 1) &&
+      totalPorts(parsed.spans) === local.length
+    )
+      return { spans: parsed.spans.flatMap(singlePorts) };
     if (parsed.spans.length !== local.length)
       return { spans: [], error: "mapCount" };
     if (

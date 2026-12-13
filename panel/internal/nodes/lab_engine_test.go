@@ -1,88 +1,138 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
-	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/control"
 )
 
-// TestLabThroughRealRathole measures through a real rathole tunnel on
-// loopback (TCP and UDP services on one public port). It runs only where
-// GTM_LAB_ENGINES=1 and rathole is installed, as in the dev container.
-func TestLabThroughRealRathole(t *testing.T) {
-	binary, e := exec.LookPath("rathole")
-	if os.Getenv("GTM_LAB_ENGINES") != "1" || e != nil {
-		t.Skip("set GTM_LAB_ENGINES=1 with rathole installed")
+// TestLabMeasuresEveryReverseEngine runs each reverse method of the lab with
+// its real engine on loopback: the same paired settings, the configurations
+// the Bash engine renders, the trial's own path and the real measurement. It
+// runs only where GTM_LAB_ENGINES=1 and the engines are in PATH.
+func TestLabMeasuresEveryReverseEngine(t *testing.T) {
+	if os.Getenv("GTM_LAB_ENGINES") != "1" {
+		t.Skip("set GTM_LAB_ENGINES=1 with the engines in PATH")
 	}
 	labSeconds = 2
 	defer func() { labSeconds = 5 }()
-	control, public, sink := labPort(), labPort(), labPort()
-	for control == public || public == sink || control == sink {
-		public, sink = labPort(), labPort()
-	}
-	dir := t.TempDir()
-	server := fmt.Sprintf(`[server]
-bind_addr = "127.0.0.1:%d"
-[server.transport]
-type = "tcp"
-[server.services.t]
-token = "lab-token"
-type = "tcp"
-bind_addr = "127.0.0.1:%d"
-[server.services.u]
-token = "lab-token"
-type = "udp"
-bind_addr = "127.0.0.1:%d"
-`, control, public, public)
-	client := fmt.Sprintf(`[client]
-remote_addr = "127.0.0.1:%d"
-[client.transport]
-type = "tcp"
-[client.services.t]
-token = "lab-token"
-type = "tcp"
-local_addr = "127.0.0.1:%d"
-[client.services.u]
-token = "lab-token"
-type = "udp"
-local_addr = "127.0.0.1:%d"
-`, control, sink, sink)
-	for name, text := range map[string]string{"server.toml": server, "client.toml": client} {
-		if e := os.WriteFile(filepath.Join(dir, name), []byte(text), 0600); e != nil {
-			t.Fatal(e)
+	names := []string{}
+	for name, c := range labCatalog {
+		if control.PairedReverse(c.Kind) {
+			names = append(names, name)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	running := []*exec.Cmd{}
-	// Stop rathole before waiting for it.
-	defer func() {
-		cancel()
-		for _, cmd := range running {
-			_ = cmd.Wait()
-		}
-	}()
-	for _, name := range []string{"server.toml", "client.toml"} {
-		cmd := exec.CommandContext(ctx, binary, filepath.Join(dir, name))
-		if e := cmd.Start(); e != nil {
-			t.Fatal(e)
-		}
-		running = append(running, cmd)
+	sort.Strings(names)
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			c := labCatalog[name]
+			protocol := "tcp"
+			if c.UDP {
+				protocol = "both"
+			}
+			sink, public, dialed := labPort(), labPort(), labPort()
+			here := NodeChoice{ID: "local", Address: hostAddress(t)}
+			in := PairRequest{Kind: c.Kind, Entrance: here, Destination: here, ControlPort: dialed, PublicPort: public, LocalIP: "127.0.0.1", LocalPort: sink, Protocol: protocol, Transport: c.Transport}
+			entrance, exit, e := reverseEnds(in, "lab-test", time.Now())
+			if e != nil {
+				t.Fatal(e)
+			}
+			ends := [2]control.NodeSpec{{Kind: c.Kind, Reverse: entrance}, {Kind: c.Kind, Reverse: exit}}
+			target, offer := trialPath(LabResult{Kind: c.Kind, Protocol: protocol}, here, here, ends, sink, strings.Repeat("b", 64))
+			offer.Service, target.LocalService = "", ""
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			logs := &bytes.Buffer{}
+			running := []*exec.Cmd{}
+			defer func() {
+				cancel()
+				for _, cmd := range running {
+					_ = cmd.Wait()
+				}
+				if t.Failed() {
+					t.Log(logs.String())
+				}
+			}()
+			responder := &labResponder{}
+			responder.start(ctx, offer)
+			for i, r := range []control.Reverse{entrance, exit} {
+				cmd := engineProcess(t, ctx, r)
+				out := &bytes.Buffer{}
+				cmd.Stdout, cmd.Stderr = out, out
+				if e := cmd.Start(); e != nil {
+					t.Fatal(e)
+				}
+				running = append(running, cmd)
+				defer func() { logs.WriteString(r.Role + ": " + out.String() + "\n") }()
+				if i == 0 {
+					time.Sleep(300 * time.Millisecond)
+				}
+			}
+			m, e := measureLab(ctx, target)
+			if e != nil {
+				t.Fatal(e, m)
+			}
+			t.Logf("first %.1f ms, rtt %.2f ms, up %.0f, down %.0f Mbit/s", *m.SetupMS, *m.RTTMS, *m.UploadMbps, *m.DownloadMbps)
+			if *m.UploadMbps < 10 || *m.DownloadMbps < 10 || m.UploadStalled || m.DownloadStall {
+				t.Fatalf("%+v", m)
+			}
+			if c.UDP && (m.LossPercent == nil || *m.LossPercent > 10) {
+				t.Fatal("UDP was lost", m.LossPercent)
+			}
+		})
 	}
-	r := &labResponder{}
-	offer := LabOffer{ID: strings.Repeat("a", 32), Address: "127.0.0.1", Port: sink, Token: strings.Repeat("b", 64), UDP: true}
-	r.start(ctx, offer)
-	time.Sleep(2 * time.Second) // rathole connects and binds its services
-	m, e := measureLab(ctx, labTarget{Address: "127.0.0.1", Port: public, Token: offer.Token, UDP: true})
+}
+
+// engineProcess renders one end with the Bash engine and returns its command.
+func engineProcess(t *testing.T, ctx context.Context, r control.Reverse) *exec.Cmd {
+	t.Helper()
+	line, e := r.Input()
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Logf("setup %.1f ms, rtt %.2f ms, up %.0f, down %.0f Mbit/s, loss %.0f%%", *m.SetupMS, *m.RTTMS, *m.UploadMbps, *m.DownloadMbps, *m.LossPercent)
-	if *m.UploadMbps < 10 || *m.DownloadMbps < 10 || m.UploadStalled || m.DownloadStall || *m.LossPercent > 10 {
-		t.Fatalf("%+v", m)
+	dir := t.TempDir()
+	render := exec.CommandContext(ctx, "bash", "testdata/render-reverse.sh", "../../../gre.sh", dir)
+	render.Stdin = strings.NewReader(line)
+	var problems bytes.Buffer
+	render.Stderr = &problems
+	out, e := render.Output()
+	if e != nil {
+		t.Fatal(e, problems.String())
 	}
+	config := strings.TrimSpace(string(out))
+	if filepath.Dir(config) != dir {
+		t.Fatal(config)
+	}
+	binary, args := map[string]string{"frp": "frpc", "rathole": "rathole", "backhaul": "backhaul", "gost": "gost"}[r.Engine], []string{"-c", config}
+	switch {
+	case r.Engine == "frp" && r.Role == "entrance":
+		binary = "frps"
+	case r.Engine == "rathole":
+		args = []string{config}
+	case r.Engine == "gost":
+		args = []string{"-C", config}
+	}
+	return exec.CommandContext(ctx, binary, args...)
+}
+
+// hostAddress is an address of this machine the engines can bind and dial;
+// paired settings refuse loopback for the entrance.
+func hostAddress(t *testing.T) string {
+	t.Helper()
+	list, _ := net.InterfaceAddrs()
+	for _, a := range list {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() {
+			return n.IP.String()
+		}
+	}
+	t.Skip("no IPv4 address besides loopback")
+	return ""
 }

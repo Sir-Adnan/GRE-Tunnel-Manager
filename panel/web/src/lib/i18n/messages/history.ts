@@ -88,6 +88,8 @@ export const history = {
     "فایروال و مسیرهای سمت مقابل فقط از همان سرور قابل بررسی است؛ Node جفت‌شده آن‌ها را در صفحهٔ Nodeها گزارش می‌دهد.",
   ],
   diagAgain: ["Check again", "بررسی دوباره"],
+  diagLostNow: ["Now: {a} of {b} packets lost", "الان: {a} از {b} بسته گم شد"],
+  diagLostHour: ["Last hour: {p}%", "یک ساعت گذشته: {p}٪"],
   diagStatus_ok: ["OK", "سالم"],
   diagStatus_info: ["Information", "اطلاعات"],
   diagStatus_warn: ["Warning", "هشدار"],
@@ -103,6 +105,9 @@ export const history = {
   diag_route: ["Route to destination", "مسیر تا مقصد"],
   diag_destination: ["Destination reachability", "دسترسی به مقصد"],
   "diag_destination-ping": ["Destination ping", "ping مقصد"],
+  diag_loss: ["Packet loss to the destinations", "افت بسته تا مقصدها"],
+  diag_gateway: ["This server's own line", "خط خود این سرور"],
+  diag_jitter: ["Steady ping", "ثابت بودن پینگ"],
   diag_interface: ["Tunnel interface", "رابط تونل"],
   "diag_local-address": ["Local address", "آدرس محلی"],
   "diag_inner-address": ["Inner tunnel address", "آدرس داخلی تونل"],
@@ -167,6 +172,18 @@ export const history = {
   "diagFix_destination-ping": [
     "UDP cannot be probed reliably; the destination does not answer ping, which some servers block on purpose.",
     "UDP قابل بررسی دقیق نیست؛ مقصد به ping پاسخ نمی‌دهد که بعضی سرورها عمداً مسدود می‌کنند.",
+  ],
+  diagFix_loss: [
+    "The connection works but loses packets, which slows downloads and breaks up calls. When this server's own line below loses packets too, start there; otherwise try another method in the Tunnel Lab.",
+    "اتصال کار می‌کند ولی بسته گم می‌کند؛ دانلود کند و تماس قطع‌ووصل می‌شود. اگر «خط خود این سرور» هم افت دارد، اول سراغ آن بروید؛ وگرنه روش دیگری را در آزمایشگاه تونل امتحان کنید.",
+  ],
+  diagFix_gateway: [
+    "Packets are lost before they leave the datacenter. A full port, an overloaded host or a network card with one queue is the usual cause: ask the provider, or move some connections to a second server.",
+    "بسته‌ها پیش از خروج از دیتاسنتر گم می‌شوند. معمولاً پورت پر، میزبان شلوغ یا کارت شبکهٔ تک‌صفی علت آن است: از دیتاسنتر پیگیری کنید یا بخشی از اتصال‌ها را به سرور دوم ببرید.",
+  ],
+  diagFix_jitter: [
+    "The ping changes a lot from one check to the next. Calls and games suffer first; a congested line is the usual cause.",
+    "پینگ از یک بررسی تا بررسی بعدی زیاد عوض می‌شود. تماس و بازی زودتر آسیب می‌بینند؛ معمولاً خط شلوغ علت آن است.",
   ],
   diagFix_interface: [
     "The tunnel interface is missing or down. Restart the GRE service from the row menu.",

@@ -67,6 +67,8 @@ Rules sit in `chain access` (prerouting priority −160), after conntrack and be
 
 The rules apply to new connections; established ones continue. An allow list must contain at least one source of the connection's address family. A disabled connection keeps its settings but loses its rules.
 
+When an edit splits a connection into several (a port range moved to HAProxy or Realm), every part gets the access rule and the UFW opening before it starts.
+
 Each rule counts the packets it drops; the page shows the total per connection.
 
 ## Abuse protection

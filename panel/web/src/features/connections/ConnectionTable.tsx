@@ -1,5 +1,12 @@
-import { Fragment, useContext, useEffect, useRef, useState } from "react";
-import { MoreHorizontal, Pencil, Power } from "lucide-react";
+import {
+  Fragment,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { ArrowUpDown, MoreHorizontal, Pencil, Power } from "lucide-react";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import { ConnectionDetails } from "./ConnectionDetails";
 import { Button } from "@/components/ui/button";
@@ -25,6 +32,7 @@ import { engineName, number } from "@/lib/format";
 import { LocaleContext } from "@/lib/i18n";
 import { Blank, EngineGlyph, HealthMark, Status } from "@/components/shared";
 import { RouteLine } from "./RouteLine";
+import { routeColumns } from "./route-line";
 import { StatusChip } from "./StatusChip";
 import { ConnectionActions, ConnectionSwitch } from "./ConnectionActions";
 import { ConnectionToolbar } from "./ConnectionToolbar";
@@ -41,12 +49,11 @@ import {
 import { ConfigurationDialog } from "../configuration/ConfigurationDialog";
 import type { Connection, Inventory } from "@/lib/api";
 import { useT } from "@/lib/i18n";
-import { toast } from "sonner";
 import { ReorderList } from "@/components/ReorderList";
 import { ConnectionCard } from "./ConnectionCard";
 import { healthState, useConnectionTone } from "./use-connection-tone";
 import { LiveRateBadge } from "@/features/traffic/live";
-import { applyOrder, mergeOrder, useOrder } from "@/lib/order";
+import { useReorder } from "@/lib/use-reorder";
 import { ConnectionBadges } from "@/features/check/ConnectionBadges";
 import { exitGroups, pageOfGroups } from "@/lib/exit-groups";
 import { useGroupView } from "@/lib/group-view";
@@ -80,7 +87,8 @@ export function ConnectionTable({
   inventory?: Inventory;
 }) {
   const t = useT();
-  const order = useOrder("connections");
+  const reorder = useReorder("connections");
+  const reordering = reorder.active;
   const health = useHealthView().value;
   const { firewall, toneOf } = useConnectionTone(health);
   const healthOf = (id: string) => healthState(health, id);
@@ -106,16 +114,11 @@ export function ConnectionTable({
   // Phone cards show checkboxes only in selection mode (long press or
   // "Select"); the table always has them. Reordering is its own mode.
   const [selecting, setSelecting] = useState(false);
-  const [reordering, setReordering] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
-  const shown = filterConnections(
-    sortConnections(
-      applyOrder(connections, order.ids, (c) => c.id),
-      sort,
-      locale,
-    ),
-    { status, query },
-  );
+  const shown = filterConnections(sortConnections(connections, sort, locale), {
+    status,
+    query,
+  });
   const pageCount = Math.max(1, Math.ceil(shown.length / pageSize)),
     currentPage = Math.min(pageIndex, pageCount - 1),
     from = currentPage * pageSize;
@@ -202,28 +205,12 @@ export function ConnectionTable({
     stopSelecting();
     // Reordering shows the custom order; a sort would hide each move.
     if (sort !== "custom") updateParams({ sort: "" });
-    setReordering(true);
+    reorder.start();
   };
   // Reordering a filtered list moves those rows among their own positions in
-  // the full, saved order (all engines). Undo puts the previous order back.
-  async function saveOrder(next: string[]) {
-    const everything = applyOrder(
-      inventory?.connections ?? connections,
-      order.ids,
-      (c) => c.id,
-    ).map((c) => c.id);
-    const failed = (e: string) =>
-      toast.error(t("orderSaveFailed").replace("{e}", e));
-    const e = await order.save(mergeOrder(everything, shownIds, next));
-    if (e) return failed(e);
-    setReordering(false);
-    toast.success(t("orderSaved"), {
-      action: {
-        label: t("undo"),
-        onClick: () => void order.save(everything).then((e) => e && failed(e)),
-      },
-    });
-  }
+  // the full, saved order (all engines).
+  const everything = (inventory?.connections ?? connections).map((c) => c.id);
+  const columns = routeColumns(connections, t);
   async function action(operation: string, rows = picked) {
     setBusy(true);
     try {
@@ -238,11 +225,14 @@ export function ConnectionTable({
     }
   }
   return (
-    <div className="@container flex min-w-0 flex-col gap-4">
+    <div
+      className="@container flex min-w-0 flex-col gap-4"
+      style={columns as CSSProperties}
+    >
       {reordering ? (
         <ReorderList
           label={t("reorderConnections")}
-          items={shown.map((row) => ({
+          items={listed.map((row) => ({
             id: row.id,
             label: row.name,
             leading: <StatusChip tone={toneOf(row)} />,
@@ -256,12 +246,19 @@ export function ConnectionTable({
               </>
             ),
           }))}
-          onSave={saveOrder}
-          onCancel={() => setReordering(false)}
+          onSave={(next) =>
+            reorder.save(
+              everything,
+              listed.map((row) => row.id),
+              next,
+            )
+          }
+          onCancel={reorder.stop}
         />
       ) : (
         <>
           <ConnectionToolbar
+            title={t("connections")}
             query={query}
             onQuery={(q) => {
               setQuery(q);
@@ -325,7 +322,18 @@ export function ConnectionTable({
                 ? (on) => (on ? setSelecting(true) : stopSelecting())
                 : undefined
             }
-            onReorder={shown.length > 1 ? startReordering : undefined}
+            reorder={
+              shown.length > 1
+                ? [
+                    {
+                      id: "reorder",
+                      label: t("reorder"),
+                      icon: <ArrowUpDown />,
+                      onSelect: startReordering,
+                    },
+                  ]
+                : undefined
+            }
           />
 
           {shown.length === 0 ? (
@@ -400,7 +408,8 @@ export function ConnectionTable({
                 <Table className="table-fixed">
                   <colgroup>
                     <col style={{ width: 44 }} />
-                    <col style={{ width: "24%" }} />
+                    {/* A wide table gives the room of short names to the wire. */}
+                    <col className="w-[24%] @[60rem]:w-[20%]" />
                     <col />
                     <col style={{ width: 134 }} />
                     <col style={{ width: 136 }} />

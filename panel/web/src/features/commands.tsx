@@ -30,11 +30,6 @@ import { engineName } from "@/lib/format";
 import { engineFilters } from "@/lib/connection-filters";
 import type { Connection, Inventory } from "@/lib/api";
 import { densities, type Preferences } from "@/lib/preferences";
-import {
-  availableTemplates,
-  templateDraft,
-  type TemplateID,
-} from "@/lib/templates";
 
 const createEngines = ["haproxy", "realm", "nftables", "iptables"];
 
@@ -56,7 +51,7 @@ export function usePanelCommands({
   preferences: Preferences;
   setPreferences: (value: Preferences) => void;
   navigate: (page: string, params?: Record<string, string>) => void;
-  add: (engine: string, engines?: string[], template?: TemplateID) => void;
+  add: (engine: string) => void;
   edit: (connection: Connection) => void;
   duplicate: (connection: Connection) => void;
   run: (request: unknown) => Promise<void>;
@@ -93,15 +88,6 @@ export function usePanelCommands({
         keywords: `new add ${engine}`,
         icon: <Plus />,
         run: () => add(engine),
-      })),
-      ...(inventory ? availableTemplates(inventory) : []).map((id) => ({
-        id: `template-${id}`,
-        group: create,
-        label: `${t("newConnection")} · ${t(`tmpl_${id}`)}`,
-        keywords: `new template ${id} vpn`,
-        icon: <Plus />,
-        run: () =>
-          inventory && add(templateDraft(id, inventory).engine, undefined, id),
       })),
       {
         id: "arrange-dashboard",

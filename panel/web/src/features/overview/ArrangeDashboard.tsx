@@ -28,16 +28,18 @@ import {
 import { Switch } from "@/components/ui/switch";
 import {
   alwaysShown,
-  changeLayout,
   defaultLayout,
   isDefaultLayout,
   reorderSections,
   sectionsOf,
   showSection,
-  useDashboardLayout,
   type DashboardColumn,
   type DashboardSection,
 } from "@/lib/dashboard-layout";
+import {
+  useChangeLayout,
+  useDashboardLayout,
+} from "@/lib/use-dashboard-layout";
 import { useT } from "@/lib/i18n";
 import { useMoveBy } from "@/lib/use-sortable-item";
 
@@ -62,6 +64,7 @@ function Row({
   shown: boolean;
 }) {
   const t = useT();
+  const changeLayout = useChangeLayout();
   const moveBy = useMoveBy();
   const name = t(`dashSection_${section}`);
   const fixed = section === alwaysShown;
@@ -135,6 +138,7 @@ function Group({
   columns: readonly DashboardColumn[];
 }) {
   const layout = useDashboardLayout();
+  const changeLayout = useChangeLayout();
   const sections = sectionsOf(layout, columns);
   return (
     <section>
@@ -173,11 +177,11 @@ export function ArrangeDashboard({
 }) {
   const t = useT();
   const layout = useDashboardLayout();
+  const changeLayout = useChangeLayout();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         closeLabel={t("close")}
-        scrollLayout="body"
         className="arrange-dialog sm:max-w-md"
       >
         <DialogHeader>

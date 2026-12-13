@@ -1,0 +1,199 @@
+/* Servers page: the server rows, the tunnels between servers, their details
+   and the history of what was changed on two servers at once. Rows, chips and
+   route lines are the Connections list's own (components.css, route-line.css). */
+@layer components {
+  /* A server's row: address, release and load. */
+  .server-facts {
+    @apply flex max-w-full min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums;
+  }
+  .server-here {
+    @apply rounded-full px-2 text-[11px] leading-5 font-medium;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  .server-load {
+    @apply grid min-w-0 grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-x-5 gap-y-2;
+  }
+  .server-load > div {
+    @apply grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1;
+  }
+  .server-load dt {
+    @apply truncate text-xs text-muted-foreground;
+  }
+  .server-load dd {
+    @apply text-xs font-medium tabular-nums;
+  }
+  .server-load .meter {
+    @apply col-span-2;
+  }
+  .server-counts {
+    @apply flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-xs whitespace-nowrap text-muted-foreground;
+  }
+  .server-counts strong {
+    @apply font-semibold text-foreground tabular-nums;
+  }
+  .server-counts > button {
+    @apply cursor-pointer rounded-sm underline decoration-dotted underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:no-underline;
+  }
+  .server-seen {
+    @apply text-xs text-muted-foreground tabular-nums;
+  }
+  .server-card-foot {
+    @apply flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1;
+  }
+
+  /* Details: named blocks and short lists of what a server carries. */
+  .server-block {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .server-block > h3 {
+    @apply text-sm font-semibold;
+  }
+  .server-list {
+    @apply flex min-w-0 flex-col overflow-hidden rounded-xl border;
+  }
+  .server-list > li + li {
+    border-block-start: 1px solid var(--surface-line);
+  }
+  .server-list > li:not(:has(> button)),
+  .server-list > li > button {
+    @apply flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-start;
+  }
+  .server-list > li > button {
+    @apply cursor-pointer transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset;
+  }
+  .server-list-text {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+  .server-list-text strong {
+    @apply truncate text-sm font-medium;
+  }
+  .server-list-text small {
+    @apply flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground;
+  }
+
+  /* Servers that wait for their first tunnel. */
+  .link-free {
+    @apply flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-dashed p-4;
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+    background: color-mix(in srgb, var(--primary) 5%, transparent);
+  }
+  .link-free-icon {
+    @apply grid size-10 shrink-0 place-items-center rounded-lg [&_svg]:size-5;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  .link-free h2 {
+    @apply text-sm font-semibold;
+  }
+  .link-free p {
+    @apply text-xs leading-6 text-muted-foreground;
+  }
+
+  /* Both ends side by side, as the GRE form draws them. */
+  .link-sides {
+    @apply grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2;
+  }
+  .link-side {
+    @apply flex min-w-0 flex-col gap-3.5 rounded-xl border bg-background p-3.5;
+  }
+  .link-side[data-missing] {
+    @apply border-dashed;
+    border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
+  }
+  .link-side > header {
+    @apply flex min-w-0 items-center gap-2.5;
+  }
+  .link-side > header strong {
+    @apply block text-sm leading-5 font-semibold;
+  }
+  .link-side > header small {
+    @apply block text-xs leading-5 text-muted-foreground;
+  }
+  .link-side > dl {
+    @apply flex flex-col gap-1.5 text-sm;
+  }
+  .link-side > dl > div {
+    @apply flex min-w-0 flex-wrap items-baseline justify-between gap-x-4;
+  }
+  .link-side dt {
+    @apply text-xs text-muted-foreground;
+  }
+  .link-side dd {
+    @apply min-w-0 text-xs [overflow-wrap:anywhere];
+  }
+  .link-side > button {
+    @apply mt-auto self-start;
+  }
+  /* Which servers a question is about. */
+  .link-ask {
+    @apply flex flex-col overflow-hidden rounded-xl border text-sm;
+  }
+  .link-ask > li {
+    @apply flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 px-3.5 py-2.5;
+  }
+  .link-ask > li + li {
+    border-block-start: 1px solid var(--surface-line);
+  }
+  .link-ask bdi:last-child {
+    @apply min-w-0 font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground;
+  }
+
+  /* What was done on two servers, newest first. */
+  .job-history {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .job-history > li {
+    @apply relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-xl border px-4 py-3;
+    --tone: var(--success);
+    --tone-text: var(--success-text);
+  }
+  .job-history > li[data-tone="failed"] {
+    --tone: var(--warning);
+    --tone-text: var(--warning-text);
+  }
+  .job-history > li[data-tone="active"] {
+    --tone: var(--primary);
+    --tone-text: var(--primary-text);
+  }
+  .job-history > li::before {
+    content: "";
+    @apply absolute inset-y-3 start-0 w-0.5 rounded-full;
+    background: var(--tone);
+  }
+  .job-history-head {
+    @apply flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground;
+  }
+  .job-history-head strong {
+    @apply text-sm font-medium text-foreground;
+  }
+  .job-history-head time {
+    @apply ms-auto tabular-nums;
+  }
+  .job-history-state {
+    @apply text-caption font-medium;
+    color: var(--tone-text);
+  }
+  .job-history-ends {
+    @apply mt-1 flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground;
+  }
+  .job-history-ends > li {
+    @apply flex min-w-0 flex-wrap justify-between gap-x-4;
+  }
+  .job-history-ends bdi:last-child {
+    @apply min-w-0 font-mono [overflow-wrap:anywhere];
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .link-free {
+    animation: rise-in var(--motion-base) var(--ease-out) backwards;
+  }
+}
+
+@layer components {
+  /* Four filters beside the search stay in one row with the count. */
+  .connection-toolbar:has(> .connection-filter:nth-child(5))
+    > .connection-filter {
+    @apply sm:w-36;
+  }
+}

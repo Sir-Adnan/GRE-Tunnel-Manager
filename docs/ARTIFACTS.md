@@ -67,16 +67,16 @@ The v13.x scripts created the artifacts below. Current versions create only `gre
 | `/etc/systemd/system/gre-firewall.service` | v13.x fix_firewall | replays gre_firewall.sh at boot | manual only |
 | `/opt/simple_gre_script.sh` | v13.x Simple GRE | tunnel + DNAT lines for Simple mode (single instance) | `legacy-retire simple` |
 | `/etc/systemd/system/simple-gre.service` | v13.x Simple GRE | replays the above at boot | `legacy-retire simple` |
-| `/usr/local/bin/gre_custom_rules.sh` (FW_SCRIPT) | ensure_forward_service (menu 9) | literal generated iptables lines; old files can contain untracked sysctls | `legacy-retire group …` / `legacy-retire forwards` |
-| `/etc/systemd/system/gre-custom-rules.service` | ensure_forward_service | replays FW_SCRIPT at boot | same as above |
+| `/usr/local/bin/gre_custom_rules.sh` (FW_SCRIPT) | v13.x forwarding menu | literal generated iptables lines; old files can contain untracked sysctls | `legacy-retire group …` / `legacy-retire forwards` |
+| `/etc/systemd/system/gre-custom-rules.service` | v13.x forwarding menu | replays FW_SCRIPT at boot | same as above |
 | `/etc/sysctl.d/98-gre-highload.conf` | historical performance profile | old unjournaled sizing, ports, timeouts, backlogs | recognized historical retirement |
 | `/etc/modules-load.d/gre-conntrack.conf` | historical performance profile | old module-load persistence | recognized historical retirement |
 | `/usr/local/bin/gre_perf.sh` | historical performance profile | old untracked RPS + GRE NOTRACK | fingerprint-checked retirement; runtime values retained |
 | `/etc/systemd/system/gre-perf.service` | historical performance profile | old oneshot helper at boot | content-checked retirement |
-| `/etc/realm/config.toml` (+ `.bak`) | realm menu (13) | realm endpoints (TOML) | realm uninstall |
-| `/etc/systemd/system/realm.service` | realm menu | realm daemon (Restart=always, journal logging) | realm uninstall |
-| `/usr/local/bin/realm` | realm menu | realm binary (GitHub latest, arch x86_64/aarch64) | realm uninstall |
-| `/usr/local/bin/igre` | setup_shortcut; Tools menu until v1.5 | copy of gre.sh; since v1.6.0 the installer replaces a recognized copy with a three-line script that opens `gtm` | panel removal (installer's script only); otherwise manual |
+| `/etc/realm/config.toml` (+ `.bak`) | v13.x Realm menu | old Realm endpoints (TOML) | manual only |
+| `/etc/systemd/system/realm.service` | v13.x Realm menu | old Realm daemon | manual only |
+| `/usr/local/bin/realm` | engine install (panel, `--engines`); v13.x Realm menu | Realm binary; a managed install is pinned and checksum-verified | manual only |
+| `/usr/local/bin/igre` | v13.x scripts and the Tools menu until v1.5 | copy of gre.sh; since v1.6.0 the installer replaces a recognized copy with a three-line script that opens `gtm` | panel removal (installer's script only); otherwise manual |
 | `/run/gre-manager/{v4,v6}.cache` | detect_local_ips | public IP cache, 60 min TTL | menu 6, reboot (tmpfs) |
 | `/run/gre-manager/{v4,v6}.miss` | detect_local_ips | negative cache, 10 min TTL | menu 6, reboot |
 | `/etc/gre-manager/dns-cache.tsv`, `dns-ttl.tsv`, `dns-policy.tsv` | domain destinations | last addresses per name/family; the answer TTL per name/family; refresh interval (0 = follow the TTL) and mode per name (mode 600) | names no record uses are dropped at the next refresh |
@@ -101,9 +101,9 @@ The v13.x scripts created the artifacts below. Current versions create only `gre
 | filter INPUT | `-p gre -j ACCEPT` | gre_firewall.sh | gre-firewall.service |
 | mangle FORWARD | `-p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu` | gre_firewall.sh | gre-firewall.service |
 | filter FORWARD | `-m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT` (inserted) | gre_firewall.sh | gre-firewall.service |
-| nat PREROUTING | `-p tcp/udp --dport L -j DNAT --to-destination D:P` | menu 7 / menu 9 | simple-gre / gre-custom-rules |
-| nat POSTROUTING | `-o gre_simp -j MASQUERADE` (7) / `-d D -p X --dport P -j MASQUERADE` (9) | menu 7 / 9 | same |
-| filter FORWARD | `-d D -p tcp/udp --dport P -j ACCEPT` (inserted) | menu 7 / 9 | same |
+| nat PREROUTING | `-p tcp/udp --dport L -j DNAT --to-destination D:P` | v13.x Simple GRE / forwarding menu | simple-gre / gre-custom-rules |
+| nat POSTROUTING | `-o gre_simp -j MASQUERADE` (Simple GRE) / `-d D -p X --dport P -j MASQUERADE` (forwarding) | v13.x, as above | same |
+| filter FORWARD | `-d D -p tcp/udp --dport P -j ACCEPT` (inserted) | v13.x, as above | same |
 | raw PREROUTING+OUTPUT | `-p gre -j NOTRACK` | gre_perf.sh | gre-perf.service |
 | ufw | `ufw allow proto gre from any to any` | fix_firewall | ufw itself |
 
@@ -142,7 +142,7 @@ Panel-only removal uses a closed file manifest and stopped-state journal checks.
 | `/var/lib/gre-manager-panel/usage.json` | Root-only bounded record behind the Traffic charts and forecasts, mode 600; exists only while history is kept; removed with the panel |
 | `/var/lib/gre-manager-panel/audit.jsonl{,.1}` | Root-only bounded action metadata; no tokens, keys, passwords or request bodies |
 | `/var/lib/gre-manager-panel/health.json` | Root-only optional health settings, current probe state, hourly rollups and outages, mode 600; bounded by the retention setting (1–90 days, 128 targets, 1,000 outages, 32 MiB) |
-| `/var/lib/gre-manager-panel/ui-order.json` | Custom order of the connections list (set with **Reorder**), at most 1,024 IDs per list; presentation only. Older files may also hold GRE, reverse, Nodes and Overview lists, which are still accepted but no longer used |
+| `/var/lib/gre-manager-panel/ui-order.json` | Custom order of the connections, GRE, reverse and Nodes lists (set with **Reorder**) and the dashboard's sections (`dashboard`, `dashboard-hidden`), at most 1,024 IDs per list; presentation only. Older files may also hold an `overview` list, which is accepted but not used |
 | `/var/lib/gre-manager-panel/safe-change.json` | The pending safe-apply change (restore point, revision, deadline); removed when kept, reverted or cancelled |
 | `/var/lib/gre-manager-panel/maintenance.json` | Root-only maintenance settings, at most 32 plans, their schedule state and the newest 1,000 history entries, mode 600 |
 | `inet gtm_panel_metrics` | Optional separate nftables counters; removed when accounting is disabled |
@@ -172,11 +172,11 @@ The Agent reuses the matching `gtm-panel` binary and root-only Bash helper paths
 
 | Path/resource | Ownership and lifecycle |
 | --- | --- |
-| `/var/lib/gre-manager-nodes/pairs.json` | grepanel mode 600; up to 32 retained Controller jobs (including queued hub jobs with their `batch` ID), per-node outcomes and the generated reverse-tunnel tokens, rathole keys and certificate keys; back up privately |
+| `/var/lib/gre-manager-nodes/pairs.json` | grepanel mode 600; up to 32 retained Controller jobs (including queued jobs for several exits with their `batch` ID, and changes of existing tunnels), per-node outcomes and the generated reverse-tunnel tokens, rathole keys and certificate keys; back up privately |
 | `/var/lib/gre-manager-node-operations/{ID}.json` | root mode 600 in a mode-700 directory; up to 256 broker receipts with typed settings, preparation revisions, fingerprints, outcomes and leases |
 | `/var/lib/gre-manager-node-operations/broker.lock` | Exclusive process-held Linux flock; one privileged operation broker per journal |
 
-Paired GRE/FRP uses the existing unit, interface and config paths listed above. It creates no new host firewall or default-route policy. Unconfirmed resources have five-minute root-owned leases. Broker recovery runs independently of the Agent in opted-in installations, including after reboot. Recovery deletes only an unchanged, fingerprint-matching resource through the shared manager lock and normal dependency guards. Existing/new sibling GRE keepalive and FRP gateway files block paired creation or compensation because this preset does not own them. Interrupted creates or cleanup failures remain for manual inspection. Confirmed resources stay until explicit local removal, except bounded compensation of a partially confirmed job within its original authorization window. Deleting a Controller job is not a resource-delete operation. Terminal receipts are eligible for pruning 48 hours after their original authorization expires; unresolved receipts remain. Operations-mode Agents also use the existing root-only bounded `/var/lib/gre-manager-panel/audit.jsonl{,.1}` for action metadata; no request tokens or command output are written there. See [Paired connections](PAIRED-CONNECTIONS.md).
+Paired GRE/FRP uses the existing unit, interface and config paths listed above. It creates no new host firewall or default-route policy. Unconfirmed resources have five-minute root-owned leases. Broker recovery runs independently of the Agent in opted-in installations, including after reboot. Recovery deletes only an unchanged, fingerprint-matching resource through the shared manager lock and normal dependency guards. Existing/new sibling GRE keepalive and FRP gateway files block paired creation or compensation because this preset does not own them. Interrupted creates or cleanup failures remain for manual inspection. A change of an existing tunnel (v1.8.1+) keeps its way back in the receipt: the copy made under `/etc/gre-manager/backups/{gre,reverse}` and how the service ran; undoing it needs the files exactly as the change left them. Confirmed resources stay until explicit removal, except bounded compensation of a partially confirmed job within its original authorization window. Deleting a Controller job is not a resource-delete operation. Terminal receipts are eligible for pruning 48 hours after their original authorization expires; unresolved receipts remain. Operations-mode Agents also use the existing root-only bounded `/var/lib/gre-manager-panel/audit.jsonl{,.1}` for action metadata; no request tokens or command output are written there. See [Tunnels between servers](PAIRED-CONNECTIONS.md).
 
 
 A paired address change (`readdress`, v1.6.0+) creates no resource. It rewrites the `local` or `remote` token of existing owned GRE units under the same receipts and leases, and its rollback writes the previous address back only while the unit set still matches the applied fingerprint.
@@ -195,10 +195,11 @@ Units without that header are never listed or changed. Removal is refused while 
 | Resource | Ownership and lifecycle |
 | --- | --- |
 | `/etc/gre-manager/resource-names.tsv` | Optional root-managed display names; fingerprint-bound to GRE/reverse units (GRE edits, IP changes and restores move a name to the rewritten unit); locked atomic updates preserve all rows |
+| `/etc/gre-manager/backups/reverse/STAMP-SERIAL-ID-ACTION/` | Reverse restore points: every file of the instance (unit, configuration, certificate and key, WSS gateway) as it was before `update`, `delete`, `readdress` or `restore`, and its display name in `name`; **holds the token and keys**; directories mode 700, files 600, newest 60 kept; listed by the panel (`reverse-history`), put back by `reverse-restore` |
 | `/etc/gre-manager/backups/gre/STAMP-SERIAL-gre-tun-ID-ACTION.service` | GRE restore points: the unit as it was before `update`, `delete`, `readdress` or `restore`, after a `# GTM display name:` line; mode 600, newest 60 kept; read by `gre-history`, put back by `gre-restore` |
 | `/etc/gre-manager/resource-names.tsv.bak` | Previous display metadata; retained for manual recovery |
 | `/etc/gre-manager/certificates/ID.pem` | Operator-provisioned chain/private key; root:root, file 600 and directory 700; never uploaded/read back/deleted by panel operations |
-| `/var/lib/gre-manager-panel/metrics.json` | Existing ledger extended with cycle baselines, customer policies, bounded optional histories and completed cycle summaries; removed with the panel |
+| `/var/lib/gre-manager-panel/metrics.json` | Existing ledger extended with cycle baselines, customer policies, bounded optional histories, completed cycle summaries and the last known name, engine and port of each counted item (`known`); removed with the panel |
 
 Routing remains inside the existing generated per-connection HAProxy config/unit. The v4 TSV record is included in the existing snapshots and recovery. Extended Realm options remain inside existing v3 records/configs. No additional service, database, firewall table, agent protocol or public privileged listener is created for these features. Panel-only removal preserves connection records, display metadata, their backups and operator routing certificates.
 

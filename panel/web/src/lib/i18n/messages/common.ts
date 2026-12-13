@@ -80,21 +80,12 @@ export const common = {
     "ذخیره شد، اما فهرست سرور به‌روز نشد. پیش از تغییر بعدی، فهرست را به‌روز کنید.",
   ],
   previewAll: ["Preview all configurations", "پیش‌نمایش همهٔ کانفیگ‌ها"],
-  copyManually: [
-    "Select and copy the text manually.",
-    "متن را انتخاب و دستی کپی کنید.",
-  ],
   copyFailed: [
     "Your browser blocked copying. Select the text and copy it manually.",
     "مرورگر اجازهٔ کپی نداد. متن را انتخاب و دستی کپی کنید.",
   ],
   command: ["Command", "دستور"],
   copyCommand: ["Copy command", "کپی دستور"],
-  controllerSetupTitle: [
-    "Enable server management",
-    "راه‌اندازی مدیریت سرورها",
-  ],
-  controllerRequired: ["Connect other servers", "اتصال سرورهای دیگر"],
   viewConfig: ["View configuration", "مشاهدهٔ کانفیگ"],
   config_matches: ["Manager file matches", "فایل مدیر هماهنگ است"],
   config_different: ["Saved file differs", "فایل ذخیره‌شده متفاوت است"],
@@ -104,7 +95,6 @@ export const common = {
   ],
   config_generated: ["Generated preview", "پیش‌نمایش تولیدشده"],
   config_saved: ["Saved managed file", "فایل ذخیره‌شدهٔ مدیر"],
-  profileApplied: ["Preset selected", "پریست انتخاب شد"],
   retries: ["Connect retries", "تعداد تلاش برای اتصال"],
 
   confirm: ["Confirm", "تأیید"],
@@ -126,7 +116,6 @@ export const common = {
   ],
   feature_source_hash: ["Stable source-IP hash", "نگاشت پایدار آی‌پی مبدأ"],
 
-  usageCycles: ["Usage & cycles", "مصرف و دوره‌ها"],
   feature_sni_routing: ["Exact SNI routing", "مسیر‌دهی دقیق SNI"],
   feature_http_routing: [
     "HTTP Host / path routes",
@@ -162,7 +151,6 @@ export const common = {
   ],
   plain: ["Plain TCP", "اتصال TCP ساده"],
   ws: ["WebSocket · TCP only", "وب‌سوکت · فقط TCP"],
-  withinQuota: ["Within quota", "زیر سقف مصرف"],
   lifetimeUsage: ["Lifetime recorded", "مصرف ثبت‌شدهٔ کل"],
   compat_pinned: ["Pinned version", "نسخهٔ انتخاب‌شدهٔ پروژه"],
   compat_native_required: ["Native check required", "نیازمند بررسی موتور"],
@@ -300,11 +288,6 @@ export const common = {
     "This confirmed resource is outside its compensation window. Inspect and manage it locally.",
     "مهلت بازگشت هماهنگ این منبع تأییدشده تمام شده است. آن را روی سرور بررسی و مدیریت کنید.",
   ],
-  nodeTransportTitle: ["How servers connect", "روش ارتباط سرورها"],
-  nodeTransportGuide: [
-    "Agents initiate HTTPS requests with JSON messages, not gRPC or WebSocket. Enrollment uses a hidden one-time code; later requests use mutual TLS certificates. No inbound management port is opened on the Agent. Read-only is the default; paired operations need --operations. Tunnel engines and their traffic ports still need initial local setup.",
-    "ایجنت با درخواست HTTPS و پیام JSON به پنل وصل می‌شود؛ از gRPC یا WebSocket استفاده نمی‌شود. ثبت اولیه با کد مخفی یک‌بارمصرف است و ارتباط بعدی با گواهی دوطرفه انجام می‌شود. پورت ورودی مدیریت روی ایجنت باز نمی‌شود. حالت پیش‌فرض فقط مشاهده است؛ عملیات هماهنگ به گزینهٔ ‎--operations نیاز دارد. موتور تونل و پورت‌های ترافیک آن همچنان به آماده‌سازی اولیه نیاز دارند.",
-  ],
   type: ["Connection type", "نوع اتصال"],
   pairCode_receipt_capacity: [
     "The root operation journal is full; inspect retained receipts.",
@@ -393,33 +376,9 @@ export const common = {
   node_degraded: ["Inventory unavailable", "اطلاعات در دسترس نیست"],
   help: ["Help", "راهنما"],
   toggleSidebar: ["Toggle navigation", "باز و بسته‌کردن منو"],
-  connectionEngine: ["Tunnel engine", "موتور اتصال"],
-  proxyGuide: ["PROXY protocol guide", "راهنمای هدر PROXY"],
   collecting: ["Collection active", "ثبت مصرف فعال است"],
   collectionPaused: ["Collection paused", "ثبت مصرف خاموش است"],
-  trafficTableHelp: [
-    "Received, sent and total usage are shown separately for each tunnel or port.",
-    "حجم دریافت، ارسال و مجموع برای هر تونل یا پورت جدا نمایش داده می‌شود.",
-  ],
   waitingSample: ["Waiting for the first sample", "در انتظار اولین نمونه"],
-  waitingSampleHelp: [
-    "Collection is enabled. Refresh after the sampling interval; the first sample may establish a baseline.",
-    "ثبت روشن است؛ پس از فاصلهٔ نمونه‌برداری به‌روزرسانی کنید. اولین نمونه ممکن است فقط مبنای شمارش را ثبت کند.",
-  ],
-  counterSourceHelp: [
-    "The measurement method does not change the tunnel engine. HAProxy and Realm usage can also be measured with nftables.",
-    "روش شمارش، موتور تونل را تغییر نمی‌دهد؛ مصرف HAProxy و Realm هم می‌تواند با nftables اندازه‌گیری شود.",
-  ],
-  separateTotals: [
-    "Totals remain per connection. GRE and forwarded bytes may overlap, so no combined total is calculated.",
-    "مجموع هر اتصال جداست؛ حجم GRE و فوروارد ممکن است هم‌پوشانی داشته باشد و با هم جمع نمی‌شود.",
-  ],
-  sessionChartHelp: [
-    "Cumulative usage from samples fetched during this visit. No history is invented or stored in the browser.",
-    "حجم تجمعی از نمونه‌های دریافت‌شده در همین بازدید؛ تاریخچهٔ ساختگی یا ذخیره‌سازی در مرورگر وجود ندارد.",
-  ],
-  chartWaiting: ["A chart needs two samples", "برای نمودار دو نمونه لازم است"],
-  sessionSamples: ["samples in this visit", "نمونه در این بازدید"],
   tcp_timeout: ["TCP connect timeout (s)", "مهلت اتصال TCP؛ ثانیه"],
   udp_timeout: ["UDP association timeout (s)", "مهلت نشست UDP؛ ثانیه"],
   tcp_keepalive: ["TCP keepalive interval (s)", "فاصلهٔ نگه‌داشتن TCP؛ ثانیه"],
@@ -445,8 +404,6 @@ export const common = {
   settings: ["Settings", "تنظیمات"],
   components: ["Tunnel engines", "موتورهای تونل"],
   workspace: ["Workspace", "فضای مدیریت"],
-  infrastructure: ["Infrastructure", "زیرساخت"],
-  preferences: ["Preferences", "تنظیمات"],
   newConnection: ["New connection", "اتصال جدید"],
   refresh: ["Refresh", "به‌روزرسانی"],
   search: ["Search connections…", "جست‌وجوی اتصال‌ها…"],
@@ -472,10 +429,6 @@ export const common = {
   review: ["Review changes", "بازبینی تغییرات"],
   back: ["Back", "بازگشت"],
   close: ["Close", "بستن"],
-  subtitle: [
-    "A clear view of your tunnels, ports and destinations.",
-    "تونل‌ها، پورت‌ها و مقصدها را یک‌جا مدیریت کنید.",
-  ],
   recent: ["Your connections", "اتصال‌های شما"],
   quiet: ["Built to stay out of the way.", "مدیریت سبک، کنترل کامل."],
   emptyTitle: [
@@ -493,8 +446,6 @@ export const common = {
   interface: ["Network interface", "رابط شبکه"],
   default: ["Default", "پیش‌فرض"],
   balanced: ["Balanced", "متعادل"],
-  vpn: ["Long-lived VPN connections", "اتصال‌های طولانی VPN"],
-  lean: ["Low resource usage", "مصرف منابع کمتر"],
   custom: ["Custom", "سفارشی"],
   seconds: ["seconds", "ثانیه"],
   single: ["Single destination", "یک مقصد"],
@@ -584,14 +535,6 @@ export const common = {
   sent: ["Sent", "ارسال"],
   total: ["Total", "مجموع"],
   lastSample: ["Last sample", "آخرین نمونه"],
-  noTraffic: [
-    "Collection is off. No background traffic sampling is running.",
-    "ثبت خاموش است؛ نمونه‌برداری ترافیک در پس‌زمینه انجام نمی‌شود.",
-  ],
-  metricsNote: [
-    "Network-layer bytes, not billing or application payload. GRE and forwarded traffic can overlap; their totals are kept separate. Reverse usage is available on public entrance ports.",
-    "این آمار بایت‌های لایهٔ شبکه است، نه صورتحساب یا حجم خالص برنامه. حجم GRE و فوروارد ممکن است هم‌پوشانی داشته باشد و جدا نمایش داده می‌شود. آمار تونل معکوس برای پورت‌های عمومی سرور ورودی ارائه می‌شود.",
-  ],
   entrance: ["Entrance (public server)", "ورودی؛ سرور عمومی"],
   tunnel: [
     "Tunnel idle timeout · seconds; 0 keeps default",

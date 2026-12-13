@@ -223,6 +223,15 @@ func TestOrderSafeChangeAndProtection(t *testing.T) {
 			t.Fatal(bad)
 		}
 	}
+	// The dashboard layout is kept beside the lists; an empty list is removed.
+	for _, ids := range [][]string{{"map", "server"}, {}} {
+		if _, e := m.order(Request{Action: "ui-order-save", Order: OrderInput{List: "dashboard-hidden", IDs: ids}}); e != nil {
+			t.Fatal(e)
+		}
+		if saved := o.readOrder(); len(saved["dashboard-hidden"]) != len(ids) || len(saved["connections"]) != 2 {
+			t.Fatal(saved)
+		}
+	}
 	// Protection: monitor off + notify off on an existing connection.
 	if _, e := m.Execute(context.Background(), Request{Action: "health-protect", Selected: []Selection{{ID: "F000001"}}, Protect: &Protection{Monitor: false, Notify: false, EnableHealth: true}}); e != nil {
 		t.Fatal(e)

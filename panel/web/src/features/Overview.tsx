@@ -10,8 +10,12 @@ import { connectionBadges } from "@/features/check/badges";
 import { isProblem } from "@/features/health/filter";
 import { useLoaded } from "@/features/operations/hooks";
 import type { Listing } from "@/features/nodes/types";
-import { useDashboardLayout } from "@/lib/dashboard-layout";
+import {
+  useAdoptBrowserLayout,
+  useDashboardLayout,
+} from "@/lib/use-dashboard-layout";
 import { useT } from "@/lib/i18n";
+import { applyOrder, inventoryIds } from "@/lib/order-list";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import type { Connection, Inventory } from "@/lib/api";
 import { ArrangeDashboard } from "./overview/ArrangeDashboard";
@@ -53,21 +57,31 @@ export function Overview({
   const t = useT();
   const { params, updateParams } = usePanelRoute();
   const layout = useDashboardLayout();
+  useAdoptBrowserLayout();
   const [columns, setColumns] = useState(false);
   const { value: health, reload: reloadHealth } = useHealthView();
   const { firewall, toneOf } = useConnectionTone(health);
+  // Health in the order of the lists, like everything else here.
+  const owners = applyOrder(
+    health?.owners ?? [],
+    inventoryIds(inventory),
+    (o) => o.owner,
+  );
   // Names and presence of far servers on the map; nothing without Nodes.
   const { value: nodes } = useLoaded<Listing>("nodes", (v) =>
     v?.enabled ? 60 : 0,
   );
   const issues = attentionItems({
     ...inventory,
-    failing: health?.settings.enabled ? health.owners.filter(isProblem) : [],
+    failing: health?.settings.enabled ? owners.filter(isProblem) : [],
     load: health?.load?.map(({ resource, percent }) => ({
       id: resource,
       name: t(`load_${resource}`),
       percent,
     })),
+    line: health?.line?.trouble
+      ? { name: t("lineTitle"), key: `attention_line_${health.line.trouble}` }
+      : undefined,
     blocked: inventory.connections.flatMap((c) =>
       connectionBadges(c, firewall)
         .filter((b) => b.tone === "problem")
@@ -179,7 +193,9 @@ export function Overview({
                 navigate={navigate}
               />
             ),
-            health: <HealthStrip view={health} navigate={navigate} />,
+            health: (
+              <HealthStrip view={health} owners={owners} navigate={navigate} />
+            ),
           }}
         />
         <ArrangeDashboard

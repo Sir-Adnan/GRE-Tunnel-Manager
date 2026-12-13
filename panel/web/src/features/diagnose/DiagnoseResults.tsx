@@ -6,7 +6,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { milliseconds, stamp } from "@/features/health/format";
-import { orderChecks, type DiagnoseReport } from "./order";
+import {
+  lossFigures,
+  orderChecks,
+  type DiagnoseReport,
+  type LossFigures,
+} from "./order";
 
 const icons = {
   ok: CircleCheck,
@@ -14,6 +19,31 @@ const icons = {
   warn: TriangleAlert,
   fail: CircleAlert,
 } as const;
+
+/** Lost packets in words: what this check counted, and the last hour. */
+function LossText({ figures }: { figures: LossFigures }) {
+  const t = useT();
+  const parts = [
+    figures.lost &&
+      t("diagLostNow")
+        .replace("{a}", figures.lost)
+        .replace("{b}", figures.sent ?? ""),
+    figures.hour && t("diagLostHour").replace("{p}", figures.hour),
+  ].filter(Boolean);
+  return (
+    <span className="text-xs text-muted-foreground tabular-nums">
+      {figures.address && (
+        <>
+          <bdi dir="ltr" className="font-mono">
+            {figures.address}
+          </bdi>
+          {parts.length > 0 && " · "}
+        </>
+      )}
+      {parts.join(" · ")}
+    </span>
+  );
+}
 
 export function DiagnoseResults({
   report,
@@ -69,6 +99,7 @@ export function DiagnoseResults({
       <ol className="diag-list">
         {orderChecks(report.checks).map((c, i) => {
           const Icon = icons[c.status];
+          const figures = lossFigures(c);
           return (
             <li key={c.key + i} className="diag-check" data-status={c.status}>
               <Icon className="diag-icon" aria-hidden />
@@ -83,7 +114,8 @@ export function DiagnoseResults({
                     </span>
                   )}
                 </span>
-                {c.detail && (
+                {figures && <LossText figures={figures} />}
+                {c.detail && !figures && (
                   <code dir="ltr" className="diag-detail">
                     {c.detail}
                   </code>

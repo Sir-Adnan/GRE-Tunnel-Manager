@@ -257,7 +257,7 @@ gtm_pair_api() {
                     if [[ $operation == pair-verify ]]; then result=0
                     elif [[ $id == gre-tun-* ]]; then
                         gtm_link_delete "${id#gre-tun-}"; result=$?
-                    else gtm_reverse_delete "$id"; result=$?; fi
+                    else gtm_reverse_remove "$id"; result=$?; fi
                 fi
             fi;;
     esac

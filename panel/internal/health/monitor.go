@@ -108,12 +108,27 @@ func (r Result) samples() (sent, lost int) {
 }
 
 // Point is one recent check; R < 0 marks a failed check. J is the jitter
-// measured inside the check and L the percentage of its pings that were lost.
+// measured inside the check, L the percentage of its packets that were lost
+// and S how many it sent (absent for one packet).
 type Point struct {
 	T int64    `json:"t"`
 	R float64  `json:"r"`
 	J *float64 `json:"j,omitempty"`
 	L float64  `json:"l,omitempty"`
+	S int      `json:"s,omitempty"`
+}
+
+// packets returns the sent and lost packets of one check.
+func (p Point) packets() (sent, lost int) {
+	sent = max(1, p.S)
+	if p.R < 0 {
+		return sent, sent
+	}
+	if p.S == 0 && p.L > 0 {
+		// Recorded before S existed, as a burst of pings.
+		sent = BurstPings
+	}
+	return sent, int(math.Round(p.L * float64(sent) / 100))
 }
 
 type TargetState struct {
@@ -207,6 +222,7 @@ type Monitor struct {
 	data  state
 	host  *HostSnapshot
 	load  loadWatch
+	line  lineWatch
 	dirty bool
 	saved time.Time
 }
@@ -291,6 +307,7 @@ func (m *Monitor) Configure(now time.Time, s Settings, revision uint64) error {
 		}
 		m.host = nil
 		m.load = loadWatch{}
+		m.line = lineWatch{}
 	}
 	m.data.Settings = s
 	m.data.Revision++
@@ -411,6 +428,9 @@ func (m *Monitor) apply(st *TargetState, r Result, now time.Time) bool {
 	}
 	point := Point{T: now.Unix(), R: -1}
 	sent, lost := r.samples()
+	if sent > 1 {
+		point.S = sent
+	}
 	if r.OK {
 		point.R = round1(r.RTT)
 		point.L = round1(100 * float64(lost) / float64(sent))

@@ -381,8 +381,11 @@ export function Blank({
   onAdd,
   filtered = false,
   onReset,
+  empty = { title: "emptyTitle", help: "emptyDesc", add: "newConnection" },
 }: {
   onAdd: () => void;
+  /** Message keys for a list that is empty without any filter. */
+  empty?: { title: string; help: string; add: string };
   filtered?: boolean;
   onReset?: () => void;
 }) {
@@ -393,15 +396,15 @@ export function Blank({
         <EmptyMedia variant="icon">
           <Network />
         </EmptyMedia>
-        <EmptyTitle>{t(filtered ? "noMatch" : "emptyTitle")}</EmptyTitle>
+        <EmptyTitle>{t(filtered ? "noMatch" : empty.title)}</EmptyTitle>
         <EmptyDescription>
-          {t(filtered ? "noMatchesHelp" : "emptyDesc")}
+          {t(filtered ? "noMatchesHelp" : empty.help)}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button onClick={filtered && onReset ? onReset : onAdd}>
           <Plus data-icon="inline-start" />
-          {t(filtered && onReset ? "clearFilters" : "newConnection")}
+          {t(filtered && onReset ? "clearFilters" : empty.add)}
         </Button>
       </EmptyContent>
     </Empty>

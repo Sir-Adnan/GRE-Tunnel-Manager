@@ -13,11 +13,12 @@ export type AttentionItem = {
     | "address"
     | "health"
     | "firewall"
-    | "load";
+    | "load"
+    | "line";
   id: string;
   name: string;
   /** systemd state for services; the missing engine for "engine" items; "addressGone" for addresses;
-   * a health status for failing checks; a message key for firewall findings; the average percent for load. */
+   * a health status for failing checks; a message key for firewall findings and the server's line; the average percent for load. */
   detail: string;
 };
 
@@ -45,6 +46,8 @@ type Inputs = {
   failing?: { owner: string; name: string; status: string }[];
   /** What on the server itself has been busy for minutes (processor, memory, disk). */
   load?: { id: string; name: string; percent: number }[];
+  /** The server's own line loses packets: its name and the message that says where. */
+  line?: { name: string; key: string };
   /** Connections the firewall stops, with the message that says how. */
   blocked?: { id: string; name: string; key: string }[];
 };
@@ -56,6 +59,7 @@ export function attentionItems({
   host,
   failing = [],
   load = [],
+  line,
   blocked = [],
 }: Inputs): AttentionItem[] {
   const items: AttentionItem[] = [];
@@ -115,6 +119,8 @@ export function attentionItems({
         name: f.name,
         detail: f.status,
       });
+  if (line)
+    items.push({ kind: "line", id: "line", name: line.name, detail: line.key });
   for (const l of load)
     items.push({
       kind: "load",

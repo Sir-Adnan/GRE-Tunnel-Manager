@@ -62,7 +62,9 @@ function Row({
           </span>
           {item.leading}
           <span className="reorder-text">
-            <span className="bidi-name truncate font-medium">{item.label}</span>
+            <span className="bidi-name max-w-full self-start truncate font-medium">
+              {item.label}
+            </span>
             {item.meta && <span className="reorder-meta">{item.meta}</span>}
           </span>
           <ActionMenu

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Pencil } from "lucide-react";
 import { ActionButton } from "@/components/help";
 import { Blank, EngineGlyph, Status } from "@/components/shared";
@@ -8,6 +9,7 @@ import type { Connection } from "@/lib/api";
 import type { Tone } from "@/lib/connection-tone";
 import type { HealthView } from "@/features/operations/types";
 import { RouteLine } from "./RouteLine";
+import { routeColumns } from "./route-line";
 import { StatusChip } from "./StatusChip";
 
 // The dashboard's connection list is a quick scan, not a second CRUD
@@ -31,9 +33,14 @@ export function ConnectionSummary({
 }) {
   const t = useT();
   if (!connections.length) return <Blank onAdd={onAdd} />;
+  const rows = connections.slice(0, limit);
   return (
-    <ul className="dash-conn-list" aria-label={t("recent")}>
-      {connections.slice(0, limit).map((row) => {
+    <ul
+      className="dash-conn-list"
+      aria-label={t("recent")}
+      style={routeColumns(rows, t) as CSSProperties}
+    >
+      {rows.map((row) => {
         const tone = toneOf(row);
         return (
           <li key={row.id} className="dash-conn-row">

@@ -109,12 +109,18 @@ export function isReverseEngine(value: string): value is ReverseEngine {
 
 /**
  * The transports one setup can make: this server alone (default) or both
- * servers through the hub (paired).
+ * servers through the hub (paired). An edit also keeps the saved one.
  */
-export function transportsOf(engine: string, paired = false): Transport[] {
+export function transportsOf(
+  engine: string,
+  paired = false,
+  saved = "",
+): Transport[] {
   if (!isReverseEngine(engine)) return [];
   const skip = paired ? "single" : "paired";
-  return TRANSPORTS[engine].filter((item) => item.only !== skip);
+  return TRANSPORTS[engine].filter(
+    (item) => item.only !== skip || item.value === saved,
+  );
 }
 
 /** rathole presets and older callers say "tcp" (or nothing) for Noise. */
@@ -174,6 +180,14 @@ export function protocolFor(
  */
 export function targetOn(engine: string): "entrance" | "destination" {
   return engine === "backhaul" ? "entrance" : "destination";
+}
+
+/**
+ * Whether this end's configuration holds the entrance's public port. The
+ * destinations of rathole and Backhaul only dial the control port.
+ */
+export function holdsPublicPort(engine: string, role: string): boolean {
+  return role === "entrance" || engine === "frp" || engine === "gost";
 }
 
 export function engineDefaults(engine: string) {
@@ -254,6 +268,10 @@ export type ReverseDraft = {
   mux: boolean;
   token: string;
   group: string;
+  /** The public key of a Noise entrance, once it has one. */
+  key?: string;
+  /** Settings this end does not know ("public", "protocol"). */
+  unknown?: readonly string[];
 };
 
 /**
@@ -270,17 +288,29 @@ export function peerSettings(draft: ReverseDraft): [string, string][] {
     ["controlPort", String(draft.control)],
   ];
   // Backhaul's destination has no public port; every other end shares it.
-  if (draft.engine !== "backhaul" || role === "entrance")
+  const known = (key: string) => !draft.unknown?.includes(key);
+  if ((draft.engine !== "backhaul" || role === "entrance") && known("public"))
     rows.push(["publicPort", String(draft.public)]);
   rows.push(["transport", transportLabel(draft.engine, draft.transport)]);
-  if (draft.engine !== "backhaul" || role === "entrance")
+  if ((draft.engine !== "backhaul" || role === "entrance") && known("protocol"))
     rows.push(["protocol", draft.protocol]);
   if (draft.engine === "frp") {
     rows.push(["mux", draft.mux ? "on" : "off"]);
     if (role === "destination") rows.push(["group", draft.group]);
   }
   rows.push(["token", draft.token]);
+  if (noiseKeyFor(draft)) rows.push(["noiseKey", draft.key!]);
   return rows;
+}
+
+/** A Noise destination needs the entrance's public key; nothing else does. */
+export function noiseKeyFor(draft: ReverseDraft): boolean {
+  return Boolean(
+    draft.key &&
+    draft.engine === "rathole" &&
+    draft.role === "entrance" &&
+    normalTransport("rathole", draft.transport) === "noise",
+  );
 }
 
 /** Does the other server set the service target itself? */

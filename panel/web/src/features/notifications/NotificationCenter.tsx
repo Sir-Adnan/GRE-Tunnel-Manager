@@ -12,12 +12,13 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { errorMessage, LocaleContext, useT } from "@/lib/i18n";
@@ -99,7 +100,7 @@ function EventItem({
   );
 }
 
-/** Header bell and the notification sheet. */
+/** Header bell and the notification dialog. */
 export function NotificationCenter({
   navigate,
 }: {
@@ -149,16 +150,14 @@ export function NotificationCenter({
           </span>
         )}
       </Button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent
-          side={locale === "fa" ? "left" : "right"}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
           closeLabel={t("close")}
-          className="ntf-sheet data-[side=left]:w-[min(92vw,28rem)] data-[side=right]:w-[min(92vw,28rem)] data-[side=left]:sm:max-w-md data-[side=right]:sm:max-w-md"
-          dir={locale === "fa" ? "rtl" : "ltr"}
+          className="dialog-steady sm:max-w-xl"
         >
-          <SheetHeader className="ntf-head">
-            <SheetTitle>{t("notifications")}</SheetTitle>
-            <SheetDescription>{t("ntfIntro")}</SheetDescription>
+          <DialogHeader>
+            <DialogTitle>{t("notifications")}</DialogTitle>
+            <DialogDescription>{t("ntfIntro")}</DialogDescription>
             <div className="ntf-toolbar">
               <ToggleGroup
                 type="single"
@@ -209,8 +208,8 @@ export function NotificationCenter({
                 </Button>
               </div>
             </div>
-          </SheetHeader>
-          <div className="ntf-scroll">
+          </DialogHeader>
+          <DialogBody>
             {events.length === 0 ? (
               <div className="ntf-empty">
                 <BellOff aria-hidden />
@@ -228,9 +227,9 @@ export function NotificationCenter({
                 </section>
               ))
             )}
-          </div>
-        </SheetContent>
-      </Sheet>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

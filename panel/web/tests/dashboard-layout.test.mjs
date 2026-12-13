@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  browserLayout,
   dashboardSections,
   defaultLayout,
   isDefaultLayout,
@@ -15,17 +16,15 @@ import {
 } from "../src/features/health/load-limits.ts";
 
 test("nothing stored, or damaged, is the default layout", () => {
-  for (const stored of [null, "", "{", "[]", '"x"', '{"order":5}'])
-    assert.ok(isDefaultLayout(parseLayout(stored)), String(stored));
+  for (const saved of [{}, { order: 5 }, { order: [], hidden: "map" }])
+    assert.ok(isDefaultLayout(parseLayout(saved)), JSON.stringify(saved));
 });
 
 test("unknown and repeated names are dropped; a missing section follows its default neighbour", () => {
-  const layout = parseLayout(
-    JSON.stringify({
-      order: ["health", "gone", "figures", "health", "server", "connections"],
-      hidden: ["map", "gone", "attention"],
-    }),
-  );
+  const layout = parseLayout({
+    order: ["health", "gone", "figures", "health", "server", "connections"],
+    hidden: ["map", "gone", "attention"],
+  });
   assert.deepEqual(layout.order, [
     "health",
     "figures",
@@ -56,7 +55,14 @@ test("a column moves its own sections and leaves the others in place", () => {
     "attention",
   ]);
   assert.deepEqual(sectionsOf(next, ["main"]), ["map", "connections"]);
-  assert.deepEqual(parseLayout(JSON.stringify(next)), next);
+  assert.deepEqual(parseLayout(next), next);
+});
+
+test("a layout from an older browser is taken over only when it was changed", () => {
+  for (const stored of [null, "", "{", "[]", '"x"', JSON.stringify(defaultLayout)])
+    assert.equal(browserLayout(stored), undefined, String(stored));
+  const own = showSection(defaultLayout, "map", false);
+  assert.deepEqual(browserLayout(JSON.stringify(own)), own);
 });
 
 test("hiding is undone by showing", () => {

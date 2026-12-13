@@ -99,17 +99,12 @@ export function Destinations({
         <span className="route-address">
           <Endpoint ip={first.ip} port={first.port} />
         </span>
-        {(targets.length > 1 || ping) && (
-          <span className="route-meta">
-            {ping}
-            {targets.length > 1 && (
-              <>
-                <TargetDots states={states} />
-                <TargetsNote connection={connection} states={states} />
-              </>
-            )}
-          </span>
-        )}
+        {/* Every row has this line, so addresses stand at one height. */}
+        <span className="route-meta">
+          {ping}
+          <TargetDots states={states} />
+          <TargetsNote connection={connection} states={states} />
+        </span>
       </span>
     </>
   );
@@ -215,7 +210,7 @@ export function Destinations({
   );
 }
 
-/** "6 destinations · Round robin", or how many of them are out. */
+/** "6 destinations, Round robin", "One destination", or how many are out. */
 function TargetsNote({
   connection,
   states,
@@ -235,9 +230,12 @@ function TargetsNote({
           .replace("{m}", total)}
       </span>
     );
+  if (states.length === 1) return <span>{t("routeOneTarget")}</span>;
+  // Two parts: where the line is short, the policy goes and the count stays.
   return (
-    <span>
-      {t("routeTargets").replace("{n}", total)} · {t(connection.strategy)}
-    </span>
+    <>
+      <span>{t("routeTargets").replace("{n}", total)}</span>
+      <span>· {t(connection.strategy)}</span>
+    </>
   );
 }

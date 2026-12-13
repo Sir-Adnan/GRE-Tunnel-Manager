@@ -127,11 +127,7 @@ export function TunnelWizard({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        closeLabel={t("close")}
-        scrollLayout="body"
-        className="dialog-shell sm:max-w-3xl"
-      >
+      <DialogContent closeLabel={t("close")} className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("guideTitle")}</DialogTitle>
           <DialogDescription>

@@ -26,7 +26,7 @@ func (d *Demo) backup(_ context.Context, r Request) (json.RawMessage, error) {
 			}
 		}
 		defaults := DefaultSnapshotSettings()
-		doc.Settings = &recoverySettings{Snapshots: &defaults}
+		doc.Settings = &recoverySettings{Snapshots: &defaults, Order: d.extras().order}
 		if r.Backup.IncludeTraffic {
 			doc.Traffic = &d.metrics
 		}
@@ -70,6 +70,9 @@ func (d *Demo) backup(_ context.Context, r Request) (json.RawMessage, error) {
 	for _, p := range doc.DNSPolicies {
 		d.extras().policies[p.Name] = p
 	}
+	if r.Backup.IncludeSettings && doc.Settings != nil && len(doc.Settings.Order) > 0 {
+		d.extras().order = doc.Settings.Order
+	}
 	d.counter = doc.Counter
 	for i := range d.inventory.Connections {
 		c := &d.inventory.Connections[i]
@@ -86,6 +89,9 @@ func (d *Demo) backup(_ context.Context, r Request) (json.RawMessage, error) {
 		}
 	}
 	// Simulate restored resource inventory without making host files.
+	if d.configs == nil {
+		d.configs = map[string]string{}
+	}
 	for _, r := range doc.Resources {
 		resource := Resource{Name: r.Name, Configured: true, Status: "inactive", Boot: "disabled"}
 		if d.restored.Activate && r.on() {
@@ -98,12 +104,13 @@ func (d *Demo) backup(_ context.Context, r Request) (json.RawMessage, error) {
 			resource.Role = g.Role
 			resource.ReturnRoute, resource.FOUPort = g.ReturnRoute, g.FOUPort
 		} else {
-			resource.ID = "gtm-" + r.Reverse.Engine + "-" + r.Reverse.Role + "-" + r.Reverse.Name
-			resource.Engine = r.Reverse.Engine
-			resource.Role = r.Reverse.Role
-			if r.Reverse.Role == "entrance" {
-				resource.Bind, resource.Port, resource.Protocol = r.Reverse.Host, r.Reverse.Public, r.Reverse.Protocol
+			saved := demoReverseResource(*r.Reverse)
+			saved.Status, saved.Boot = resource.Status, resource.Boot
+			if resource.Name != "" {
+				saved.Name = resource.Name
 			}
+			resource = saved
+			d.configs[resource.ID] = demoReverseConfig(*r.Reverse)
 		}
 		resource.Revision = model.Revision("demo unit "+resource.ID) + ":-"
 		if resource.Name == "" {
@@ -206,13 +213,9 @@ func (d *Demo) demoBackupResource(resource Resource) (BackupResource, bool) {
 		out.GRE = &GRE{ID: id, Role: resource.Role, Bind: resource.Bind, Remote: resource.Remote, MTU: resource.MTU, Inner: resource.Inner, ReturnRoute: resource.ReturnRoute, FOUPort: resource.FOUPort}
 		return out, resource.Bind != "" && resource.Remote != "" && resource.MTU > 0
 	}
-	var v Reverse
-	if json.Unmarshal([]byte(d.configs[resource.ID]), &v) != nil {
+	v, ok := d.reverseOf(resource.ID)
+	if !ok {
 		return out, false
-	}
-	v.Token = strings.Repeat("demo", 8)
-	if v.Key != "" {
-		v.Key = strings.Repeat("A", 43) + "="
 	}
 	_, e := v.Input()
 	out.Reverse = &v

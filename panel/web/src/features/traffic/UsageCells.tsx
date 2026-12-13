@@ -8,7 +8,8 @@ import { groupOf } from "@/lib/connection-groups";
 import { engineName, trafficBytes } from "@/lib/format";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { cycleUsage } from "./accounting";
-import { rowName, type UsageRow } from "./usage-row";
+import type { UsageRow } from "./usage-row";
+import { momentLabel } from "./usage-time";
 
 /** The name opens the row's details; the whole row is its target. */
 export function UsageIdentity({
@@ -18,27 +19,27 @@ export function UsageIdentity({
   row: UsageRow;
   onOpen: () => void;
 }) {
-  const group = groupOf(row.resource?.engine);
+  const group = groupOf(row.engine);
   const Icon = groupIcons[group];
   return (
     <div className="usage-identity">
       <span className="usage-glyph" aria-hidden>
         {group === "forward" ? (
-          <EngineGlyph engine={row.resource!.engine} />
+          <EngineGlyph engine={row.engine} />
         ) : (
           <Icon className="size-4" />
         )}
       </span>
       <div className="min-w-0">
         <button type="button" className="usage-open" onClick={onOpen}>
-          <bdi>{rowName(row)}</bdi>
+          <bdi>{row.name}</bdi>
         </button>
         <p>
-          <bdi>{engineName(row.resource?.engine || "archived")}</bdi>
-          {row.resource?.port && (
+          <bdi>{engineName(row.engine)}</bdi>
+          {row.port && (
             <>
               {" · "}
-              <bdi dir="ltr">{row.resource.port}</bdi>
+              <bdi dir="ltr">{row.port}</bdi>
             </>
           )}
           {row.policy?.label && (
@@ -49,6 +50,25 @@ export function UsageIdentity({
           )}
         </p>
       </div>
+    </div>
+  );
+}
+
+/** In place of a speed: the item is off, or was removed and last seen then. */
+export function UsageStateNote({ row }: { row: UsageRow }) {
+  const t = useT(),
+    locale = useContext(LocaleContext);
+  return (
+    <div className="usage-state" data-state={row.state}>
+      <span>{t(`usageState_${row.state}`)}</span>
+      {row.state === "removed" && row.counter && (
+        <small>
+          {t("usageLastSeen").replace(
+            "{time}",
+            momentLabel(row.counter.updated, locale),
+          )}
+        </small>
+      )}
     </div>
   );
 }

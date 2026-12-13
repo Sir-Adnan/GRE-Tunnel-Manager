@@ -1,0 +1,257 @@
+/* Dialogs (components/ui/dialog): centred on a desktop, a bottom sheet on
+   phones. Every popup of the panel uses these rules; a dialog only chooses its
+   width. Two shapes: a short dialog scrolls as a whole; one with a DialogBody
+   keeps its header and footer still and scrolls only the body. Which one it is
+   follows from the content, so a dialog cannot end up with a body that takes
+   the wheel but has nowhere to scroll. */
+@layer components {
+  [data-slot="dialog-overlay"] {
+    @apply fixed inset-0 isolate z-50;
+    background: color-mix(in srgb, #000 38%, transparent);
+    backdrop-filter: blur(5px);
+  }
+  [data-mode="light"] [data-slot="dialog-overlay"] {
+    background: color-mix(in srgb, #0b1220 26%, transparent);
+  }
+  [data-slot="dialog-content"] {
+    --dialog-x: 1.25rem;
+    --dialog-y: 1.25rem;
+    @apply fixed inset-0 z-50 m-auto grid gap-4 overflow-y-auto overscroll-contain rounded-2xl bg-popover text-sm text-popover-foreground outline-none;
+    width: calc(100% - 2rem);
+    max-width: 26rem;
+    height: fit-content;
+    max-height: calc(100dvh - 2rem);
+    padding: var(--dialog-y) var(--dialog-x);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent),
+      var(--elevation-3);
+    scrollbar-width: thin;
+  }
+  [data-slot="dialog-content"]:has([data-slot="dialog-body"]) {
+    @apply flex flex-col overflow-hidden;
+  }
+  /* A dialog whose views differ in height (tabs) keeps one size. */
+  @media (min-width: 768px) {
+    [data-slot="dialog-content"].dialog-steady {
+      height: min(43rem, calc(100dvh - 3rem));
+    }
+  }
+  [data-slot="dialog-content"] > [data-slot="dialog-close"] {
+    @apply absolute;
+    top: 0.875rem;
+    inset-inline-end: 0.875rem;
+  }
+  [data-slot="dialog-header"] {
+    @apply flex shrink-0 flex-col gap-1.5 pe-9;
+  }
+  [data-slot="dialog-title"] {
+    @apply text-base leading-snug font-semibold tracking-tight;
+  }
+  [data-slot="dialog-description"] {
+    @apply text-sm leading-relaxed text-muted-foreground;
+    text-wrap: pretty;
+  }
+  /* The body reaches the dialog's edges: its scrollbar runs in the margin, not
+     over the fields, and their focus rings are not cut. */
+  [data-slot="dialog-body"] {
+    @apply relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain;
+    margin-inline: calc(-1 * var(--dialog-x));
+    padding-inline: var(--dialog-x);
+    padding-block: 0.25rem;
+    scrollbar-width: thin;
+  }
+  [data-slot="dialog-body"] > * {
+    @apply shrink-0;
+  }
+  [data-slot="dialog-footer"] {
+    @apply flex shrink-0 gap-2 border-t bg-muted/50;
+    margin: 0 calc(-1 * var(--dialog-x)) calc(-1 * var(--dialog-y));
+    padding: 0.875rem var(--dialog-x);
+    border-radius: 0 0 1rem 1rem;
+  }
+  [data-slot="dialog-footer"][data-layout="actions"] {
+    @apply flex-wrap justify-end;
+  }
+  [data-slot="dialog-footer"][data-layout="summary"] {
+    @apply flex-wrap items-center justify-between;
+  }
+}
+
+/* More content above or below: the edge fades while there is something to
+   scroll to. Without scroll timelines the body simply has no fade. */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="dialog-body"] {
+      mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 var(--fade-top),
+        #000 calc(100% - var(--fade-bottom)),
+        transparent
+      );
+      animation: dialog-edges linear both;
+      animation-timeline: scroll(self);
+    }
+  }
+}
+@keyframes dialog-edges {
+  0% {
+    --fade-top: 0px;
+    --fade-bottom: 1.75rem;
+  }
+  8% {
+    --fade-top: 1.25rem;
+  }
+  92% {
+    --fade-bottom: 1.75rem;
+  }
+  100% {
+    --fade-top: 1.25rem;
+    --fade-bottom: 0px;
+  }
+}
+
+/* Motion: a dialog rises into place and its parts follow in a short cascade;
+   it leaves faster than it came. */
+[data-slot="dialog-overlay"][data-state="open"] {
+  animation: overlay-in var(--motion-base) ease-out;
+}
+[data-slot="dialog-overlay"][data-state="closed"] {
+  animation: overlay-in 160ms ease-in reverse forwards;
+}
+[data-slot="dialog-content"][data-state="open"] {
+  animation: dialog-in 300ms var(--ease-out);
+}
+[data-slot="dialog-content"][data-state="closed"] {
+  animation: dialog-out 150ms ease-in forwards;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="dialog-body"] > *,
+  [data-slot="dialog-body"] > form > * {
+    animation: panel-reveal 260ms var(--ease-out) 40ms backwards;
+  }
+  [data-slot="dialog-body"] > form,
+  [data-slot="dialog-body"] > .contents {
+    animation: none;
+  }
+  [data-slot="dialog-body"] > :nth-child(2),
+  [data-slot="dialog-body"] > form > :nth-child(2) {
+    animation-delay: 75ms;
+  }
+  [data-slot="dialog-body"] > :nth-child(3),
+  [data-slot="dialog-body"] > form > :nth-child(3) {
+    animation-delay: 110ms;
+  }
+  [data-slot="dialog-body"] > :nth-child(n + 4),
+  [data-slot="dialog-body"] > form > :nth-child(n + 4) {
+    animation-delay: 145ms;
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.965);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+/* Phones: every dialog is a bottom sheet unless it opts out
+   (data-mobile="dialog", the command palette). Unlayered on purpose: these
+   rules must beat the width each dialog asks for. */
+[data-slot="sheet-grabber"] {
+  display: none;
+}
+[data-slot="dialog-content"][data-mobile="sheet"] {
+  transition: translate 220ms var(--ease-out);
+}
+[data-slot="dialog-content"][data-dragging] {
+  transition: none;
+}
+@media (max-width: 767px) {
+  [data-slot="dialog-content"][data-mobile="sheet"] {
+    --dialog-x: 1rem;
+    --dialog-y: 1rem;
+    inset: auto 0 0;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - max(0.75rem, env(safe-area-inset-top)));
+    border-radius: 1.25rem 1.25rem 0 0;
+    --dialog-top: 1.625rem;
+    padding-top: var(--dialog-top);
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  [data-slot="dialog-content"][data-mobile="sheet"][data-state="open"] {
+    animation: sheet-in 320ms var(--ease-out);
+  }
+  [data-slot="dialog-content"][data-mobile="sheet"][data-state="closed"] {
+    animation: sheet-out 200ms ease-in forwards;
+  }
+  [data-mobile="sheet"] > [data-slot="dialog-close"] {
+    top: 0.75rem;
+    inset-inline-end: 0.625rem;
+  }
+  [data-mobile="sheet"] > [data-slot="sheet-grabber"] {
+    display: block;
+    position: absolute;
+    top: 0;
+    inset-inline: 3rem;
+    z-index: 2;
+    height: 1.5rem;
+    cursor: grab;
+    touch-action: none;
+  }
+  [data-slot="sheet-grabber"]::before {
+    content: "";
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: 2.25rem;
+    height: 0.25rem;
+    margin-left: -1.125rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  }
+  /* The footer runs to the screen's edge, under the home indicator; its
+     buttons share one row and wrap only when their words need it. */
+  [data-mobile="sheet"] [data-slot="dialog-footer"] {
+    border-radius: 0;
+    padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    margin-bottom: calc(-1rem - env(safe-area-inset-bottom));
+  }
+  [data-mobile="sheet"]
+    [data-slot="dialog-footer"][data-layout="actions"]
+    > button {
+    flex: 1 1 auto;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}

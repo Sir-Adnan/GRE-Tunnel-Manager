@@ -12,8 +12,8 @@ export const otherID = "other";
 
 export type UsageSeries = {
   id: string;
-  /** 1–6 for a color of its own, 0 for Other. */
-  slot: number;
+  /** 1–6 for a color of its own, 0 for Other; a direction in a chart of one connection. */
+  slot: number | "received" | "sent";
   received: number;
   sent: number;
   total: number;
@@ -155,6 +155,44 @@ export function usageChart(
   const ticks = byteTicks(top);
   return {
     series,
+    columns,
+    received,
+    sent,
+    total,
+    previous,
+    change: view.comparable && previous > 0 ? total / previous - 1 : undefined,
+    max: ticks.at(-1) ?? 1,
+    ticks,
+  };
+}
+
+/** One connection's period, its two directions as the two series. */
+export function usageDirections(view: UsageView, id: string): UsageChartModel {
+  const columns = view.times.map((time, i) => {
+    const [received, sent] = view.series[id]?.[i] ?? [0, 0];
+    return {
+      time,
+      received,
+      sent,
+      total: received + sent,
+      parts: [received, sent],
+    };
+  });
+  const [received, sent] = sum(columns.map((c) => [c.received, c.sent]));
+  const total = received + sent;
+  const [down, up] = view.previous[id] ?? [0, 0];
+  const previous = down + up;
+  const ticks = byteTicks(Math.max(0, ...columns.map((c) => c.total)));
+  const line = (key: "received" | "sent", value: number): UsageSeries => ({
+    id: key,
+    slot: key,
+    received: key === "received" ? value : 0,
+    sent: key === "sent" ? value : 0,
+    total: value,
+    share: total ? value / total : 0,
+  });
+  return {
+    series: [line("received", received), line("sent", sent)],
     columns,
     received,
     sent,

@@ -131,13 +131,16 @@ export function UsagePlot({
                 ) : null,
               )}
             </ul>
-            <p>
-              {t("received")}{" "}
-              <bdi dir="ltr">{trafficBytes(column.received, locale)}</bdi>
-              {" · "}
-              {t("sent")}{" "}
-              <bdi dir="ltr">{trafficBytes(column.sent, locale)}</bdi>
-            </p>
+            {/* One connection's chart already lists the two directions. */}
+            {typeof model.series[0]?.slot === "number" && (
+              <p>
+                {t("received")}{" "}
+                <bdi dir="ltr">{trafficBytes(column.received, locale)}</bdi>
+                {" · "}
+                {t("sent")}{" "}
+                <bdi dir="ltr">{trafficBytes(column.sent, locale)}</bdi>
+              </p>
+            )}
           </div>
         )}
       </div>

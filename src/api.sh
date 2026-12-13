@@ -1,8 +1,13 @@
 # Noninteractive control boundary. Input is validated TSV data, never shell code.
 # The privileged local broker is the only web-panel caller; the CLI can use it too.
+# Remembers the last ID given out, so a deleted connection's ID never returns.
+gtm_api_counter() {
+    printf '%d\n' "$((10#${1#F}))" > "$GTM_CONFIG_DIR/id-counter.tmp" && mv "$GTM_CONFIG_DIR/id-counter.tmp" "$GTM_CONFIG_DIR/id-counter"
+}
+
 gtm_api_rows() {
     local GTM_COMMIT_RECEIPT=1
-    local line id component result=1 count=0 expected=${1:-} actual
+    local line id result=1 count=0 expected=${1:-} actual
     local -a incoming=()
     while IFS= read -r line || [[ -n $line ]]; do
         ((count+=1)); ((count<=32)) && gtm_record_validate "$line" && [[ $R_ID == F000000 ]] || return 1
@@ -15,26 +20,31 @@ gtm_api_rows() {
     if ! gtm_load_records; then gtm_unlock; return 1; fi
     for line in "${incoming[@]}"; do
         gtm_record_validate "$line" || { gtm_unlock; return 1; }
-        component=$R_ENGINE
-        case $component in iptables) gtm_need iptables;; nftables) gtm_need nft;; *) gtm_need "$component";; esac || { gtm_unlock; return 1; }
+        case $R_ENGINE in nftables) gtm_need nft;; *) gtm_need "$R_ENGINE";; esac || { gtm_unlock; return 1; }
         if [[ $R_ENABLED == 1 ]]; then
             gtm_listener_check "$R_PROTO" "$R_BIND" "$R_PORT" && gtm_legacy_listener_check "$R_PROTO" "$R_BIND" "$R_PORT" || { gtm_unlock; return 1; }
         fi
         id=$(gtm_new_id) || { gtm_unlock; return 1; }
         GTM_RECORDS+=("$id${line#F000000}")
     done
-    printf '%d\n' "$((10#${id#F}))" > "$GTM_CONFIG_DIR/id-counter.tmp" && mv "$GTM_CONFIG_DIR/id-counter.tmp" "$GTM_CONFIG_DIR/id-counter" || { gtm_unlock; return 1; }
+    gtm_api_counter "$id" || { gtm_unlock; return 1; }
     gtm_commit; result=$?
     gtm_unlock
     return "$result"
 }
 
+# An update reads the saved row, its replacement and up to 31 new rows (ID
+# F000000): moving a kernel range to a relay needs one connection per port.
 gtm_api_change() {
     local GTM_COMMIT_RECEIPT=1
-    local operation=$1 expected replacement='' line result=1 found=0 previous_bind previous_port previous_proto previous_enabled
-    local -a originals=() updated=()
+    local operation=$1 expected replacement='' line id result=1 found=0 previous_bind previous_port previous_proto previous_enabled
+    local -a originals=() updated=() extra=() added=()
     while IFS= read -r line || [[ -n $line ]]; do
-        gtm_record_validate "$line" && [[ $R_ID != F000000 ]] || return 1
+        gtm_record_validate "$line" || return 1
+        if [[ $R_ID == F000000 ]]; then
+            [[ $operation == update ]] && ((${#originals[@]}==2 && ${#extra[@]}<31)) || return 1
+            extra+=("$line"); continue
+        fi
         originals+=("$line"); ((${#originals[@]}<=128)) || return 1
     done
     if [[ $operation == update ]]; then
@@ -71,8 +81,20 @@ gtm_api_change() {
         fi
         updated+=("$line")
     done
-    GTM_RECORDS=("${updated[@]}")
+    GTM_RECORDS=(${updated[@]+"${updated[@]}"})
+    for line in ${extra[@]+"${extra[@]}"}; do
+        gtm_record_validate "$line" || { gtm_unlock; return 1; }
+        if [[ $R_ENABLED == 1 ]]; then
+            gtm_listener_check "$R_PROTO" "$R_BIND" "$R_PORT" && gtm_legacy_listener_check "$R_PROTO" "$R_BIND" "$R_PORT" || { gtm_unlock; return 1; }
+        fi
+        id=$(gtm_new_id) || { gtm_unlock; return 1; }
+        GTM_RECORDS+=("$id${line#F000000}"); added+=("$id")
+    done
+    if ((${#added[@]})); then
+        gtm_api_counter "${added[-1]}" && gtm_guard_inherit "${replacement%%$'\t'*}" "${added[@]}" || { gtm_unlock; return 1; }
+    fi
     gtm_commit; result=$?
+    ((result == 0 || ${#added[@]} == 0)) || gtm_guard_forget "${added[@]}" || result=1
     gtm_unlock
     return "$result"
 }
@@ -92,6 +114,8 @@ gtm_api() {
             gtm_prepare && gtm_lock || return 2
             gtm_metadata_rename "$1" "$2" "$display_name"; local result=$?; gtm_unlock; return "$result";;
         pair-check-gre|pair-apply-gre|pair-check-frp|pair-apply-frp|pair-check-reverse|pair-apply-reverse|pair-check-mtu|pair-apply-mtu|pair-verify|pair-delete) gtm_pair_api "$operation" "$@";;
+        pair-check-link|pair-apply-link|pair-verify-link|pair-undo-link) gtm_pair_link_api "$operation" "$@";;
+        pair-name) (($#==1)) && gtm_pair_name "$1";;
         state) (($#==0)) && gtm_load_records && { ((${#GTM_RECORDS[@]}==0)) || printf '%s\n' "${GTM_RECORDS[@]}"; };;
         create) (($#==0)) && gtm_api_rows;;
         create-reviewed) (($#==0)) || return 2
@@ -188,7 +212,11 @@ gtm_api() {
             gtm_link_delete "$1"; local result=$?; gtm_unlock; return "$result";;
         reverse-create) (($#==0)) && gtm_api_reverse;;
         reverse-delete) (($#==1)) && gtm_prepare && gtm_lock || return 2
-            gtm_reverse_delete "$1"; local result=$?; gtm_unlock; return "$result";;
+            gtm_reverse_remove "$1"; local result=$?; gtm_unlock; return "$result";;
+        # Reverse edits and before-change copies; see src/reverse_edit.sh.
+        reverse-update) (($#==2)) && gtm_api_reverse_update "$@";;
+        reverse-restore) (($#==1)) && gtm_prepare && gtm_lock || return 2
+            gtm_reverse_restore "$1"; local result=$?; gtm_unlock; return "$result";;
         *) gtm_error 'Unknown API operation.'; return 2;;
     esac
 }

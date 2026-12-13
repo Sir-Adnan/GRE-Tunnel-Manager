@@ -109,22 +109,11 @@ export function pairParam(pick: Pick): string {
 
 export function parseStart(value: string | null) {
   if (!value) return undefined;
-  const [
-    engine = "",
-    preset = "",
-    protocol = "",
-    transport = "",
-    destination = "",
-    port = "",
-  ] = value.split(":");
+  const [engine = "", preset = "", protocol = ""] = value.split(":");
   if (!/^[a-z]+$/.test(engine)) return undefined;
   return {
     engine,
     preset: /^[a-z0-9-]+$/.test(preset) ? preset : undefined,
     protocol: ["tcp", "udp", "both"].includes(protocol) ? protocol : undefined,
-    // Only the Tunnel Lab names the rest; presets carry their own transport.
-    ...(/^[a-z0-9]+$/.test(transport) ? { transport } : {}),
-    ...(/^[0-9a-f]{32}$/.test(destination) ? { destination } : {}),
-    ...(/^[1-9][0-9]{0,4}$/.test(port) ? { controlPort: Number(port) } : {}),
   };
 }

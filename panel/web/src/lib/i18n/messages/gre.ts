@@ -3,20 +3,41 @@ import type { Messages } from "./types";
 
 export const gre = {
   greEdit: ["Edit tunnel", "ویرایش تونل"],
-  greQuality: ["Link quality", "کیفیت لینک"],
-  greQualityOff: [
-    "Turn on Health monitoring to see this tunnel's latency and uptime here.",
-    "برای دیدن تأخیر و پایداری این تونل همین‌جا، پایش سلامت را روشن کنید.",
-  ],
-  greQualityWaiting: [
-    "Waiting for the first health check of this tunnel.",
-    "منتظر اولین بررسی سلامت این تونل.",
-  ],
   greEditHelp: [
-    "A new MTU applies at once without a disconnect. New IPs restart the tunnel for a moment. Change the other server the same way; the tunnel ID and role stay as they are.",
-    "MTU تازه بدون قطعی فوراً اعمال می‌شود. آی‌پی تازه تونل را برای لحظه‌ای دوباره راه می‌اندازد. سرور دیگر را هم به همین شکل تغییر دهید؛ شناسه و نقش تونل عوض نمی‌شوند.",
+    "The tunnel ID and the side of each server stay as they are.",
+    "شناسهٔ تونل و سمت هر سرور عوض نمی‌شوند.",
   ],
   greLocalIP: ["This server's IP", "آی‌پی این سرور"],
+  greOtherServer: ["Other server", "سرور دیگر"],
+  greUseAddress: ["Use another address", "استفاده از آی‌پی دیگر"],
+  greSectionEnds: ["The two servers", "دو سرور تونل"],
+  greSectionEndsHelp: [
+    "Say where this server is and enter the public IP of each.",
+    "مشخص کنید این سرور کجاست و آی‌پی عمومی هر دو را بدهید.",
+  ],
+  greSectionInside: ["Inside the tunnel", "داخل تونل"],
+  greSectionInsideHelp: [
+    "The ID must be the same on both servers.",
+    "شناسه باید روی هر دو سرور یکی باشد.",
+  ],
+  greSectionMtuHelp: [
+    "The packet size. Use the same value on both servers.",
+    "اندازهٔ بسته‌ها. روی هر دو سرور یک مقدار بگذارید.",
+  ],
+  greEditEndsHelp: [
+    "New IPs restart the tunnel for a moment. Change the other server the same way.",
+    "آی‌پی تازه تونل را برای لحظه‌ای دوباره راه می‌اندازد. سرور دیگر را هم به همین شکل تغییر دهید.",
+  ],
+  greEditMtuHelp: [
+    "A new value applies at once, without a disconnect.",
+    "مقدار تازه بدون قطعی فوراً اعمال می‌شود.",
+  ],
+  greRoleIranHelp: ["Users connect here.", "کاربران به اینجا وصل می‌شوند."],
+  greRoleKharejHelp: ["The exit to the internet.", "خروجی به اینترنت."],
+  greBulkHereHelp: [
+    "Shared by all the new tunnels.",
+    "برای همهٔ تونل‌های تازه یکسان است.",
+  ],
   greInner: ["Inner network", "شبکهٔ داخلی"],
   greInnerHelp: [
     "The /30 network inside the tunnel. Empty uses 10.0.ID.0. Choose another private /30 (for example 172.16.5.0) when 10.0.x is already used here, and the same one on the other server.",
@@ -77,18 +98,10 @@ export const gre = {
   greNoChange: ["Nothing changed.", "چیزی تغییر نکرده است."],
   greTurnOff: ["Turn off", "خاموش کردن"],
   greTurnOn: ["Turn on", "روشن کردن"],
-  greOffAtBoot: [
-    "Off · stays off after reboot",
-    "خاموش · بعد از ریبوت هم خاموش می‌ماند",
-  ],
   greTurnOffTitle: ["Turn off {name}?", "{name} خاموش شود؟"],
   greTurnOffHelp: [
     "The tunnel stops now and does not start after a reboot. Its settings are kept; turn it on again from the same menu.",
     "تونل همین حالا متوقف می‌شود و بعد از ریبوت هم بالا نمی‌آید. تنظیماتش می‌ماند و از همین منو دوباره روشن می‌شود.",
-  ],
-  greDependents: [
-    "Forwards through this tunnel: {n}",
-    "فورواردهای عبوری از این تونل: {n}",
   ],
   greDependentsWarn: [
     "These forwards lose their path while the tunnel is off or gone:",
@@ -142,17 +155,24 @@ export const gre = {
   greCurrent_changed: ["Differs now", "با وضعیت فعلی فرق دارد"],
   greCurrent_absent: ["Tunnel is gone", "تونل وجود ندارد"],
   greRestore: ["Restore", "بازگردانی"],
-  greRestoreConfirm: [
-    "Restore GRE {id} as saved at {time}? The tunnel restarts briefly; its current settings are saved first.",
-    "GRE {id} به وضعیت ذخیره‌شده در {time} برگردد؟ تونل لحظه‌ای دوباره راه می‌افتد و تنظیمات فعلی‌اش اول ذخیره می‌شود.",
-  ],
   greApplyMtu: ["Use MTU {mtu} here", "MTU {mtu} را اینجا اعمال کن"],
   greApplyMtuDone: [
     "MTU {mtu} is set on this server. Set the same value on the other server.",
     "MTU {mtu} روی این سرور تنظیم شد. همین مقدار را روی سرور دیگر هم بگذارید.",
   ],
-  greBoot: ["Starts at boot", "اجرا هنگام بوت"],
-  greOptions: ["Tunnel options (optional)", "گزینه‌های تونل (اختیاری)"],
+  greOptions: ["Options", "گزینه‌ها"],
+  greOptionsHelp: [
+    "Optional. A plain tunnel needs neither.",
+    "اختیاری است؛ تونل معمولی به هیچ‌کدام نیاز ندارد.",
+  ],
+  greReturnRouteShort: [
+    "For the server that runs the service, to keep the client's IP.",
+    "برای سروری که سرویس روی آن است، تا آی‌پی کاربر حفظ شود.",
+  ],
+  greFouShort: [
+    "For networks that block or slow protocol 47.",
+    "برای شبکه‌هایی که پروتکل 47 را می‌بندند یا کند می‌کنند.",
+  ],
   greReturnRoute: [
     "Return route for the client IP",
     "مسیر برگشت برای آی‌پی کاربر",

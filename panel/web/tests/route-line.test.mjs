@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   answerTime,
-  entranceText,
+  boundAddress,
   isOut,
   pingTone,
+  portLabel,
+  routeColumns,
   targetStates,
 } from "../src/features/connections/route-line.ts";
 import { packetSeconds } from "../src/lib/packet-flow.ts";
@@ -28,17 +30,57 @@ const health = (targets, extra = {}) => ({
 });
 
 test("the entrance names its address only when it listens on one", () => {
-  assert.equal(entranceText({ bind: "0.0.0.0", ports: "443" }), ":443");
-  assert.equal(entranceText({ bind: "::", ports: "443,8443" }), ":443,8443");
-  assert.equal(entranceText({ bind: "", ports: "443" }), ":443");
-  assert.equal(
-    entranceText({ bind: "203.0.113.5", ports: "80" }),
-    "203.0.113.5:80",
-  );
-  assert.equal(
-    entranceText({ bind: "2001:db8::5", ports: "80" }),
-    "[2001:db8::5]:80",
-  );
+  for (const all of ["0.0.0.0", "::", "", "*", undefined])
+    assert.equal(boundAddress(all), undefined);
+  assert.equal(boundAddress("203.0.113.5"), "203.0.113.5");
+});
+
+test("a long list of ports keeps its first ones and counts the rest", () => {
+  const label = (ports, room) => portLabel(ports, room);
+  assert.deepEqual(label("443"), { shown: ["443"], more: 0 });
+  assert.deepEqual(label("10000-20000"), { shown: ["10000-20000"], more: 0 });
+  assert.deepEqual(label("443, 8443"), { shown: ["443", "8443"], more: 0 });
+  assert.deepEqual(label("443,8443,2053,2083"), {
+    shown: ["443", "8443"],
+    more: 2,
+  });
+  // One that is too long alone is still shown.
+  assert.deepEqual(label("10000-20000,30000"), {
+    shown: ["10000-20000"],
+    more: 1,
+  });
+  assert.equal(label("443,8443,2053,2083", Infinity).more, 0);
+});
+
+test("a list's columns fit its longest row and leave room for the wire", () => {
+  const words = {
+    routeAllIPs: "All IPs",
+    routeOneTarget: "One destination",
+    routeTargets: "{n} destinations",
+    source: "Source IP affinity",
+  };
+  const row = (over) => ({
+    bind: "0.0.0.0",
+    ports: "443",
+    protocol: "tcp",
+    strategy: "single",
+    targets: [target("198.51.100.1")],
+    ...over,
+  });
+  const width = (rows, end) =>
+    parseFloat(routeColumns(rows, (key) => words[key])[`--route-${end}`]);
+  const short = [row()];
+  const ports = [row(), row({ protocol: "both", ports: "10000-20000" })];
+  const pool = [
+    row(),
+    row({ strategy: "source", targets: Array(6).fill(target("198.51.100.1")) }),
+  ];
+  assert.ok(width(ports, "from") > width(short, "from"));
+  assert.equal(width(ports, "to"), width(short, "to"));
+  assert.ok(width(pool, "to") > width(short, "to"));
+  const v6 = "2001:db8:1111:2222:3333:4444:5555:6666";
+  const huge = [row({ bind: v6, targets: Array(40).fill(target(v6)) })];
+  assert.ok(width(huge, "from") <= 10 && width(huge, "to") <= 18);
 });
 
 test("each destination gets the state of its own check, in order", () => {

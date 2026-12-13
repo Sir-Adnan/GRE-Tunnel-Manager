@@ -1,4 +1,4 @@
-// The Kind / Route switch for Health and Traffic lists (lib/group-view.ts).
+// The Kind / Route switch for the Health list (lib/group-view.ts).
 import { Segmented } from "@/components/Segmented";
 import { useT } from "@/lib/i18n";
 import type { GroupView } from "@/lib/group-view";

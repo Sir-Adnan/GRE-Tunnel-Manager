@@ -10,7 +10,6 @@ export type OperationOutput = { title: string; text: string; error?: boolean };
 /** Operations whose result text is worth showing after completion, with the title key to show it under. */
 const resultTitles: Record<string, string> = {
   logs: "logs",
-  "reverse-create": "completed",
   plan: "previewAll",
   doctor: "review",
 };

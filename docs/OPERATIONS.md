@@ -22,7 +22,7 @@ Inspection exit codes: 0 for completed inspection, 1 for invalid/unreadable stat
 
 ## What a managed forwarding change does
 
-1. The wizard shows the connection and obtains confirmation. An explicitly requested missing component can be installed here.
+1. The panel shows the connection for review and you save it. A missing engine can be installed from the form.
 2. Under the manager lock, state is reloaded. An editor refuses to overwrite a row changed in another session. Disabled state and source-IP policy remain as selected.
 3. A candidate passes record/conflict checks. Enabled connections require a local entrance IP; explicit kernel entrance interfaces must exist. IPv6 forwarding must already be configured.
 4. iptables restore test, nft check and HAProxy config check run before live changes. Realm has validated data/rendering; startup remains its runtime validation. These checks cannot prove target reachability, return routing or other firewall policies.
@@ -33,7 +33,7 @@ The complete operation is not atomic across kernel tables and systemd. Optional 
 
 Port-first setup accepts up to 32 local ports and shows fixed/matching destination-port mapping before apply. It creates a separate record per listener, allocating IDs under one lock and committing the full batch once. Each HAProxy/Realm record still owns its own service, so more listeners also mean more relay processes. Editing remains per record. Names are automatic; advanced source/listen choices and disabled state are preserved during edits.
 
-New relay and kernel forms default to listening on all local addresses (`0.0.0.0`, or `::` for an IPv6 destination). Review exposes this scope and Optional settings can restrict it to one assigned IP. Use the default on servers with additional IPs: clients can connect through any of them. An explicit IP accepts traffic only on that address. A wildcard forward reserves its port and protocol on every address. Preflight rejects a wildcard listener targeting a local address on its own listening port.
+New relay and kernel forms default to listening on all local addresses (`0.0.0.0`, or `::` for an IPv6 destination). Review exposes this scope and **Listen IP** can restrict it to one assigned IP. Use the default on servers with additional IPs: clients can connect through any of them. An explicit IP accepts traffic only on that address. A wildcard forward reserves its port and protocol on every address. Preflight rejects a wildcard listener targeting a local address on its own listening port.
 
 IPv4 and IPv6 kernel forwards may share a port, because their rules never overlap. A relay listening on `::` can accept IPv4 too, so mixed relay/kernel pairs still conflict.
 
@@ -43,7 +43,7 @@ Some providers route an additional IP through its own gateway, configured as sou
 
 **Docker, UFW and the FORWARD policy.** Docker and UFW set the iptables `FORWARD` policy to `DROP`. nftables evaluates every base chain on a hook, so an accept in the manager's own table cannot override that drop. When iptables (legacy or nf_tables backend) is installed, nftables forwards therefore also get scoped accepts in the owned `GTM_FWD` chain, hooked first in `FORWARD`: only DNAT flows of each forward to its own destinations, and their replies. NAT, MSS and balancing stay in nftables. Both iptables backends can be active at once (UFW often keeps its `DROP` in iptables-legacy while `iptables` is the nf_tables variant) and packets pass both, so the accept is installed in every backend whose `FORWARD` policy drops; legacy tables are detected through `/proc/net/ip_tables_names` without loading modules. A firewall reload (`ufw reload`) flushes `FORWARD`; while a dropping backend exists, the refresh timer runs every minute and reapplies kernel forwards when the owned accept is missing. Firewalls that drop forwarded packets in their own nftables base chains (firewalld, custom tables) still need a rule there. The connection diagnosis reports the entrance address, this policy and the source address the destination sees.
 
-`--doctor` lists addresses with their own routing table and whether their return rule is active. It warns about strict `rp_filter` and lists explicit-bind kernel forwards on hosts with other addresses of that family. Records saved before v1.3.5 kept their single address; edit **Listen address** to all local addresses to accept on every IP.
+`--doctor` lists addresses with their own routing table and whether their return rule is active. It warns about strict `rp_filter` and lists explicit-bind kernel forwards on hosts with other addresses of that family. Records saved before v1.3.5 kept their single address; change **Listen IP** to all addresses to accept on every IP.
 
 ## After a server IP change
 
@@ -63,21 +63,23 @@ sudo bash gre.sh --doctor
 
 Replace the example connection ID with the reported ID. If rollback reports failure, inspect the saved state and logs before another change; saved desired state and live resources may differ. Do not execute a legacy backup shell file from an untrusted source.
 
-HAProxy staged settings/status, PROXY requirements and restart cases are documented in [HAPROXY.md](HAPROXY.md). Retiring v13.x resources is documented in [Retiring old installations](REMOVAL.md#retire-old-installations) and server-wide settings in [Server optimization](OPTIMIZATION.md). Do not restore a forwarding snapshot expecting it to roll back host settings or a reverse-connection config.
+HAProxy options, status and restart cases are in [HAProxy](HAPROXY.md). Retiring v13.x resources is documented in [Retiring old installations](REMOVAL.md#retire-old-installations) and server-wide settings in [Server optimization](OPTIMIZATION.md). Do not restore a forwarding snapshot expecting it to roll back host settings or a reverse-connection config.
 
 For nftables, the owned iptables accept covers Docker/UFW `FORWARD` DROP policies; inspect other nftables base chains (firewalld, custom tables), since an ACCEPT in the manager table does not override their DROP. For source-preserving forwarding, verify return routes. For stalls after small packets succeed, inspect path MTU and ICMP delivery on both peers.
 
-## Rathole reverse connections
+## Reverse tunnels
 
-Choose **Reverse Tunnel → rathole**. On the public entrance choose **Setup Server**; on the private/destination host choose **Setup Client**. Match the instance name, service protocol, control TCP port and token. The generated service names append `_tcp`/`_udp`, so select the same protocol set on both peers. Copy the entrance's displayed Noise public key over a trusted channel. The private key stays in its mode-600 server config. Do not copy private keys, tokens or entire configs into public logs.
+Create, edit and delete them on **Reverse tunnels** for this server, or on **Nodes → Tunnels between servers** for both servers at once; see the [User guide](USER-GUIDE.md) and [Tunnels between servers](PAIRED-CONNECTIONS.md). Allow the control port and the public ports in the host and provider firewalls.
 
-The entrance binds a control TCP listener and public TCP/UDP service port(s) to the selected local IP. Allow them explicitly in host/provider firewalls. UDP service traffic also travels through the TCP transport; there is no QUIC or UDP underlay. **Transport** is *Noise NK* (default, encrypted, needs the key) or *Plain TCP* (no key, no tunnel encryption, much less CPU); both peers must match. One destination per instance; use FRP destination groups or HAProxy for the relevant load-balancing scenario.
+An edit, delete, IP change or restore first copies the tunnel's files. A change that does not start puts the previous tunnel back, and the newest 60 copies stay available as restore points of the Reverse tunnels page. They are separate from the forwarding restore points above; the encrypted [portable backup](BACKUP-RESTORE.md) includes reverse tunnels and their secrets.
 
-The installer pins rathole 0.5.0 release archives with SHA-256, supports x86_64 GNU/Linux and aarch64 musl, and requires curl/unzip/sha256sum/install. It verifies the downloaded binary can execute before installation. An existing unsupported version is reported and retained. No automatic upgrades or claim that later upstream main features work with this pin.
+Each tunnel is one unit and its configuration, for example `gtm-rathole-entrance-NAME.service` with `/etc/gre-manager/gtm-rathole-entrance-NAME.toml` ([all paths](ARTIFACTS.md)). Check it with `--doctor` or:
 
-Local files: `/etc/gre-manager/gtm-rathole-ROLE-NAME.toml` and `/etc/systemd/system/gtm-rathole-ROLE-NAME.service`. Review status with `--doctor` or `journalctl -u gtm-rathole-entrance-NAME`. A running process does not prove successful peer authentication, target reachability or packet transfer. The preset has schema validation and startup checks; rathole 0.5.0 has no separate native offline config verifier in this adapter.
+```bash
+sudo journalctl -u gtm-rathole-entrance-NAME.service -n 100 --no-pager
+```
 
-**List / remove** stops/disables only the selected local service and removes its owned config/unit. A stop failure retains files for recovery. Removal on one host does not remove its peer. Recreate with a new key to rotate credentials and coordinate the destination; automatic editing/hot reload is not offered yet. FRP/rathole configs remain outside TSV restore points; the encrypted [portable backup](BACKUP-RESTORE.md) includes recognized generated reverse definitions and their secrets.
+A running process does not prove that the other server signed in or that packets pass; **Health** and the speed test do. Never copy tokens, private keys or whole configurations into public logs. Deleting one end does not remove the other unless you delete it from **Tunnels between servers**.
 
 ## Remove a GRE link
 

@@ -95,7 +95,7 @@ func (m *Manager) executeGuarded(ctx context.Context, r Request) (any, error) {
 		return nil, errors.New("health and safe apply are unavailable on this broker")
 	}
 	before := map[string]bool{}
-	if protect != nil && r.Action == "create" {
+	if protect != nil && oneOf(r.Action, "create", "update") {
 		current, _, e := m.state(ctx)
 		if e != nil {
 			return nil, e
@@ -124,7 +124,11 @@ func (m *Manager) executeGuarded(ctx context.Context, r Request) (any, error) {
 	if protect != nil {
 		owners := []string{}
 		switch r.Action {
-		case "create":
+		case "create", "update":
+			// An edit may also add connections (one per port on a relay).
+			for _, s := range r.Selected {
+				owners = append(owners, s.ID)
+			}
 			current, _, e := m.state(ctx)
 			if e != nil {
 				return result, e

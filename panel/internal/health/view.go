@@ -43,7 +43,7 @@ type Quality struct {
 // quality summarizes recent checks newer than from; nil without an answer.
 func quality(targets []TargetView, from int64) *Quality {
 	q := Quality{}
-	answered, pairs, jitter, loss := 0, 0, 0.0, 0.0
+	answered, pairs, jitter, sent, lost := 0, 0, 0.0, 0, 0
 	for _, t := range targets {
 		// A destination that is down is an outage, not packet loss: it would
 		// hide how the others in a pool do.
@@ -57,14 +57,15 @@ func quality(targets []TargetView, from int64) *Quality {
 				continue
 			}
 			q.Checks++
+			n, gone := p.packets()
+			sent += n
+			lost += gone
 			if p.R < 0 {
-				loss += 100
 				previous = p.R
 				continue
 			}
 			answered++
 			q.Ping += p.R
-			loss += p.L
 			if p.J != nil {
 				jitter += *p.J
 				pairs++
@@ -79,7 +80,7 @@ func quality(targets []TargetView, from int64) *Quality {
 		return nil
 	}
 	q.Ping = round1(q.Ping / float64(answered))
-	q.Loss = round1(loss / float64(q.Checks))
+	q.Loss = round1(100 * float64(lost) / float64(sent))
 	if pairs > 0 {
 		j := round1(jitter / float64(pairs))
 		q.Jitter = &j
@@ -112,6 +113,8 @@ type View struct {
 	Host     *HostSnapshot `json:"host,omitempty"`
 	// Load lists what is under sustained load (processor, memory, disk).
 	Load []HighLoad `json:"load"`
+	// Line is how this server's own connection did over the last hour.
+	Line *LineView `json:"line,omitempty"`
 }
 
 // sums adds buckets of keys in [from, to).
@@ -256,6 +259,7 @@ func (m *Monitor) View(now time.Time, loc *time.Location) View {
 		}
 		v.Owners = append(v.Owners, *o)
 	}
+	v.Line = m.line.view(now, v.Owners)
 	v.Summary.Owners = len(v.Owners)
 	v.Summary.Uptime24h = ratio(m.sums(allKeys, now.Add(-24*time.Hour), end))
 	v.Summary.Uptime7d = ratio(m.sums(allKeys, now.Add(-7*24*time.Hour), end))

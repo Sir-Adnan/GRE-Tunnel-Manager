@@ -1,12 +1,11 @@
-import { useContext, useEffect, useState } from "react";
-import { Gauge, Loader2, Radar } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
-import { errorMessage, LocaleContext, useT } from "@/lib/i18n";
+import { useContext } from "react";
+import { Radar } from "lucide-react";
+import { LocaleContext, useT } from "@/lib/i18n";
 import { number, trafficBytes } from "@/lib/format";
 import { milliseconds, stamp } from "@/features/health/format";
 import { Meter } from "@/features/health/Indicators";
-import type { Node, ProbeTunnel, SpeedTest } from "./types";
+import { SpeedRun } from "./SpeedRun";
+import type { Node } from "./types";
 
 /** Host pressure the Node reported with its probes. */
 export function NodePressure({ node }: { node: Node }) {
@@ -54,74 +53,6 @@ export function NodePressure({ node }: { node: Node }) {
         </div>
       ))}
     </dl>
-  );
-}
-
-function SpeedRun({ node, tunnel }: { node: Node; tunnel: ProbeTunnel }) {
-  const t = useT();
-  const locale = useContext(LocaleContext);
-  const [test, setTest] = useState<SpeedTest>();
-  const [error, setError] = useState("");
-  const running = test && !["done", "failed"].includes(test.state);
-  useEffect(() => {
-    if (!running || !test) return;
-    const timer = window.setInterval(() => {
-      api<SpeedTest>(`nodes/speedtest?id=${test.id}`)
-        .then(setTest)
-        .catch((e) => setError(errorMessage(e)));
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [running, test]);
-  async function start() {
-    setError("");
-    try {
-      setTest(
-        await api<SpeedTest>("nodes/speedtest", {
-          node: node.id,
-          tunnel: tunnel.id,
-        }),
-      );
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
-  const mbps = (v?: number) =>
-    v == null ? "—" : `${number(v, locale)} Mbit/s`;
-  return (
-    <div className="speed-run">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={Boolean(running)}
-        onClick={() => void start()}
-      >
-        {running ? (
-          <Loader2 data-icon="inline-start" className="animate-spin" />
-        ) : (
-          <Gauge data-icon="inline-start" />
-        )}
-        {running ? t(`speed_${test.state}`) : t("speedRun")}
-      </Button>
-      {test?.state === "done" && (
-        <dl className="speed-result">
-          <div>
-            <dt>{t("speedUpload")}</dt>
-            <dd>
-              <bdi dir="ltr">{mbps(test.upload_mbps)}</bdi>
-            </dd>
-          </div>
-          <div>
-            <dt>{t("speedDownload")}</dt>
-            <dd>
-              <bdi dir="ltr">{mbps(test.download_mbps)}</bdi>
-            </dd>
-          </div>
-        </dl>
-      )}
-      {(error || test?.state === "failed") && (
-        <p className="text-xs text-destructive">{error || test?.error}</p>
-      )}
-    </div>
   );
 }
 

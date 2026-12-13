@@ -23,7 +23,7 @@ func (h *Hub) serveWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in workRequest
-	if !nodeDecode(w, r, 4096, &in) {
+	if !nodeDecode(w, r, 16384, &in) {
 		return
 	}
 	h.mu.Lock()
@@ -38,7 +38,7 @@ func (h *Hub) serveWork(w http.ResponseWriter, r *http.Request) {
 		nodeError(w, 403, problem("operations_disabled", "Agent has not advertised paired operations"))
 		return
 	}
-	if in.Lab.validate() != nil {
+	if in.Lab.validate() != nil || in.Measured.validate() != nil {
 		nodeError(w, 400, problem("invalid_result", "Invalid lab state"))
 		return
 	}
@@ -50,7 +50,7 @@ func (h *Hub) serveWork(w http.ResponseWriter, r *http.Request) {
 	if out.Task != nil || h.busyLocked(id) {
 		out.NextSeconds = 1
 	}
-	h.labAckLocked(id, in.Lab, &out)
+	h.labAckLocked(id, in, &out)
 	nodeReply(w, 200, out)
 }
 
@@ -73,11 +73,13 @@ func (h *Hub) busyLocked(node string) bool {
 // Pull work without opening inbound Agent ports. Lost acknowledgments are safe:
 // the same task is redelivered to the root broker's durable receipt. It returns
 // the Controller's requested next poll, if any.
-func (a Agent) pollWork(ctx context.Context, c *http.Client, address string, pending **control.NodeResult, lab *labResponder) (time.Duration, error) {
+func (a Agent) pollWork(ctx context.Context, c *http.Client, address string, pending **control.NodeResult, lab *labAgent) (time.Duration, error) {
 	var out workReply
-	if e := post(ctx, c, address+"/v1/work", workRequest{Result: *pending, Lab: lab.get()}, &out); e != nil {
+	measured := lab.meter.get()
+	if e := post(ctx, c, address+"/v1/work", workRequest{Result: *pending, Lab: lab.responder.get(), Measured: measured}, &out); e != nil {
 		return 0, e
 	}
+	lab.meter.sent(measured)
 	*pending = nil
 	next := time.Duration(0)
 	if out.NextSeconds >= 1 && out.NextSeconds <= 5 {
@@ -85,10 +87,13 @@ func (a Agent) pollWork(ctx context.Context, c *http.Client, address string, pen
 	}
 	if o := out.Lab; o != nil {
 		if o.validate() != nil {
-			lab.set(LabResponderState{ID: o.ID, State: "failed", Error: "invalid lab request"})
+			lab.responder.set(LabResponderState{ID: o.ID, State: "failed", Error: "invalid lab request"})
 		} else {
-			lab.start(ctx, *o)
+			lab.responder.start(ctx, *o)
 		}
+	}
+	if o := out.Measure; o != nil {
+		lab.meter.start(ctx, *o)
 	}
 	if out.Task == nil {
 		return next, nil

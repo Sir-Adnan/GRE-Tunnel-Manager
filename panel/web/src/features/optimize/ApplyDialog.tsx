@@ -228,11 +228,7 @@ export function ApplyDialog({
       open={Boolean(groups)}
       onOpenChange={(open) => !open && !busy && close()}
     >
-      <DialogContent
-        closeLabel={t("close")}
-        scrollLayout="body"
-        className="sm:max-w-2xl"
-      >
+      <DialogContent closeLabel={t("close")} className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>

@@ -8,7 +8,7 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import { ActionMenu } from "@/components/ActionMenu";
+import { ActionMenu, type MenuAction } from "@/components/ActionMenu";
 import { Segmented } from "@/components/Segmented";
 import { Choice } from "@/components/shared";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,8 @@ export type ToolbarChoice = {
   value: string;
   /** The value that means "nothing chosen". */
   fallback: string;
+  /** Larger screens: each option starts with the label ("Sort by: Name"). */
+  named?: boolean;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
 };
@@ -37,23 +39,29 @@ export type ToolbarChoice = {
 export function ConnectionToolbar({
   query,
   onQuery,
+  title,
+  placeholder,
   filters,
   view,
   count,
-  selecting,
+  selecting = false,
   onSelecting,
-  onReorder,
+  reorder = [],
 }: {
   query: string;
   onQuery: (query: string) => void;
+  /** Names the list, for the phone menu. */
+  title: string;
+  placeholder?: string;
   /** Status and sort: selects on larger screens, choices in a sheet on phones. */
   filters: ToolbarChoice[];
   view?: ToolbarChoice;
-  count: ReactNode;
-  selecting: boolean;
+  count?: ReactNode;
+  selecting?: boolean;
   /** Absent while there is nothing to select. */
   onSelecting?: (on: boolean) => void;
-  onReorder?: () => void;
+  /** One entry per list that can be put in order; several open a menu. */
+  reorder?: MenuAction[];
 }) {
   const t = useT();
   const mobile = useIsMobile();
@@ -65,7 +73,7 @@ export function ConnectionToolbar({
       />
       <Input
         aria-label={t("search")}
-        placeholder={t("search")}
+        placeholder={placeholder ?? t("search")}
         value={query}
         onChange={(event) => onQuery(event.target.value)}
         className="ps-9"
@@ -91,10 +99,10 @@ export function ConnectionToolbar({
         <FilterSheet choices={view ? [view, ...filters] : filters} />
         {selecting
           ? select
-          : (onSelecting || onReorder) && (
+          : (onSelecting || reorder.length > 0) && (
               <ActionMenu
                 label={t("moreNavigation")}
-                title={t("connections")}
+                title={title}
                 groups={[
                   [
                     ...(onSelecting
@@ -107,17 +115,11 @@ export function ConnectionToolbar({
                           },
                         ]
                       : []),
-                    ...(onReorder
-                      ? [
-                          {
-                            id: "reorder",
-                            label: t("reorder"),
-                            icon: <ArrowUpDown />,
-                            onSelect: onReorder,
-                          },
-                        ]
+                    ...(reorder.length === 1
+                      ? [{ ...reorder[0], label: t("reorder") }]
                       : []),
                   ],
+                  reorder.length > 1 ? reorder : [],
                 ]}
               />
             )}
@@ -134,7 +136,14 @@ export function ConnectionToolbar({
             labelHidden
             value={filter.value}
             onChange={filter.onChange}
-            choices={filter.options}
+            choices={
+              filter.named
+                ? filter.options.map((o) => ({
+                    ...o,
+                    label: `${filter.label}: ${o.label}`,
+                  }))
+                : filter.options
+            }
           />
         </div>
       ))}
@@ -147,13 +156,28 @@ export function ConnectionToolbar({
         />
       )}
       <div className="connection-toolbar-end">
-        <span className="me-auto text-xs text-muted-foreground">{count}</span>
+        {count && (
+          <span className="me-auto text-xs text-muted-foreground">{count}</span>
+        )}
         {select}
-        {onReorder && (
-          <Button variant="outline" size="sm" onClick={onReorder}>
+        {reorder.length === 1 && (
+          <Button variant="outline" size="sm" onClick={reorder[0].onSelect}>
             <ArrowUpDown data-icon="inline-start" />
             {t("reorder")}
           </Button>
+        )}
+        {reorder.length > 1 && (
+          <ActionMenu
+            label={t("reorder")}
+            title={t("reorder")}
+            groups={[reorder]}
+            text={
+              <>
+                <ArrowUpDown data-icon="inline-start" />
+                {t("reorder")}
+              </>
+            }
+          />
         )}
       </div>
     </div>

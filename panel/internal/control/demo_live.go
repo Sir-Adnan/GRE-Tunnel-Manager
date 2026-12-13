@@ -31,7 +31,7 @@ func demoLive(s MetricsSettings, inventory Inventory, now time.Time) TrafficLive
 		}
 	}
 	for _, r := range inventory.Resources {
-		if (r.Engine == "gre" || (r.Role == "entrance" && r.Port > 0)) && wanted(s.IDs, r.ID) {
+		if r.Status != "inactive" && (r.Engine == "gre" || (r.Role == "entrance" && r.Port > 0)) && wanted(s.IDs, r.ID) {
 			v.Rates[r.ID] = rate(r.ID)
 		}
 	}

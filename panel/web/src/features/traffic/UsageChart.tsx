@@ -2,17 +2,7 @@
 // that compares with the period before. Choosing a connection in the legend
 // shows it alone here and in the list under the card.
 import { useContext, useMemo, useState } from "react";
-import {
-  ChartColumn,
-  History,
-  Loader2,
-  Table2,
-  TrendingDown,
-  TrendingUp,
-  X,
-  Zap,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ChartColumn, Table2, X, Zap } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Segmented } from "@/components/Segmented";
 import { ActionButton } from "@/components/help";
@@ -29,7 +19,8 @@ import {
   usageTotals,
   type UsageRange,
 } from "./usage-chart";
-import { columnLabel, momentLabel } from "./usage-time";
+import { momentLabel } from "./usage-time";
+import { UsageChange, UsageNoRecord, UsageTable } from "./UsageChartParts";
 import { UsagePlot } from "./UsagePlot";
 import type { TrafficResource } from "./resources";
 
@@ -83,20 +74,7 @@ export function UsageChart({
       : resources.find((r) => r.id === id)?.name || id;
 
   if (!settings.retention_hours)
-    return (
-      <section className="usage-chart-card surface">
-        <div className="usage-no-record">
-          <History aria-hidden />
-          <p>{t("usageNoRecord")}</p>
-          <Button size="sm" disabled={busy} onClick={onKeepRecord}>
-            {busy && (
-              <Loader2 data-icon="inline-start" className="animate-spin" />
-            )}
-            {t("usageKeepRecord")}
-          </Button>
-        </div>
-      </section>
-    );
+    return <UsageNoRecord busy={busy} onKeepRecord={onKeepRecord} />;
   const price = settings.price ?? 0;
   const shownRange = (view?.range as UsageRange) ?? range;
   const period = t(`usagePrev_${shownRange}`);
@@ -138,7 +116,7 @@ export function UsageChart({
                   </span>
                 )}
               </p>
-              <Change change={model.change} period={period} />
+              <UsageChange change={model.change} period={period} />
             </>
           ) : (
             <Skeleton className="h-14 w-40" />
@@ -222,73 +200,5 @@ export function UsageChart({
           </p>
         ))}
     </section>
-  );
-}
-
-function Change({ change, period }: { change?: number; period: string }) {
-  const t = useT(),
-    locale = useContext(LocaleContext);
-  if (change === undefined)
-    return (
-      <p className="usage-change">
-        {t("usageNotComparable").replace("{period}", period)}
-      </p>
-    );
-  const percent = Math.round(Math.abs(change) * 100);
-  const Icon = change > 0 ? TrendingUp : TrendingDown;
-  return (
-    <p className="usage-change">
-      {percent > 0 && <Icon aria-hidden />}
-      {t(percent === 0 ? "usageSame" : change > 0 ? "usageMore" : "usageLess")
-        .replace("{p}", number(percent, locale))
-        .replace("{period}", period)}
-    </p>
-  );
-}
-
-/** The same numbers as a table, for exact values and screen readers. */
-function UsageTable({
-  model,
-  range,
-  step,
-  nameOf,
-}: {
-  model: NonNullable<ReturnType<typeof usageChart>>;
-  range: UsageRange;
-  step: number;
-  nameOf: (id: string) => string;
-}) {
-  const t = useT(),
-    locale = useContext(LocaleContext);
-  return (
-    <div className="usage-table-scroll" tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{t("usageTime")}</th>
-            <th scope="col">{t("total")}</th>
-            {model.series.map((s) => (
-              <th scope="col" key={s.id}>
-                {nameOf(s.id)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {[...model.columns].reverse().map((c) => (
-            <tr key={c.time}>
-              <th scope="row">
-                <bdi>{columnLabel(range, c.time, step, locale)}</bdi>
-              </th>
-              {[c.total, ...c.parts].map((v, i) => (
-                <td key={i}>
-                  <bdi dir="ltr">{v ? trafficBytes(v, locale) : "—"}</bdi>
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }

@@ -108,6 +108,10 @@ func Capabilities() []Capability {
 var safeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_. -]{0,39}$`)
 var safeInterface = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`)
 var IDPattern = regexp.MustCompile(`^F[0-9]{6}$`)
+
+// newID marks a row the engine gives its own ID.
+const newID = "F000000"
+
 var number = regexp.MustCompile(`^[0-9]{1,7}$`)
 var healthPath = regexp.MustCompile(`^/[a-zA-Z0-9/_.~-]{0,127}$`)
 var healthHost = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$`)
@@ -153,7 +157,7 @@ func (c Connection) Rows(id string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if id != "F000000" && len(spans) != 1 {
+	if id != newID && len(spans) != 1 {
 		return nil, errors.New("edit one port or range at a time")
 	}
 	remote, err := c.remoteSpans(spans)
@@ -328,6 +332,8 @@ func (c Connection) Rows(id string) ([]string, error) {
 		if name == "" {
 			name = fmt.Sprintf("%s-%d", c.Engine, port)
 		} else if len(spans) > 1 {
+			// "web-443" edited to two ports becomes web-443 and web-8443.
+			name = strings.TrimSuffix(name, fmt.Sprintf("-%d", spans[0].First))
 			if len(name) > 32 {
 				name = name[:32]
 			}
@@ -366,6 +372,11 @@ func (c Connection) remoteSpans(spans []Span) ([]Span, error) {
 			}
 			remote = append(remote, s)
 		}
+		// Relays listen port by port, so a remote range of the same total size
+		// is read port by port too.
+		if len(remote) != len(spans) && singlePorts(spans) {
+			remote = expandSpans(remote, len(spans))
+		}
 		if len(remote) != len(spans) {
 			return nil, errors.New("enter as many remote ports or ranges as local ones")
 		}
@@ -377,6 +388,21 @@ func (c Connection) remoteSpans(spans []Span) ([]Span, error) {
 		return remote, nil
 	}
 	return nil, errors.New("invalid port mapping")
+}
+
+// EditRows replaces a saved connection. The first port or range keeps the ID;
+// any further ones are new connections (relays keep one port per record, so a
+// kernel range moved to a relay becomes one connection per port).
+func (c Connection) EditRows(id string) ([]string, error) {
+	if !IDPattern.MatchString(id) || id == newID {
+		return nil, errors.New("invalid connection ID")
+	}
+	rows, e := c.Rows(newID)
+	if e != nil {
+		return nil, e
+	}
+	rows[0] = id + strings.TrimPrefix(rows[0], newID)
+	return rows, nil
 }
 
 func Revision(row string) string {

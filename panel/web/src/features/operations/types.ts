@@ -114,6 +114,26 @@ export type HostPressure = {
   hints: string[];
 };
 
+/** This server's own connection over the last hour. */
+export type ServerLine = {
+  /** The provider's gateway: the first step of every path. */
+  gateway?: string;
+  /** Lost pings to the gateway in percent; absent when it takes none. */
+  loss?: number;
+  ping_ms?: number;
+  sent: number;
+  received_bps?: number;
+  transmitted_bps?: number;
+  peak_bps?: number;
+  /** Receive queues of the network card. */
+  queues?: number;
+  cpus?: number;
+  /** "gateway": lost on the first step; "network": every path loses packets. */
+  trouble?: "gateway" | "network";
+  affected?: string[];
+  path_loss?: number;
+};
+
 export type HealthView = {
   settings: HealthSettings;
   revision: number;
@@ -138,6 +158,7 @@ export type HealthView = {
   load: { resource: LoadResource; percent: number; since: string }[];
   outages: Outage[];
   host?: HostPressure;
+  line?: ServerLine;
   failover: Record<string, FailoverStatus>;
 };
 

@@ -57,6 +57,7 @@ func (d *Demo) greDemo(r Request) (any, error) {
 		if e := g.endpoints(); e != nil {
 			return nil, e
 		}
+		d.adopt(greOwner(g.ID))
 		i := d.greIndex(g.ID)
 		if i < 0 {
 			return nil, errors.New("GRE tunnel not found")
@@ -71,6 +72,7 @@ func (d *Demo) greDemo(r Request) (any, error) {
 		}
 		d.greSave(*res, "update")
 		res.Remote, res.Bind, res.MTU = g.Remote, g.Bind, g.MTU
+		d.addressState().gre[res.ID] = [2]string{g.Bind, g.Remote}
 		res.Revision = model.Revision(fmt.Sprintf("demo unit %s %s %s %d", res.ID, g.Remote, g.Bind, g.MTU)) + ":-"
 		return fmt.Sprintf("GRE %d updated. Change the other server the same way.", g.ID), nil
 	case "gre-options":
@@ -78,6 +80,7 @@ func (d *Demo) greDemo(r Request) (any, error) {
 		if e := o.validate(); e != nil {
 			return nil, e
 		}
+		d.adopt(greOwner(o.ID))
 		i := d.greIndex(o.ID)
 		if i < 0 {
 			return nil, errors.New("GRE tunnel not found")
@@ -189,7 +192,21 @@ func (d *Demo) greAdd(g GRE) error {
 	}
 	b, _ := json.MarshalIndent(g, "", "  ")
 	d.configs[res.ID] = string(b)
+	d.addressState().gre[res.ID] = [2]string{g.Bind, g.Remote}
 	return nil
+}
+
+// adopt keeps the simulated resource id (demoResources) as a real demo record,
+// so it can be renamed and edited like one the visitor made.
+func (d *Demo) adopt(id string) {
+	same := func(r Resource) bool { return r.ID == id }
+	if slices.ContainsFunc(d.inventory.Resources, same) {
+		return
+	}
+	shown := d.withTunnelEnds().Resources
+	if i := slices.IndexFunc(shown, same); i >= 0 {
+		d.inventory.Resources = append(d.inventory.Resources, shown[i])
+	}
 }
 
 // greSave records the demo tunnel r before action, newest first.

@@ -16,8 +16,7 @@ export type PairStart = {
   protocol?: string;
   /** Wins over the preset's transport. */
   transport?: string;
-  /** The exit and the control port the Tunnel Lab measured with. */
-  destination?: string;
+  /** The control port the Tunnel Lab measured with. */
   controlPort?: number;
 };
 

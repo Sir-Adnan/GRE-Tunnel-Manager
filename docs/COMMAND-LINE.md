@@ -74,7 +74,7 @@ None of these change the server or contact the network.
 | --- | --- |
 | Connections | `state`, `create`, `create-reviewed`, `update`, `enable`, `disable`, `delete`, `plan`, `config-render`, `connection-path`, `diagnose` |
 | History and recovery | `history`, `history-restore`, `recovery-revision`, `recovery-render`, `recovery-import` |
-| Links | `gre-create` (optional inner /30), `gre-update`, `gre-options ID RETURN FOU_PORT` (return route `0`/`1`, GRE over UDP port or `0`), `gre-create-many` (rows on stdin), `gre-history`, `gre-restore`, `gre-delete`, `reverse-create`, `reverse-delete`, `pair-*`, `resource-rename` |
+| Links | `gre-create` (optional inner /30), `gre-update`, `gre-options ID RETURN FOU_PORT` (return route `0`/`1`, GRE over UDP port or `0`), `gre-create-many` (rows on stdin), `gre-history`, `gre-restore`, `gre-delete`, `reverse-create` (one settings row on stdin), `reverse-update ID REVISION` (the same row), `reverse-restore POINT`, `reverse-delete`, `pair-*` (paired creation, MTU and, since v1.8.1, `pair-check-link`, `pair-apply-link`, `pair-verify-link`, `pair-undo-link` for `update`, `on`, `off` and `delete` of an existing tunnel, and `pair-name`), `resource-rename` |
 | Addresses | `address-uses`, `address-replace`, `readdress-check`, `readdress-apply`, `extra-list`, `extra-add`, `extra-keep`, `extra-delete` |
 | DNS | `dns-resolve`, `dns-cache`, `dns-policy`, `dns-refresh`, `dns-status`, `dns-apply`, `dns-restore` |
 | Firewall | `firewall-status`, `firewall-apply`, `firewall-confirm`, `firewall-revert` |

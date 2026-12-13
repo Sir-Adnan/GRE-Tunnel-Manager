@@ -23,6 +23,7 @@ export function loadTone(percent: number | null | undefined) {
 /** A path that still answers and a busy server are warnings; everything else on the list is a problem. */
 export function issueTone(item: { kind: string; detail: string }) {
   return item.kind === "load" ||
+    item.kind === "line" ||
     (item.kind === "health" && item.detail === "degraded")
     ? "warn"
     : "problem";

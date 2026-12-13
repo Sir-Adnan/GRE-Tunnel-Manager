@@ -3,8 +3,11 @@ package control
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/health"
@@ -106,6 +109,7 @@ func (m *Manager) diagnose(ctx context.Context, owner string) (DiagnoseReport, e
 		}
 		checks = append(checks, c)
 	}
+	checks = append(checks, m.lossChecks(ctx, owner, targets, results)...)
 	report := DiagnoseReport{Owner: owner, Time: time.Now().UTC(), Checks: checks, Status: worst(checks)}
 	if m.Ops != nil {
 		view := m.Ops.Health.View(time.Now().UTC(), time.UTC)
@@ -118,4 +122,112 @@ func (m *Manager) diagnose(ctx context.Context, owner string) (DiagnoseReport, e
 		}
 	}
 	return report, nil
+}
+
+// A short check that succeeds says little about a path that loses one packet
+// in ten, so the diagnosis also counts packets.
+const (
+	lossTries   = 8
+	lossTargets = 6
+)
+
+// lossChecks measures packet loss to the destinations that answered and to
+// this server's gateway, and adds what Health saw in the last hour. They are
+// the figures the Health page grades a path by, so both give one answer.
+func (m *Manager) lossChecks(ctx context.Context, owner string, targets []health.Target, results map[string]health.Result) []DiagnoseCheck {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	tries := []health.Target{}
+	for _, t := range targets {
+		if results[t.Key].OK && len(tries) < lossTargets {
+			tries = append(tries, t)
+		}
+	}
+	var line health.LineSample
+	var lined bool
+	var wait sync.WaitGroup
+	if m.Ops != nil && m.Ops.line != nil {
+		wait.Go(func() { line, lined = m.Ops.line.Sample(ctx, time.Now().UTC()) })
+	}
+	sent, lost := countLoss(ctx, health.NetProber{Timeout: 3 * time.Second, Burst: lossTries}, tries)
+	wait.Wait()
+	var quality *health.Quality
+	var hour *health.LineView
+	if m.Ops != nil {
+		view := m.Ops.Health.View(time.Now().UTC(), time.UTC)
+		hour = view.Line
+		for _, o := range view.Owners {
+			if o.Owner == owner {
+				quality = o.Quality
+			}
+		}
+	}
+	if !lined {
+		line = health.LineSample{}
+	}
+	return lossResult(sent, lost, quality, line, hour)
+}
+
+// countLoss sends a burst to every target at once. Pings come as one burst; a
+// TCP destination gets separate connections, closed before any data.
+func countLoss(ctx context.Context, p health.Prober, targets []health.Target) (sent, lost int) {
+	tries := []health.Target{}
+	for _, t := range targets {
+		n := 1
+		if t.Kind == health.KindTCP {
+			n = lossTries
+		}
+		for i := range n {
+			next := t
+			next.Key = fmt.Sprintf("%s/%d", t.Key, i)
+			tries = append(tries, next)
+		}
+	}
+	for _, r := range health.Run(ctx, p, tries, 2*lossTries) {
+		// An unanswered try counts as one lost packet.
+		a, b := max(1, r.Sent), r.Lost
+		if !r.OK {
+			b = a
+		}
+		sent, lost = sent+a, lost+b
+	}
+	return sent, lost
+}
+
+// lossResult turns the counts into checks. The last hour decides together with
+// the count of this moment: a short look can miss what an hour shows.
+func lossResult(sent, lost int, hour *health.Quality, line health.LineSample, lineHour *health.LineView) []DiagnoseCheck {
+	checks := []DiagnoseCheck{}
+	if sent > 0 || hour != nil {
+		c := DiagnoseCheck{Key: "loss", Status: "ok"}
+		parts := []string{}
+		if sent > 0 {
+			parts = append(parts, fmt.Sprintf("%d/%d", lost, sent))
+		}
+		if hour != nil {
+			parts = append(parts, fmt.Sprintf("1h %s%%", strconv.FormatFloat(hour.Loss, 'f', -1, 64)))
+		}
+		if health.Lossy(sent, lost) || hour != nil && hour.Checks >= 10 && health.Lossy(hour.Checks, int(math.Round(hour.Loss*float64(hour.Checks)/100))) {
+			c.Status = "warn"
+		}
+		c.Detail = strings.Join(parts, " · ")
+		checks = append(checks, c)
+	}
+	if line.RTT != nil {
+		c := DiagnoseCheck{Key: "gateway", Status: "ok", Detail: fmt.Sprintf("%s · %d/%d", line.Gateway, line.Lost, line.Sent), RTT: line.RTT}
+		if health.Lossy(line.Sent, line.Lost) {
+			c.Status = "warn"
+		}
+		if lineHour != nil && lineHour.Gateway == line.Gateway && lineHour.Loss != nil {
+			c.Detail += fmt.Sprintf(" · 1h %s%%", strconv.FormatFloat(*lineHour.Loss, 'f', -1, 64))
+			if health.Lossy(lineHour.Sent, int(math.Round(*lineHour.Loss*float64(lineHour.Sent)/100))) {
+				c.Status = "warn"
+			}
+		}
+		checks = append(checks, c)
+	}
+	if hour != nil && hour.Jitter != nil && *hour.Jitter > 20 {
+		checks = append(checks, DiagnoseCheck{Key: "jitter", Status: "warn", Detail: fmt.Sprintf("1h ±%s ms", strconv.FormatFloat(*hour.Jitter, 'f', -1, 64))})
+	}
+	return checks
 }

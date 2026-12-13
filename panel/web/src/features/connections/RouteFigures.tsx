@@ -1,10 +1,10 @@
 // The figures a route line carries: the live speed in a capsule that hangs
-// from the line, and the destination's answer time with signal bars. Both
-// are drawn only when measured, so a list without collection stays quiet.
+// from the line, and the destination's answer time with signal bars. A list
+// without collection draws no capsule at all.
 import { useContext } from "react";
 import { HeartPulse } from "lucide-react";
 import { Figure } from "@/components/Figure";
-import { RateCapsule } from "@/components/RateCapsule";
+import { EmptyCapsule, RateCapsule } from "@/components/RateCapsule";
 import { milliseconds } from "@/features/health/format";
 import type { QualityGrade } from "@/features/health/quality";
 import { SpeedPeek } from "@/features/traffic/SpeedPeek";
@@ -17,7 +17,9 @@ export function RouteSpeed({ id, name }: { id: string; name: string }) {
   const t = useT();
   const { ready, rates } = useLive();
   const rate = ready ? rates[id] : undefined;
-  if (!rate) return null;
+  if (!ready) return null;
+  // Turned off or not tracked: the same place, empty, so a list keeps one rhythm.
+  if (!rate) return <EmptyCapsule className="route-capsule is-empty" />;
   return (
     <SpeedPeek id={id} name={name}>
       <RateCapsule

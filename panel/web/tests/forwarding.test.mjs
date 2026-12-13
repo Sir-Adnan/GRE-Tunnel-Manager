@@ -45,6 +45,13 @@ test("port mapping: same, one port and mapped ranges", () => {
   ]);
   assert.equal(remoteSpans(local, "map", "3000-3999", 0).error, "mapCount");
   assert.equal(remoteSpans(local, "map", "3000-3500,443", 0).error, "mapSize");
+  // A relay reads a remote range of the same size port by port.
+  const relay = parseSpans("2000-2002", false).spans;
+  assert.deepEqual(
+    remoteSpans(relay, "map", "3000-3002", 0).spans.map((s) => s.first),
+    [3000, 3001, 3002],
+  );
+  assert.equal(remoteSpans(relay, "map", "3000-3001", 0).error, "mapCount");
   // A single remote port takes a whole range.
   assert.equal(remoteSpans(local, "map", "443,443", 0).error, undefined);
 });

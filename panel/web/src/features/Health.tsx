@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageTitle } from "@/components/shared";
 import type { Inventory } from "@/lib/api";
 import { LocaleContext, useT } from "@/lib/i18n";
+import { applyOrder, inventoryIds } from "@/lib/order-list";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import { healthCadence, useHealthView } from "@/features/operations/hooks";
 import { RefreshMenu } from "@/components/RefreshMenu";
@@ -80,6 +81,12 @@ export function Health({
   // whether a server that does not answer here is online at all.
   const { value: nodes } = useLoaded<Listing>("nodes", (v) =>
     v?.enabled ? 60 : 0,
+  );
+  // In the order people gave the lists, as on every other page.
+  const owners = applyOrder(
+    view?.owners ?? [],
+    inventoryIds(inventory),
+    (o) => o.owner,
   );
   const farSide = farSideChecks(nodes, [
     ...(inventory.host.addresses ?? []),
@@ -235,15 +242,17 @@ export function Health({
                   <div className="flex flex-col gap-6">
                     {enabled && (
                       <ProblemCards
-                        owners={view.owners}
+                        owners={owners}
                         context={{
-                          owners: view.owners,
+                          owners,
                           connections: inventory.connections,
                           resources: inventory.resources,
                           components: inventory.components,
                           nodes: nodes?.nodes,
                           blocked,
                         }}
+                        line={view.line}
+                        host={view.host}
                         time={view.time}
                         onShow={setFocus}
                       />
@@ -252,7 +261,7 @@ export function Health({
                       open={focus}
                       onOpen={setFocus}
                       inventory={inventory}
-                      owners={view.owners}
+                      owners={owners}
                       time={view.time}
                       timezone={view.timezone}
                       failover={view.failover ?? {}}
@@ -273,7 +282,7 @@ export function Health({
                 <WeeklyReport />
               </TabsContent>
               <TabsContent value="server">
-                <ServerPressure host={view.host} />
+                <ServerPressure host={view.host} line={view.line} />
               </TabsContent>
             </Tabs>
           </>

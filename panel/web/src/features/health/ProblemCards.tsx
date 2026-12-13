@@ -5,13 +5,15 @@ import { ChevronRight, Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EngineGlyph } from "@/components/shared";
 import { DiagnoseDialog } from "@/features/diagnose/DiagnoseDialog";
-import type { HealthOwner } from "@/features/operations/types";
+import type { HealthOwner, HealthView } from "@/features/operations/types";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import { causeOf, qualityNote, type Cause, type CauseContext } from "./cause";
-import { filterOwners, isProblem } from "./filter";
+import { isProblem, worstFirst } from "./filter";
 import { duration } from "./format";
 import { StatusPill } from "./Indicators";
+import { explainedByLine } from "./line";
+import { LineCard } from "./LineCard";
 import { QualityPill } from "./QualityPill";
 import { gradeQuality } from "./quality";
 
@@ -21,8 +23,9 @@ type Problem = { owner: HealthOwner; cause: Cause };
 function problemsOf(
   owners: readonly HealthOwner[],
   context: CauseContext,
+  line: HealthView["line"],
 ): Problem[] {
-  const sorted = filterOwners(owners, "all");
+  const sorted = worstFirst(owners);
   const out: Problem[] = [];
   for (const owner of sorted) {
     const cause =
@@ -30,7 +33,9 @@ function problemsOf(
       (gradeQuality(owner.quality)?.grade === "weak"
         ? qualityNote(owner, context)
         : undefined);
-    if (cause) out.push({ owner, cause });
+    // The line's own card speaks for these.
+    if (cause && !explainedByLine(owner.owner, cause, line))
+      out.push({ owner, cause });
   }
   const urgent = (p: Problem) =>
     isProblem(p.owner) || p.cause.key === "firewallBlocked";
@@ -60,11 +65,15 @@ function CauseText({
 export function ProblemCards({
   owners,
   context,
+  line,
+  host,
   time,
   onShow,
 }: {
   owners: readonly HealthOwner[];
   context: CauseContext;
+  line: HealthView["line"];
+  host: HealthView["host"];
   time: string;
   /** Opens the path's row in the list below. */
   onShow: (owner: string) => void;
@@ -73,12 +82,15 @@ export function ProblemCards({
   const locale = useContext(LocaleContext);
   const { navigate } = usePanelRoute();
   const [diagnosing, setDiagnosing] = useState<HealthOwner>();
-  const problems = problemsOf(owners, context);
-  if (!problems.length) return null;
+  const problems = problemsOf(owners, context, line);
+  if (!problems.length && !line?.trouble) return null;
   return (
     <section className="problem-section" aria-label={t("problemsTitle")}>
       <h3>{t("problemsTitle")}</h3>
       <ul className="problem-list">
+        {line?.trouble && (
+          <LineCard line={line} host={host} owners={owners} onShow={onShow} />
+        )}
         {problems.map(({ owner, cause }) => {
           const { fix } = cause;
           const diagnosable =

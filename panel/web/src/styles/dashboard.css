@@ -300,7 +300,11 @@
   }
   .dash-conn-actions {
     grid-area: actions;
-    @apply flex items-center gap-1 justify-self-end;
+    /* The pencil, not its touch area, ends where the rows below end. */
+    @apply -me-2.5 flex items-center gap-1 justify-self-end pointer-coarse:-me-3.5;
+  }
+  .dash-conn-actions > .status-badge {
+    @apply min-w-22;
   }
 
   /* Tunnel health: name and state, 24 hourly bars, uptime. */

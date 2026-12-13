@@ -133,6 +133,7 @@ func (d *Demo) diagnoseDemo(owner string) (json.RawMessage, error) {
 			checks = append(checks, probe)
 		}
 	}
+	checks = append(checks, DiagnoseCheck{Key: "loss", Status: "ok", Detail: "0/16 · 1h 0.1%"}, DiagnoseCheck{Key: "gateway", Status: "ok", Detail: "203.0.113.1 · 0/10 · 1h 0%", RTT: rtt(0.6)})
 	return json.Marshal(DiagnoseReport{Owner: owner, Time: time.Now().UTC(), Checks: checks, Status: worst(checks)})
 }
 

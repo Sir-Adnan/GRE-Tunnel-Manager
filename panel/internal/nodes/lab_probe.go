@@ -32,7 +32,8 @@ const (
 	labUDPPackets     = 40
 	labSample         = 250 * time.Millisecond
 	labResponderLimit = 90 * time.Second
-	labConnections    = 8
+	labConnections    = 24
+	labReplyLimit     = 4 * time.Second
 )
 
 // LabOffer asks an Agent to run the responder for one trial.
@@ -220,8 +221,13 @@ func labServe(ctx context.Context, conn net.Conn, o LabOffer) bool {
 			}
 		}
 	case "U":
-		samples, total, elapsed := labCount(reader, time.Duration(labSeconds+3)*time.Second)
+		limit := time.Duration(labSeconds+3) * time.Second
+		_ = conn.SetReadDeadline(time.Now().Add(limit))
+		samples, total, elapsed := labCount(&labFrames{r: reader}, limit)
 		_, _ = fmt.Fprintf(conn, "U %d %d %s\n", total, elapsed.Microseconds(), joinInts(samples))
+		// Closing with unread data would reset the connection under the reply.
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, _ = io.Copy(io.Discard, reader)
 	case "D":
 		labSend(conn, time.Duration(labSeconds)*time.Second)
 	case "C":
@@ -246,6 +252,53 @@ func labEchoUDP(ctx context.Context, pc net.PacketConn, token string) {
 			_, _ = pc.WriteTo(buffer[:n], from)
 		}
 	}
+}
+
+// labFrame is the unit of an upload. Most reverse engines close a connection
+// in both directions when one side ends, so an upload cannot end with a
+// half-close: the first byte of every frame says whether another follows.
+const labFrame = 32 * 1024
+
+// labSendFrames uploads for d and ends with a last frame.
+func labSendFrames(w io.Writer, d time.Duration) error {
+	buffer := make([]byte, labFrame)
+	buffer[0] = 1
+	until := time.Now().Add(d)
+	for time.Now().Before(until) {
+		if _, e := w.Write(buffer); e != nil {
+			return e
+		}
+	}
+	buffer[0] = 0
+	_, e := w.Write(buffer)
+	return e
+}
+
+// labFrames reads the payload of an upload and returns io.EOF after its last
+// frame, while the connection stays open for the answer.
+type labFrames struct {
+	r    *bufio.Reader
+	left int
+	last bool
+}
+
+func (f *labFrames) Read(p []byte) (int, error) {
+	if f.left == 0 {
+		if f.last {
+			return 0, io.EOF
+		}
+		flag, e := f.r.ReadByte()
+		if e != nil {
+			return 0, e
+		}
+		f.last, f.left = flag == 0, labFrame-1
+	}
+	if len(p) > f.left {
+		p = p[:f.left]
+	}
+	n, e := f.r.Read(p)
+	f.left -= n
+	return n, e
 }
 
 // labCount reads until EOF or the limit and returns bytes per labSample.
@@ -328,6 +381,8 @@ type labTarget struct {
 	Port    int
 	Token   string
 	UDP     bool
+	// Wait is how long the path may take to carry its first reply.
+	Wait time.Duration
 	// LocalService is the trial's unit on the Controller, read for CPU use.
 	LocalService string
 }
@@ -383,15 +438,57 @@ func measureLab(ctx context.Context, t labTarget) (LabMetrics, error) {
 	return m, nil
 }
 
-func labEcho(ctx context.Context, t labTarget, m *LabMetrics) error {
+// labFirstReply opens the echo connection and returns it with the time its
+// first line took. A tunnel that was just made may refuse or swallow the
+// first connections until its far end has dialed back, so failed attempts
+// repeat until t.Wait has passed.
+func labFirstReply(ctx context.Context, t labTarget) (*labConn, float64, error) {
+	until := time.Now().Add(t.Wait)
+	for {
+		c, ms, e := labTryReply(ctx, t)
+		if e == nil || !time.Now().Before(until) {
+			return c, ms, e
+		}
+		select {
+		case <-ctx.Done():
+			return nil, 0, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func labTryReply(ctx context.Context, t labTarget) (*labConn, float64, error) {
 	c, e := labDial(ctx, t, "P")
+	if e != nil {
+		return nil, 0, e
+	}
+	payload := labLine(0)
+	sent := time.Now()
+	_ = c.SetReadDeadline(sent.Add(labReplyLimit))
+	if _, e = io.WriteString(c, payload); e == nil {
+		var l string
+		if l, e = c.reader.ReadString('\n'); e == nil && l == payload {
+			ms := float64(time.Since(sent).Microseconds()) / 1000
+			_ = c.SetReadDeadline(sent.Add(time.Duration(labSeconds+15) * time.Second))
+			return c, ms, nil
+		}
+	}
+	c.Close()
+	return nil, 0, errors.New("no_response")
+}
+
+func labLine(i int) string { return fmt.Sprintf("%02d %s\n", i, strings.Repeat("x", 24)) }
+
+func labEcho(ctx context.Context, t labTarget, m *LabMetrics) error {
+	c, first, e := labFirstReply(ctx, t)
 	if e != nil {
 		return e
 	}
 	defer c.Close()
+	m.SetupMS = round(first, 1)
 	rtts := []float64{}
-	for i := 0; i <= labEchoRounds; i++ {
-		payload := fmt.Sprintf("%02d %s\n", i, strings.Repeat("x", 24))
+	for i := 1; i <= labEchoRounds; i++ {
+		payload := labLine(i)
 		sent := time.Now()
 		if _, e = io.WriteString(c, payload); e != nil {
 			return errors.New("no_response")
@@ -400,13 +497,8 @@ func labEcho(ctx context.Context, t labTarget, m *LabMetrics) error {
 		if e != nil || l != payload {
 			return errors.New("no_response")
 		}
-		ms := float64(time.Since(sent).Microseconds()) / 1000
-		if i == 0 {
-			m.SetupMS = round(ms, 1)
-		} else {
-			rtts = append(rtts, ms)
-			time.Sleep(100 * time.Millisecond)
-		}
+		rtts = append(rtts, float64(time.Since(sent).Microseconds())/1000)
+		time.Sleep(100 * time.Millisecond)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -476,10 +568,11 @@ func labUpload(ctx context.Context, t labTarget, m *LabMetrics) error {
 		return e
 	}
 	defer c.Close()
-	labSend(c, time.Duration(labSeconds)*time.Second)
-	if tcp, ok := c.Conn.(*net.TCPConn); ok {
-		_ = tcp.CloseWrite()
-	}
+	// A path that stops carrying data blocks the sender; the exit still
+	// answers with what arrived once its own limit has passed.
+	_ = c.SetWriteDeadline(time.Now().Add(time.Duration(labSeconds+3) * time.Second))
+	_ = labSendFrames(c, time.Duration(labSeconds)*time.Second)
+	_ = c.SetReadDeadline(time.Now().Add(8 * time.Second))
 	l, e := c.reader.ReadString('\n')
 	fields := strings.Fields(l)
 	if e != nil || len(l) > 1024 || len(fields) != 4 || fields[0] != "U" {
@@ -513,7 +606,9 @@ func labDownload(ctx context.Context, t labTarget, m *LabMetrics) error {
 		return e
 	}
 	defer c.Close()
-	samples, total, elapsed := labCount(c.reader, time.Duration(labSeconds+3)*time.Second)
+	limit := time.Duration(labSeconds+3) * time.Second
+	_ = c.SetReadDeadline(time.Now().Add(limit))
+	samples, total, elapsed := labCount(c.reader, limit)
 	m.DownloadMbps = round(mbps(total, elapsed), 2)
 	m.DownloadSeries = series(samples)
 	m.DownloadStall = stalled(samples, total)

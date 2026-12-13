@@ -91,6 +91,8 @@ export function useTraffic(
     interval > 3600 ||
     !(Number(price) >= 0) ||
     (enabled && !all && !ids.length);
+  /** Puts the saved settings back in the form. */
+  const discard = () => metrics && accept(metrics, true);
   async function refresh() {
     setLoading(true);
     setError("");
@@ -180,5 +182,6 @@ export function useTraffic(
     collectEvery,
     refresh,
     save,
+    discard,
   };
 }

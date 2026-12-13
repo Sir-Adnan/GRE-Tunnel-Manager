@@ -17,10 +17,6 @@ export const forwarding = {
   next: ["Next", "بعدی"],
   duplicateConnection: ["Duplicate connection", "تکثیر اتصال"],
   duplicate: ["Duplicate", "تکثیر"],
-  duplicateHelp: [
-    "Same settings on a free port",
-    "همان تنظیمات روی یک پورت آزاد",
-  ],
   advancedOptions: [
     "Advanced: listen address, limits and routing",
     "پیشرفته: آدرس شنود، محدودیت‌ها و مسیریابی",
@@ -207,7 +203,6 @@ export const forwarding = {
   ],
   // Connection form sections, method cards and field errors.
   nextStep: ["Next: {step}", "بعدی: {step}"],
-  stepOf: ["Step {n} of {total}", "مرحلهٔ {n} از {total}"],
   sectionMethod: ["Method", "روش انتقال"],
   sectionMethodHelp: [
     "What carries the traffic on this server.",
@@ -255,10 +250,6 @@ export const forwarding = {
   sectionReviewHelp: [
     "One look before saving.",
     "پیش از ذخیره یک بار نگاه کنید.",
-  ],
-  tmplPick: [
-    "Pick one to fill the method, ports and destination shape; every field stays editable.",
-    "یکی را انتخاب کنید تا روش، پورت‌ها و شکل مقصد پر شوند؛ همهٔ فیلدها قابل ویرایش می‌مانند.",
   ],
   routeNoPorts: ["No port yet", "هنوز پورتی وارد نشده"],
   destinationsCount: ["Destinations: {n}", "{n} مقصد"],

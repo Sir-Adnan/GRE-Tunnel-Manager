@@ -896,6 +896,7 @@ fi
         case $verb in
             daemon-reload) return 0;;
             enable)
+                [[ " $* " == *" --now "* ]] || return 0
                 while IFS= read -r line; do
                     [[ $line == ExecStart=* ]] || continue
                     read -r -a args <<< "${line#ExecStart=}"
@@ -903,6 +904,9 @@ fi
                     ip "${args[@]:1}" || return 1
                 done < "$GTM_SERVICE_DIR/$unit.service";;
             disable) ip link del dev gre-out-240;;
+            is-active) ip link show gre-out-240 >/dev/null 2>&1;;
+            is-enabled) echo enabled;;
+            restart) systemctl disable "$unit"; systemctl enable --now "$unit";;
             *) return 1;;
         esac
     }
@@ -924,6 +928,17 @@ fi
     done < "$test_dir/pair-b/gre-tun-240.service"
     python3 tests/packet_probe.py client 10.0.240.1 28001
     gtm_pair_api pair-verify gre-tun-240 "$fingerprint"
+    # A change of the existing tunnel (pair-*-link): live, then taken back.
+    change=(update gre-tun-240 iran 203.0.113.20 203.0.113.1 1380)
+    revision=$(gtm_pair_link_api pair-check-link "${change[@]}")
+    changed=$(gtm_pair_link_api pair-apply-link "$revision" "${change[@]}" 2>/dev/null)
+    kept=$(sed -n 's/^keep //p' <<< "$changed"); changed=$(tail -n 1 <<< "$changed")
+    [[ $(ip -o link show gre-out-240) == *" mtu 1380 "* ]] || { printf 'The paired MTU change is not live\n' >&2; exit 1; }
+    gtm_pair_link_api pair-verify-link update gre-tun-240 "$changed"
+    python3 tests/packet_probe.py client 10.0.240.1 28001
+    gtm_pair_link_api pair-undo-link update gre-tun-240 "$changed" "$kept"
+    [[ $(ip -o link show gre-out-240) == *" mtu 1430 "* ]] || { printf 'The paired MTU change was not undone\n' >&2; exit 1; }
+    gtm_pair_api pair-verify gre-tun-240 "$fingerprint"
     printf '# edited by operator\n' >> "$GTM_SERVICE_DIR/gre-tun-240.service"
     if gtm_pair_api pair-delete gre-tun-240 "$fingerprint"; then printf 'Unexpected success: %s\n' 'gtm_pair_api pair-delete gre-tun-240 fingerprint' >&2; exit 1; fi
     ip link show gre-out-240 >/dev/null
@@ -931,7 +946,7 @@ fi
     gtm_pair_api pair-delete gre-tun-240 "$fingerprint"
     if ip link show gre-out-240 >/dev/null 2>&1; then printf 'Unexpected success: %s\n' 'ip link show gre-out-240 /dev/null 21' >&2; exit 1; fi
     nsenter -t "$backend_ns" -n ip link del dev gre240
-    printf 'PASS: paired GRE carries TCP/UDP and fingerprint recovery preserves operator changes.\n'
+    printf 'PASS: paired GRE carries TCP/UDP, changes on request and goes back, and fingerprint recovery preserves operator changes.\n'
 )
 # GRE edits on real interfaces: a custom inner network carries traffic, a new
 # MTU is applied live, and a deleted tunnel comes back from its restore point.

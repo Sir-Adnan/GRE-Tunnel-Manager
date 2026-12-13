@@ -199,6 +199,28 @@ func TestDemoGREEditHistoryAndRestore(t *testing.T) {
 	}
 }
 
+// The simulated tunnel of a fresh demo can be edited like one that was made there.
+func TestDemoEditsItsSimulatedGRE(t *testing.T) {
+	d := NewDemo()
+	for _, r := range []Request{
+		{Action: "gre-update", GRE: GRE{ID: 7, Remote: "198.51.100.71", Bind: "203.0.113.10", MTU: 1400}},
+		{Action: "gre-options", GREOptions: GREOptions{ID: 7, FOUPort: 5507}},
+	} {
+		if _, e := d.Do(context.Background(), r); e != nil {
+			t.Fatal(r.Action, e)
+		}
+	}
+	for _, r := range d.withTunnelEnds().Resources {
+		if r.ID == "gre-tun-7" {
+			if r.Remote != "198.51.100.71" || r.Bind != "203.0.113.10" || r.MTU != 1400 || r.FOUPort != 5507 {
+				t.Fatal(r)
+			}
+			return
+		}
+	}
+	t.Fatal("GRE 7 is gone")
+}
+
 // mtuRunner keeps one tunnel's MTU and answers pair-check-mtu and
 // pair-apply-mtu like src/pair_api.sh: the digest covers the MTU it expects.
 type mtuRunner struct {

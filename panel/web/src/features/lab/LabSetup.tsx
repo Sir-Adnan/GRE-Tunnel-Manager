@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Boxes, Clock, Network, Server } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Boxes, Clock, Network } from "lucide-react";
+import { requestID } from "@/lib/request-id";
 import { api } from "@/lib/api";
 import { errorMessage, useT } from "@/lib/i18n";
 import { engineName } from "@/lib/format";
@@ -7,10 +8,15 @@ import { FormSection } from "@/components/FormSection";
 import { OptionCards } from "@/components/OptionCards";
 import { TextField } from "@/components/shared";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { FieldGroup } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { freeHubIds, type HubExit } from "@/features/nodes/hub-model";
+import {
+  freeHubIds,
+  guessEntrance,
+  hubExits,
+  type HubExit,
+} from "@/features/nodes/hub-model";
+import { ServersSection } from "@/features/nodes/connect/ServersSection";
 import { pairAddress } from "@/features/nodes/pair-address";
 import type { Node } from "@/features/nodes/types";
 import { LabMethodName } from "./LabMethod";
@@ -21,6 +27,7 @@ import {
   LAB_SETS,
   LAB_TRIAL_SECONDS,
   freeLabPort,
+  labKnows,
   labReady,
   labSetOf,
   labTransport,
@@ -31,53 +38,44 @@ import {
 
 const SET_IDS = Object.keys(LAB_SETS) as LabSet[];
 
-function requestID() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
+/** The exits chosen at first: as many ready ones as a lab takes. */
+const firstExits = (exits: HubExit[]) =>
+  new Set(
+    exits
+      .filter(labReady)
+      .slice(0, LAB_NODES_MAX)
+      .map((e) => e.node.id),
+  );
 
-/** Which exits, which methods and where they connect, then one button. */
+/** Which servers, which methods and where exits connect, then one button. */
 export function LabSetup({
   nodes,
-  exits,
   onStarted,
   onCancel,
 }: {
   nodes: Node[];
-  exits: HubExit[];
   onStarted: (lab: Lab) => void;
   /** Back to the last results, when there are any. */
   onCancel?: () => void;
 }) {
   const t = useT();
-  const local = nodes.find((n) => n.local);
-  const [picked, setPicked] = useState(
-    () =>
-      new Set(
-        exits
-          .filter(labReady)
-          .slice(0, LAB_NODES_MAX)
-          .map((e) => e.node.id),
-      ),
+  const [entranceID, setEntranceID] = useState(
+    () => guessEntrance(nodes)?.id ?? "local",
   );
+  const entrance = nodes.find((n) => n.id === entranceID);
+  const exits = useMemo(() => hubExits(nodes, entrance), [nodes, entrance]);
+  const [picked, setPicked] = useState(() => firstExits(exits));
   const [methods, setMethods] = useState(() => new Set(LAB_SETS.quick));
   const [address, setAddress] = useState(() =>
-    pairAddress(local?.inventory?.host),
+    pairAddress(entrance?.inventory?.host),
   );
-  const [port, setPort] = useState(() =>
-    String(freeLabPort(local?.inventory?.resources ?? [])),
-  );
+  const [port, setPort] = useState(() => String(freeLabPort(entrance)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const chosen = exits.filter((e) => picked.has(e.node.id) && labReady(e));
   const greID = methods.has("gre")
-    ? freeHubIds(
-        nodes,
-        chosen.map((e) => e.node),
-        1,
-      )[0]
+    ? freeHubIds([entrance, ...chosen.map((e) => e.node)], 1)[0]
     : 0;
   const trials = chosen.length * methods.size;
   const portNumber = Number(port);
@@ -89,17 +87,30 @@ export function LabSetup({
     return next;
   };
 
+  function chooseEntrance(next: string) {
+    const node = nodes.find((n) => n.id === next);
+    setEntranceID(next);
+    setPicked(firstExits(hubExits(nodes, node)));
+    setAddress(pairAddress(node?.inventory?.host));
+    setPort(String(freeLabPort(node)));
+  }
+
   async function start() {
+    if (!entrance) return;
     setBusy(true);
     setError("");
     try {
       onStarted(
         await api<Lab>("nodes/lab", {
           id: requestID(),
-          entrance: { id: "local", revision: "", address: address.trim() },
+          entrance: {
+            id: entrance.id,
+            revision: entrance.local ? "" : entrance.revision,
+            address: address.trim(),
+          },
           destinations: chosen.map((e) => ({
             id: e.node.id,
-            revision: e.node.revision,
+            revision: e.node.local ? "" : e.node.revision,
             address: e.address,
           })),
           candidates: LAB_CANDIDATES.filter((c) => methods.has(c)),
@@ -121,55 +132,18 @@ export function LabSetup({
         void start();
       }}
     >
-      <FormSection
-        icon={<Server />}
-        title={t("labExits")}
-        description={t("labExitsDesc")}
-      >
-        <div className="lab-exit-picks">
-          {exits.map((exit) => {
-            const ready = labReady(exit);
-            const on = ready && picked.has(exit.node.id);
-            const off = !ready || (!on && chosen.length >= LAB_NODES_MAX);
-            return (
-              <label
-                key={exit.node.id}
-                className="lab-exit-pick"
-                data-checked={on || undefined}
-                data-disabled={off || undefined}
-              >
-                <Checkbox
-                  checked={on}
-                  disabled={off}
-                  onCheckedChange={() =>
-                    setPicked((s) => toggle(s, exit.node.id))
-                  }
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">
-                    <bdi>{exit.node.name}</bdi>
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {ready ? (
-                      <bdi dir="ltr" className="font-mono">
-                        {exit.address}
-                      </bdi>
-                    ) : (
-                      t(
-                        exit.node.status !== "online"
-                          ? "labExitOffline"
-                          : exit.operable
-                            ? "labExitOld"
-                            : "labExitNoOps",
-                      )
-                    )}
-                  </span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </FormSection>
+      <ServersSection
+        nodes={nodes}
+        exits={exits}
+        entrance={entranceID}
+        chosen={new Set(chosen.map((e) => e.node.id))}
+        max={LAB_NODES_MAX}
+        reverse
+        description={t("labServersDesc")}
+        blocked={(node) => (labKnows(node) ? undefined : t("labExitOld"))}
+        onEntrance={chooseEntrance}
+        onChosen={setPicked}
+      />
       <FormSection
         icon={<Boxes />}
         title={t("labMethods")}
@@ -233,7 +207,7 @@ export function LabSetup({
         <FieldGroup columns>
           <TextField
             id="lab-address"
-            label={t("labAddress")}
+            label={t("connectAddress")}
             dir="ltr"
             value={address}
             required
@@ -281,6 +255,8 @@ export function LabSetup({
           disabled={
             busy ||
             !trials ||
+            !entrance ||
+            !labKnows(entrance) ||
             greID === undefined ||
             !validPort ||
             !address.trim()

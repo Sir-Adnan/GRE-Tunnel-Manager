@@ -120,11 +120,7 @@ export function ConfigurationDialog({
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && !busy && requestClose()}>
-        <DialogContent
-          closeLabel={t("close")}
-          scrollLayout="body"
-          className="dialog-shell sm:max-w-4xl"
-        >
+        <DialogContent closeLabel={t("close")} className="sm:max-w-4xl">
           <DialogHeader className="shrink-0 pe-6">
             <DialogTitle className="flex flex-wrap items-center gap-2">
               <Code2 className="size-4" />

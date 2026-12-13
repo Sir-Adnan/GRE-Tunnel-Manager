@@ -11,14 +11,14 @@ import {
   labAverages,
   labCovered,
   labDirect,
+  labDirection,
   labGrade,
   labLane,
-  labPairParam,
   labSecondsLeft,
   labSetOf,
+  labStart,
   rankLab,
 } from "../src/features/lab/lab-model.ts";
-import { parseStart } from "../src/features/tunnel-wizard/scenarios.ts";
 
 const ok = (node, candidate, metrics = {}) => ({
   node,
@@ -235,22 +235,43 @@ test("time left follows the trials already done", () => {
   );
 });
 
-test("sets, ports and form starts", () => {
+test("a ready-made set is recognized by its methods", () => {
   assert.equal(labSetOf(new Set(LAB_SETS.quick)), "quick");
   assert.equal(labSetOf(new Set(["gre"])), undefined);
-  assert.equal(freeLabPort([]), 7000);
-  assert.equal(freeLabPort([{ port: 7000 }, { port: 7443 }]), 8443);
-  const node = "ab".repeat(16);
-  assert.deepEqual(parseStart(labPairParam(ok(node, "gost:mwss"), 7443)), {
-    engine: "gost",
-    preset: undefined,
-    protocol: "both",
+});
+
+test("the test port is one nothing on the entrance listens on", () => {
+  const server = (resources, connections = []) => ({
+    inventory: { resources, connections },
+  });
+  assert.equal(freeLabPort(undefined), 7000);
+  assert.equal(
+    freeLabPort(server([{ role: "entrance", port: 7000, control: 7443 }])),
+    8443,
+  );
+  assert.equal(
+    freeLabPort(
+      server(
+        [],
+        [{ engine: "nftables", enabled: true, ports: "443, 6000-7100" }],
+      ),
+    ),
+    7443,
+  );
+});
+
+test("a method says which side opens the link", () => {
+  assert.equal(labDirection("direct"), "out");
+  assert.equal(labDirection("gre"), "both");
+  for (const c of LAB_CANDIDATES.slice(2)) assert.equal(labDirection(c), "in");
+});
+
+test("a lab result starts the form with what it measured", () => {
+  assert.deepEqual(labStart(ok("a", "gost:mwss"), 7443), {
+    kind: "gost",
     transport: "mwss",
-    destination: node,
+    protocol: "both",
     controlPort: 7443,
   });
-  const gre = parseStart(labPairParam(ok(node, "gre"), 7443));
-  assert.equal(gre.engine, "gre");
-  assert.equal(gre.destination, node);
-  assert.equal("transport" in gre, false);
+  assert.deepEqual(labStart(ok("a", "gre"), 7443), { kind: "gre" });
 });

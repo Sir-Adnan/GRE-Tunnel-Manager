@@ -2,6 +2,7 @@ package control
 
 import (
 	"context"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -23,7 +24,8 @@ import (
 // traffic), so jitter and loss come from a few pings to the same address.
 
 // readReverseLink fills the tunnel link of a reverse resource: the control
-// port, its transport and, on the destination, the entrance it dials.
+// port, its transport, the service it ends at and, on the destination, the
+// entrance it dials.
 func readReverseLink(directory string, r *Resource) {
 	raw, e := os.ReadFile(filepath.Join(directory, reverseConfigName(r.ID)))
 	if e != nil {
@@ -41,6 +43,14 @@ func readReverseLink(directory string, r *Resource) {
 	r.Control, r.Transport = v.Control, v.Transport
 	if r.Role == "destination" {
 		r.Remote = v.Host
+	}
+	unknown := unknownReverse(v)
+	if !oneOf("target", unknown...) {
+		r.Target = net.JoinHostPort(v.LocalIP, strconv.Itoa(v.LocalPort))
+	}
+	if r.Role == "destination" && !oneOf("public", unknown...) {
+		r.Public = v.Public
+		r.Protocol = v.Protocol
 	}
 }
 

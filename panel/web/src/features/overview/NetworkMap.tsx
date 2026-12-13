@@ -52,8 +52,7 @@ const kindIcons: Record<PathKind, LucideIcon> = {
 
 /** Where a path row leads: the thing itself, or the list narrowed to it. */
 function openPath(path: MapPath, server: MapServer, navigate: Navigate) {
-  if (path.kind === "gre") navigate("gre");
-  else if (path.kind === "reverse") navigate("reverse");
+  if (path.kind !== "direct") navigate(path.kind, { tunnel: path.id });
   else if (path.only) navigate("connections", { connection: path.only });
   else navigate("connections", { q: server.address ?? "" });
 }

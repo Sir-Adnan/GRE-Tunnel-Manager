@@ -1,6 +1,14 @@
 /* Tunnel Lab: setup, the route picture, the recommendation and the results.
    State colors are tone tokens on one element; motion is in motion.css. */
 @layer components {
+  .lab-intro-icon {
+    @apply grid size-11 shrink-0 place-items-center rounded-lg;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  .lab-intro-icon svg {
+    @apply size-5;
+  }
   .lab {
     @apply flex min-w-0 flex-col gap-5;
   }
@@ -60,20 +68,6 @@
   /* Setup */
   .lab-setup {
     @apply flex min-w-0 flex-col gap-4;
-  }
-  .lab-exit-picks {
-    @apply grid min-w-0 gap-2;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  }
-  .lab-exit-pick {
-    @apply flex min-h-14 min-w-0 cursor-pointer items-center gap-3 rounded-xl border bg-background px-3 py-2 transition-[border-color,background-color];
-  }
-  .lab-exit-pick[data-checked] {
-    border-color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 8%, var(--background));
-  }
-  .lab-exit-pick[data-disabled] {
-    @apply cursor-not-allowed opacity-60;
   }
   .lab-groups {
     @apply flex flex-col gap-3;
@@ -207,6 +201,9 @@
   }
   /* Wraps between the state and the method on a phone; neither is cut. */
   .lab-lane-now {
+    @apply text-caption text-muted-foreground;
+  }
+  .lab-row-dir {
     @apply text-caption text-muted-foreground;
   }
   .lab-lane-count {

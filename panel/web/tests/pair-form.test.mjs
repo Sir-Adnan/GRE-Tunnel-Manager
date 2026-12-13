@@ -5,7 +5,6 @@ import {
   missingOn,
   outdatedFor,
   pairPresets,
-  pairRequest,
 } from "../src/features/nodes/pair-model.ts";
 import { transportsOf } from "../src/features/reverse/engines.ts";
 
@@ -62,38 +61,5 @@ test("paired presets leave out transports a pair cannot make", () => {
   assert.deepEqual(
     pairPresets(presets, "rathole").map((p) => p.id),
     ["rathole-tcp"],
-  );
-});
-
-test("the request carries GRE or reverse settings, never both", () => {
-  const draft = {
-    id: "c".repeat(32),
-    name: "  edge ",
-    kind: "gre",
-    entrance: { id: "local", revision: "", address: " 192.0.2.1 " },
-    destination: { id: "n1", revision: "r", address: "198.51.100.2" },
-    greID: 3,
-    mtu: 1430,
-    transport: "tcp",
-    protocol: "tcp",
-    controlPort: 7000,
-    publicPort: 443,
-    localIP: "127.0.0.1",
-    localPort: 443,
-  };
-  const gre = pairRequest(draft);
-  assert.equal(gre.name, "edge");
-  assert.equal(gre.entrance.address, "192.0.2.1");
-  assert.equal(gre.gre_id, 3);
-  assert.equal(gre.transport, undefined);
-  const reverse = pairRequest({ ...draft, kind: "rathole", transport: "tcp" });
-  assert.equal(reverse.gre_id, undefined);
-  // rathole presets say "tcp" for Noise; the hub gets the real transport.
-  assert.equal(reverse.transport, "noise");
-  // A reverse destination dials the entrance; its address is not sent.
-  assert.equal(reverse.destination.address, "");
-  assert.equal(
-    pairRequest({ ...draft, kind: "rathole", transport: "wss" }).transport,
-    "wss",
   );
 });

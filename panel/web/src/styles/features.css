@@ -14,21 +14,12 @@
     color: var(--background);
     box-shadow: 0 0 0 2px var(--background);
   }
-  .ntf-sheet {
-    @apply gap-0 p-0;
-  }
-  .ntf-head {
-    @apply gap-2 border-b pe-12;
-  }
+  /* Runs below the close button, so it takes back the header's end space. */
   .ntf-toolbar {
-    @apply mt-2 flex flex-wrap items-center justify-between gap-2;
+    @apply -me-9 mt-2 flex flex-wrap items-center justify-between gap-2;
   }
   .ntf-count {
     @apply ms-1 rounded-full bg-muted px-1.5 text-[11px] tabular-nums;
-  }
-  .ntf-scroll {
-    @apply flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3;
-    overscroll-behavior: contain;
   }
   .ntf-day > h3 {
     @apply sticky top-0 z-10 mb-1 px-2 py-1 text-xs font-medium text-muted-foreground;
@@ -286,18 +277,6 @@
   }
   .node-pressure dd {
     @apply truncate text-xs font-medium tabular-nums;
-  }
-  .far-summary {
-    @apply flex items-center gap-2 text-xs;
-    --tone: var(--warning);
-    color: var(--warning-text);
-  }
-  .far-summary[data-ok="true"] {
-    --tone: var(--success);
-    color: var(--success-text);
-  }
-  .far-summary .status-pill-dot {
-    background: var(--tone);
   }
   .far-list {
     @apply flex flex-col divide-y rounded-lg border;

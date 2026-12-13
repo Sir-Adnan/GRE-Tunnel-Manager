@@ -101,7 +101,6 @@ export function HealthSettingsDialog({
     >
       <DialogContent
         closeLabel={t("close")}
-        scrollLayout="body"
         className="sm:max-w-xl"
         onOpenAutoFocus={focusContainer}
       >

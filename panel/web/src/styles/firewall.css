@@ -1,7 +1,9 @@
 /* Firewall page: findings, status tiles, connection rules, protection and
    the sticky save bar. Tones use the theme's AA text tokens. */
 @layer components {
-  .fw-page {
+  .fw-page,
+  .ip-page,
+  .fw-dialog {
     --fw-ok: var(--color-success-text);
     --fw-warn: var(--color-warning-text);
     --fw-problem: var(--color-destructive-text);
@@ -185,13 +187,7 @@
     @apply gap-2;
   }
 
-  /* Access sheet */
-  .fw-sheet {
-    @apply data-[side=bottom]:max-h-[92dvh] data-[side=bottom]:rounded-t-2xl data-[side=right]:sm:max-w-md;
-  }
-  .fw-sheet-body {
-    @apply flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4;
-  }
+  /* Fields of the access and address dialogs */
   .fw-field {
     @apply flex flex-col gap-2;
   }
@@ -201,9 +197,6 @@
   .fw-note {
     @apply flex items-start gap-1.5 text-xs;
     color: var(--fw-warn);
-  }
-  .fw-sheet-footer > button {
-    @apply flex-1 sm:flex-none;
   }
 
   /* Sticky save bar, above the phone's bottom navigation. */
@@ -250,21 +243,9 @@
   }
 }
 
-/* IP addresses page: address rows, the IP-change sheet and job status.
-   Shares the firewall page's pills, chips and sheet layout. */
+/* IP addresses page: address rows, the IP-change dialog and job status.
+   Shares the firewall page's pills, chips and tones. */
 @layer components {
-  .ip-page {
-    --fw-ok: var(--color-success-text);
-    --fw-warn: var(--color-warning-text);
-    --fw-problem: var(--color-destructive-text);
-    --fw-muted: var(--muted-foreground);
-  }
-  .ip-sheet {
-    --fw-ok: var(--color-success-text);
-    --fw-warn: var(--color-warning-text);
-    --fw-problem: var(--color-destructive-text);
-    --fw-muted: var(--muted-foreground);
-  }
   .ip-actions {
     @apply flex flex-wrap gap-2;
   }
@@ -318,9 +299,6 @@
   }
   .ip-empty {
     @apply flex flex-col items-start gap-3 rounded-lg border border-dashed p-4;
-  }
-  .ip-sheet {
-    @apply data-[side=right]:sm:max-w-lg;
   }
   .ip-pair {
     @apply grid items-start gap-2;

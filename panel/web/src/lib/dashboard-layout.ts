@@ -1,8 +1,8 @@
 // Which sections the dashboard shows and in what order, chosen by the user
-// and kept in this browser. One order serves every screen: a phone reads it
-// from top to bottom, a wide screen splits it into its two columns. The rules
-// are framework-free; unit-tested in tests/dashboard-layout.test.mjs.
-import { useSyncExternalStore } from "react";
+// and kept on the server with the other orders (use-dashboard-layout.ts). One
+// order serves every screen: a phone reads it from top to bottom, a wide
+// screen splits it into its two columns. Framework-free; unit-tested in
+// tests/dashboard-layout.test.mjs.
 import { mergeOrder } from "./order-list.ts";
 
 export const dashboardSections = [
@@ -45,18 +45,14 @@ const isSection = (value: unknown): value is DashboardSection =>
   dashboardSections.includes(value as DashboardSection);
 
 /**
- * Reads a stored layout. Unknown names are dropped; a section the stored
- * layout does not know (a later version added it) follows the one it follows
- * by default.
+ * Reads a saved layout. Unknown names are dropped; a section the saved layout
+ * does not know (a later version added it) follows the one it follows by
+ * default.
  */
-export function parseLayout(stored: string | null): DashboardLayout {
-  let saved: { order?: unknown; hidden?: unknown } = {};
-  try {
-    const value: unknown = stored ? JSON.parse(stored) : {};
-    if (value && typeof value === "object") saved = value;
-  } catch {
-    /* a damaged value means the default layout */
-  }
+export function parseLayout(saved: {
+  order?: unknown;
+  hidden?: unknown;
+}): DashboardLayout {
   const list = (value: unknown) => [
     ...new Set(Array.isArray(value) ? value.filter(isSection) : []),
   ];
@@ -103,54 +99,16 @@ export const showSection = (
     : [...new Set([...layout.hidden, section])],
 });
 
-const storageKey = "gtm.dashboard.v1";
-
-function storage(): Storage | undefined {
+/** The layout releases before the shared one kept in the browser, if changed. */
+export function browserLayout(
+  stored: string | null,
+): DashboardLayout | undefined {
   try {
-    return globalThis.localStorage ?? undefined;
+    const value: unknown = JSON.parse(stored || "null");
+    if (!value || typeof value !== "object") return undefined;
+    const layout = parseLayout(value);
+    return isDefaultLayout(layout) ? undefined : layout;
   } catch {
     return undefined;
   }
 }
-
-let layout = parseLayout(storage()?.getItem(storageKey) ?? null);
-const listeners = new Set<() => void>();
-
-function publish(next: DashboardLayout) {
-  layout = next;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  // Another tab changed the layout: follow it.
-  const sync = (event: StorageEvent) => {
-    if (event.key === storageKey) publish(parseLayout(event.newValue));
-  };
-  globalThis.addEventListener?.("storage", sync);
-  return () => {
-    listeners.delete(listener);
-    globalThis.removeEventListener?.("storage", sync);
-  };
-}
-
-/** Changes the layout from its newest state, so two quick changes both count. */
-export function changeLayout(
-  change: (current: DashboardLayout) => DashboardLayout,
-) {
-  const next = change(layout);
-  try {
-    if (isDefaultLayout(next)) storage()?.removeItem(storageKey);
-    else storage()?.setItem(storageKey, JSON.stringify(next));
-  } catch {
-    /* blocked storage: the layout lasts for this page only */
-  }
-  publish(next);
-}
-
-export const useDashboardLayout = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => layout,
-    () => defaultLayout,
-  );

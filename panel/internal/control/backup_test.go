@@ -116,7 +116,8 @@ func TestDemoBackupRecoveryPreservesSettingsAndRefusesOverwrite(t *testing.T) {
 	original := d.inventory.Connections[0]
 	d.metrics.Counters[original.ID] = Traffic{Received: 1000, Sent: 200, LastReceived: 1000}
 	d.metrics.Policies[original.ID] = TrafficPolicy{Label: "Customer", Limit: 9000, Direction: "total", StopOnLimit: true}
-	in := BackupInput{Password: "recovery-password", IncludeTraffic: true}
+	d.extras().order["connections"] = []string{original.ID}
+	in := BackupInput{Password: "recovery-password", IncludeTraffic: true, IncludeSettings: true}
 	data, e := d.Do(ctx, Request{Action: "backup-export", Backup: in})
 	if e != nil {
 		t.Fatal(e)
@@ -134,6 +135,7 @@ func TestDemoBackupRecoveryPreservesSettingsAndRefusesOverwrite(t *testing.T) {
 	if _, e = d.Do(ctx, Request{Action: "backup-restore", Backup: in}); e == nil {
 		t.Fatal("overwrite allowed")
 	}
+	d.extras().order = map[string][]string{}
 	d.inventory.Connections = []model.Connection{}
 	d.metrics.Counters = map[string]Traffic{}
 	d.metrics.Policies = map[string]TrafficPolicy{}
@@ -153,6 +155,9 @@ func TestDemoBackupRecoveryPreservesSettingsAndRefusesOverwrite(t *testing.T) {
 	}
 	if d.metrics.Policies[c.ID].StopOnLimit || len(d.metrics.Blocked) > 0 || d.metrics.Settings.Enabled || d.metrics.Counters[c.ID].Received != 1000 || d.metrics.Policies[c.ID].Label != "Customer" {
 		t.Fatal("accounting lost")
+	}
+	if order := d.extras().order["connections"]; len(order) != 1 || order[0] != original.ID {
+		t.Fatal("list order lost", order)
 	}
 }
 

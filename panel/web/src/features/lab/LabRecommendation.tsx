@@ -1,4 +1,4 @@
-import { Hammer, PencilRuler, Sparkles } from "lucide-react";
+import { Hammer, Sparkles } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { LabMethodIcon, LabMethodName } from "./LabMethod";
@@ -26,14 +26,12 @@ export function LabRecommendation({
   nodes,
   goal,
   onBuild,
-  onManual,
 }: {
   lab: Lab;
   /** The exits the recommendation covers: one of them or the whole lab. */
   nodes: string[];
   goal: LabGoal;
   onBuild: (result: LabResult, nodes: string[]) => void;
-  onManual: (result: LabResult) => void;
 }) {
   const t = useT();
   const [best, second] = labPicks(lab, nodes, goal);
@@ -108,10 +106,6 @@ export function LabRecommendation({
             {nodes.length > 1
               ? t("labBuild").replace("{n}", String(nodes.length))
               : t("labBuildOne")}
-          </Button>
-          <Button variant="outline" onClick={() => onManual(best.results[0])}>
-            <PencilRuler data-icon="inline-start" />
-            {t("labManual")}
           </Button>
         </div>
       )}

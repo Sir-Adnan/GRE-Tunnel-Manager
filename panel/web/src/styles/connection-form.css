@@ -1,0 +1,125 @@
+/* The connection form's own parts: a changed engine and the known
+   destinations. Steps, sections and rows are in forms.css. */
+@layer components {
+  .engine-change {
+    @apply flex min-w-0 flex-col gap-3 rounded-xl border p-3;
+    border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+    background: color-mix(in srgb, var(--primary) 5%, var(--background));
+  }
+  .engine-change-head {
+    @apply flex min-w-0 flex-wrap items-center gap-2 text-muted-foreground;
+  }
+  .engine-change-chip {
+    @apply inline-flex items-center gap-1.5 text-sm font-medium text-foreground [&_svg]:size-4;
+  }
+  .engine-change-chip:first-child {
+    @apply text-muted-foreground;
+  }
+  .engine-change ul {
+    @apply flex flex-col gap-2 text-xs leading-relaxed;
+  }
+  .engine-change li {
+    @apply flex min-w-0 items-start gap-2 text-muted-foreground;
+  }
+  .engine-change li > svg {
+    @apply mt-0.5 size-3.5 shrink-0;
+  }
+  .engine-change li[data-tone="kept"] {
+    @apply text-foreground;
+  }
+  .engine-change li[data-tone="kept"] > svg {
+    @apply text-success-text;
+  }
+  .engine-change li[data-tone="warning"] {
+    @apply text-foreground;
+  }
+  .engine-change li[data-tone="warning"] > svg {
+    @apply text-warning-text;
+  }
+  .split-note {
+    @apply flex items-start gap-2 rounded-lg border bg-background px-3 py-2 text-xs leading-relaxed text-muted-foreground [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0;
+  }
+
+  .picks {
+    @apply flex min-w-0 flex-col gap-2;
+    container-type: inline-size;
+  }
+  .picks > legend {
+    @apply mb-0.5 text-sm font-medium;
+  }
+  .picks-grid {
+    @apply grid grid-cols-2 gap-2;
+  }
+  @container (min-width: 32rem) {
+    .picks-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .pick {
+    @apply flex min-h-12 min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border bg-background px-2.5 py-2 text-start outline-none hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .pick[aria-pressed="true"] {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 8%, var(--background));
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .pick-icon {
+    @apply flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-4;
+  }
+  .pick[aria-pressed="true"] .pick-icon {
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+  .pick-text {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+  .pick-name {
+    @apply truncate text-sm leading-snug font-medium;
+  }
+  /* A Latin name keeps its start when it is cut, and the row's side. */
+  [dir="rtl"] .pick-name {
+    text-align: right;
+  }
+  .pick-note {
+    @apply truncate text-xs leading-relaxed text-muted-foreground;
+  }
+  .pick-note[data-down] {
+    @apply text-destructive;
+  }
+  .pick-mark {
+    @apply shrink-0 text-muted-foreground [&_svg]:size-3.5;
+  }
+  .pick[aria-pressed="true"] .pick-mark {
+    color: var(--primary-text);
+  }
+  /* Two tiles side by side on a phone: the words need the icon's room. */
+  @container (max-width: 24rem) {
+    .pick-icon {
+      display: none;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .engine-change,
+  .split-note {
+    animation: panel-reveal var(--motion-base) var(--ease-out) backwards;
+  }
+  .pick {
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease,
+      transform 140ms ease;
+  }
+  .pick:active {
+    transform: scale(0.98);
+  }
+  .pick[aria-pressed="true"] .pick-mark > svg {
+    animation: pick-mark 220ms var(--ease-out);
+  }
+}
+@keyframes pick-mark {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}

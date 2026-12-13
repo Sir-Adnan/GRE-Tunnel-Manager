@@ -1,6 +1,7 @@
 // The dashboard's network map as data: this server in the middle, one card per
 // far server, and under it one row per kind of path (direct, a GRE tunnel, a
-// reverse tunnel). Framework-free; unit-tested in tests/network-map.test.mjs.
+// reverse tunnel). Servers stand in the order of their first connection in the
+// list, so the map follows the order people gave it. Framework-free; unit-tested in tests/network-map.test.mjs.
 import type { Connection, Resource } from "../../lib/api.ts";
 import { isReverseEngine } from "../../lib/connection-groups.ts";
 import type { Tone } from "../../lib/connection-tone.ts";
@@ -8,6 +9,7 @@ import type { HealthOwner, HealthQuality } from "../operations/types.ts";
 import type { Node } from "../nodes/types.ts";
 import type { Rate } from "../../lib/packet-flow.ts";
 import { dependents } from "../gre/model.ts";
+import { tunnelTone } from "../tunnels/model.ts";
 
 export type PathKind = "direct" | "gre" | "reverse";
 
@@ -83,13 +85,6 @@ function blend(list: (HealthQuality | undefined)[]): HealthQuality | undefined {
   };
 }
 
-/** A tunnel's state: its service, then what its checks say. */
-function resourceTone(r: Resource, owner?: HealthOwner): Tone {
-  if (r.status === "failed" || owner?.status === "down") return "problem";
-  if (r.status !== "active") return r.boot === "disabled" ? "off" : "pending";
-  return owner?.status === "degraded" ? "warn" : "ok";
-}
-
 export function networkMap(input: MapInput): MapServer[] {
   const { connections, resources, toneOf } = input;
   const owners = new Map((input.owners ?? []).map((o) => [o.owner, o]));
@@ -123,9 +118,16 @@ export function networkMap(input: MapInput): MapServer[] {
     return found;
   };
 
+  // A server's place: its first connection in the list, on or off, so turning
+  // one off does not move the map; a tunnel without one follows them all.
+  const place = new Map<string, number>();
+  const placed = new Set<string>();
+  const put = (key: string, at: number) =>
+    place.set(key, Math.min(at, place.get(key) ?? Infinity));
+
   const enabled = connections.filter((c) => c.enabled);
   const riding = new Set<string>();
-  for (const r of resources) {
+  for (const [i, r] of resources.entries()) {
     if (!r.configured) continue;
     const owner = owners.get(r.id);
     const link = owner?.targets.find((x) => x.kind === "link");
@@ -136,7 +138,7 @@ export function networkMap(input: MapInput): MapServer[] {
       name: r.name,
       connections: 0,
       rates: [r.id],
-      tone: resourceTone(r, owner),
+      tone: tunnelTone(r, owner),
       quality: owner?.quality,
       only: r.id,
     };
@@ -148,15 +150,24 @@ export function networkMap(input: MapInput): MapServer[] {
     } else if (!isReverseEngine(r.engine)) continue;
     // The entrance learns the far address from the live connection itself.
     const address = r.remote || link?.peer;
-    server(address ?? r.id, address, address ?? r.name).paths.push(path);
+    const key = address ?? r.id;
+    server(key, address, address ?? r.name).paths.push(path);
+    put(key, connections.length + i);
+    if (r.engine === "gre")
+      for (const c of dependents(r, connections)) {
+        placed.add(c.id);
+        put(key, connections.indexOf(c));
+      }
   }
 
   const direct = new Map<string, Connection[]>();
-  for (const c of enabled) {
-    if (riding.has(c.id)) continue;
+  for (const [i, c] of connections.entries()) {
     const hosts = [
       ...new Set(c.targets.map((x) => (loopback(x.ip) ? "127.0.0.1" : x.ip))),
     ];
+    if (!placed.has(c.id))
+      put(hosts.length === 1 ? hosts[0] : `pool:${c.id}`, i);
+    if (!c.enabled || riding.has(c.id)) continue;
     if (hosts.length === 1) {
       direct.set(hosts[0], [...(direct.get(hosts[0]) ?? []), c]);
       continue;
@@ -194,7 +205,7 @@ export function networkMap(input: MapInput): MapServer[] {
   return out.sort(
     (a, b) =>
       Number(Boolean(a.local)) - Number(Boolean(b.local)) ||
-      a.name.localeCompare(b.name, "en", { numeric: true }),
+      place.get(a.key)! - place.get(b.key)!,
   );
 }
 

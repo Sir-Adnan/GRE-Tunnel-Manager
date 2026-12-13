@@ -1,5 +1,5 @@
-// Health list filter: which rows to show and in what order. Problems come
-// first so a broken tunnel is never below the fold of a long healthy list.
+// Health list filter. The list keeps the order people gave their connections;
+// the problem cards above it are the place where the worst comes first.
 import type { HealthOwner, HealthStatus } from "../operations/types.ts";
 
 export const healthFilters = ["all", "problems", "up"] as const;
@@ -25,7 +25,11 @@ export function healthCounts(owners: readonly HealthOwner[]) {
   } satisfies Record<HealthFilter, number>;
 }
 
-/** Rows for a filter and search text, worst state first, then by name. */
+/** Worst state first; equal states keep their order. */
+export const worstFirst = (owners: readonly HealthOwner[]): HealthOwner[] =>
+  [...owners].sort((a, b) => rank[a.status] - rank[b.status]);
+
+/** Rows for a filter and search text, in the order they came. */
 export function filterOwners(
   owners: readonly HealthOwner[],
   filter: HealthFilter,
@@ -46,8 +50,5 @@ export function filterOwners(
         o.name.toLowerCase().includes(q) ||
         o.owner.toLowerCase().includes(q) ||
         o.targets.some((x) => (x.address ?? x.unit ?? "").includes(q)),
-    )
-    .sort(
-      (a, b) => rank[a.status] - rank[b.status] || a.name.localeCompare(b.name),
     );
 }

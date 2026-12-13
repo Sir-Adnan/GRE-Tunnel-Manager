@@ -44,6 +44,13 @@
     --tone: var(--destructive-text);
   }
 
+  /* Turned off: the same shape, in a quieter voice. */
+  .route-line[data-tone="off"] .route-address {
+    @variant route-stacked {
+      color: var(--muted-foreground);
+    }
+  }
+
   /* Both layouts */
   .route-track {
     @apply relative min-w-0;
@@ -98,6 +105,16 @@
   .route-protocol {
     @apply shrink-0 text-[11px] font-semibold text-muted-foreground;
   }
+  /* The entrance: the port first, then where it listens. */
+  .route-port {
+    @apply font-semibold;
+  }
+  .route-port small {
+    @apply text-[11px] font-medium text-muted-foreground;
+  }
+  .route-scope {
+    @apply max-w-full min-w-0 truncate text-xs leading-5 text-muted-foreground;
+  }
   .route-meta {
     @apply flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-5 text-muted-foreground empty:hidden;
   }
@@ -139,6 +156,10 @@
   }
   .route-capsule > span {
     @apply text-[13px];
+  }
+  /* An idle capsule is an outline too, but the wire stays behind it. */
+  .route-capsule[data-idle]:not(:hover, [data-state="open"]) {
+    background: var(--card);
   }
   .route-answer small {
     @apply text-[11px] font-normal text-muted-foreground;
@@ -300,9 +321,35 @@
       @apply flex-col flex-nowrap justify-start;
     }
   }
+  /* One line about the destinations; a long policy name ends in dots. */
+  .route-meta {
+    @variant route-stacked {
+      @apply flex-nowrap gap-x-1.5 whitespace-nowrap;
+    }
+  }
+  .route-meta > span:last-child {
+    @variant route-stacked {
+      @apply min-w-0 truncate;
+    }
+  }
+  .route-meta > span:not(:last-child) {
+    @variant route-stacked {
+      @apply shrink-0;
+    }
+  }
   .route-protocol {
     @variant route-stacked {
       @apply leading-5;
+    }
+  }
+  .route-stop:first-child .route-text {
+    @variant route-stacked {
+      @apply justify-start;
+    }
+  }
+  .route-stop:first-child .route-protocol {
+    @variant route-stacked {
+      @apply order-1 ms-auto;
     }
   }
   .route-hint {
@@ -312,14 +359,22 @@
   }
   .route-wire {
     @variant route-stacked {
-      @apply relative flex min-h-4 items-center justify-between;
+      /* One height in every state, so the stops of a list keep one rhythm. */
+      @apply relative flex min-h-11.5 items-center;
       padding-inline-start: calc(var(--lead) + var(--gap));
-      column-gap: 0.625rem;
+      column-gap: 0.5rem;
     }
   }
-  .route-wire:has(> :is(.route-capsule, .route-answer)) {
+  /* With speed: the ping has its own place, so every capsule is as wide. */
+  .route-line[data-speed] .route-wire:has(> .route-capsule) {
     @variant route-stacked {
-      @apply min-h-11.5;
+      @apply grid;
+      grid-template-columns: minmax(0, 15rem) minmax(4.25rem, 1fr);
+    }
+  }
+  .route-capsule + .route-answer {
+    @variant route-stacked {
+      @apply justify-self-end;
     }
   }
   .route-rail {
@@ -331,7 +386,7 @@
   }
   .route-capsule {
     @variant route-stacked {
-      @apply max-w-60 flex-1;
+      @apply w-full [&>span]:px-1.5;
     }
   }
   /* The branch from the line to what it carries, with a joint on the line. */
@@ -393,6 +448,12 @@
       @apply gap-0.5 px-1 text-xs [&_small]:text-[10px];
     }
   }
+  /* The ping ends where the protocol and the copy icon end. */
+  .route-capsule + .route-answer {
+    @container route-speed (width < 22rem) {
+      @apply px-0;
+    }
+  }
 
   /* 320 px: two long speeds need the room of the signal bars. */
   .route-answer > .quality-pill {
@@ -405,7 +466,17 @@
   .route-track {
     @variant route-row {
       @apply grid items-center gap-x-1.5;
-      grid-template-columns: auto minmax(3.5rem, 1fr) minmax(0, auto);
+      /* Both ends are as wide as the longest of the list (routeColumns), so
+         wires and addresses stand in columns in every state and the wire
+         keeps all the room that is left. The policy's name goes first. */
+      --from: calc(var(--route-from, 8.5rem) + var(--ends, 2.125rem));
+      --to: calc(var(--route-to, 10rem) + var(--ends, 2.125rem) + 1.875rem);
+      grid-template-columns:
+        var(--from) minmax(0, 1fr)
+        max(
+          13.75rem,
+          min(var(--to), 100% - var(--from) - var(--wire-min, 7rem))
+        );
     }
   }
   .route-stop {
@@ -431,6 +502,33 @@
   .route-address {
     @variant route-row {
       font-size: 0.78125rem;
+    }
+  }
+  .is-target .endpoint-value:not([data-v6]) {
+    @variant route-row {
+      @apply whitespace-nowrap;
+    }
+  }
+  /* Port and protocol on one line, the address on the next. */
+  .route-stop:first-child .route-text {
+    @variant route-row {
+      @apply flex-row flex-wrap items-baseline justify-start gap-x-1.5;
+    }
+  }
+  .route-scope {
+    @variant route-row {
+      @apply basis-full;
+    }
+  }
+  .route-port {
+    @variant route-row {
+      @apply max-w-none text-[0.8125rem] leading-5 whitespace-nowrap;
+    }
+  }
+  /* One line: what does not fit moves to a hidden second one, whole. */
+  .route-meta {
+    @variant route-row {
+      @apply h-5 gap-x-1.5 overflow-hidden;
     }
   }
   .route-protocol {
@@ -489,7 +587,15 @@
   }
   .route-capsule {
     @variant route-row {
-      @apply min-w-46;
+      /* As wide in every row, with some wire and its packets on both sides. */
+      @apply min-w-max [&>span]:px-1.5;
+      width: max(11.5rem, min(12.5rem, 100% - 4rem));
+    }
+  }
+  /* A row shows the bare wire of a connection that has no speed. */
+  .route-capsule.is-empty {
+    @variant route-row {
+      display: none;
     }
   }
   .route-answer.is-under {
@@ -497,9 +603,14 @@
       @apply inline-flex text-xs;
     }
   }
+  /* With speed: the ping joins the line about the destinations, and the
+     wire shows on both sides of the capsule. */
   .route-line[data-speed] .route-track {
     @variant route-row {
-      grid-template-columns: 11rem minmax(0, 1fr) 13.25rem;
+      --ends: 2.5rem;
+      --to: calc(var(--route-to, 10rem) + 8.875rem);
+      --wire-min: 19rem;
+      max-width: 60rem;
     }
   }
   .route-line[data-speed] .route-end {
@@ -511,8 +622,8 @@
      destinations line up from one row to the next. */
   @container route (width >= 38rem) {
     .route-track {
+      --ends: 2.625rem;
       max-width: 52rem;
-      grid-template-columns: 11.5rem minmax(3rem, 1fr) 16rem;
     }
     .route-stop {
       @apply gap-2.5;

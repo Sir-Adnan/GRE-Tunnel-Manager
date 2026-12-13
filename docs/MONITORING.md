@@ -50,7 +50,11 @@ A connection's **Check** tab runs the same checklist below its live packet path 
 
 It is read-only and runs only while the tab is open. The panel computes rates between samples. See [Web panel](WEB-PANEL.md#connections-and-configuration).
 
-The Bash engine (`gre.sh --api diagnose ID`) reports system checks and the endpoints to probe; the broker probes them with the health prober (3 s each, 8 s in total). The newest outage from Health is shown when monitoring is on. The far side's firewall can only be checked from that server; a paired Node reports it (below).
+The Bash engine (`gre.sh --api diagnose ID`) reports system checks and the endpoints to probe; the broker probes them with the health prober (3 s each, 8 s in total).
+
+A single check says little about a path that loses one packet in ten. The diagnosis therefore also counts packets, for at most 10 more seconds: 8 TCP connects or pings to each of up to 6 destinations that answered, and 10 pings to this server's gateway. With monitoring on it adds the last hour's loss and jitter, which are the figures Health grades by, so both pages agree. Loss above 1.5% is a warning; one lost packet is not. The gateway is left out when it does not answer pings.
+
+The newest outage from Health is shown when monitoring is on. The far side's firewall can only be checked from that server; a paired Node reports it (below).
 
 ## GRE quality test
 

@@ -1,14 +1,39 @@
 # Reverse adapters share the existing renderers and instance ownership rules.
-gtm_api_reverse() {
-    local engine line extra keys public_key result
+# Reads one line of 16 tab-separated fields on stdin; sets GTM_REVERSE_LINE.
+gtm_reverse_read() {
+    local line extra fields name
     IFS= read -r line || return 1
     [[ $line != *$'\r'* && ${#line} -le 4096 ]] || return 1
     IFS= read -r extra && return 1
-    local name role host control public local_ip local_port proto transport mux token group key cert internal fields
     fields=${line//[^$'\t']/}; ((${#fields}==15)) || return 1
-    IFS=$'\t' read -r engine name role host control public local_ip local_port proto transport mux token group key cert internal <<< "$line"
+    IFS=$'\t' read -r _ name _ <<< "$line"
     [[ $name =~ ^[a-zA-Z0-9_-]{1,32}$ ]] || return 1
-    gtm_prepare && gtm_lock || return 1
+    GTM_REVERSE_LINE=$line
+}
+
+gtm_api_reverse() {
+    local GTM_REVERSE_LINE='' result
+    gtm_reverse_read && gtm_prepare && gtm_lock || return 1
+    gtm_reverse_make "$GTM_REVERSE_LINE"; result=$?
+    gtm_unlock
+    return "$result"
+}
+
+# reverse-update ID REVISION: see src/reverse_edit.sh.
+gtm_api_reverse_update() {
+    local GTM_REVERSE_LINE='' result
+    gtm_reverse_read && gtm_prepare && gtm_lock || return 1
+    gtm_reverse_update "$1" "$2" "$GTM_REVERSE_LINE"; result=$?
+    gtm_unlock
+    return "$result"
+}
+
+# Creates the instance LINE describes; the caller holds the lock. With "keep" a
+# Noise entrance uses the private key in LINE, so the other end keeps working.
+gtm_reverse_make() {
+    local line=$1 keep=${2:-} keys public_key='' result
+    local engine name role host control public local_ip local_port proto transport mux token group key cert internal
+    IFS=$'\t' read -r engine name role host control public local_ip local_port proto transport mux token group key cert internal <<< "$line"
     case $engine in
         frp)
             P_NAME=$name; P_ROLE=$role; P_HOST=$host; P_CONTROL=$control; P_PUBLIC=$public
@@ -22,11 +47,11 @@ gtm_api_reverse() {
             RATH_TRANSPORT=$transport; RATH_CERT=''; RATH_TLS_KEY=''
             if [[ $transport == tls || $transport == wss ]]; then
                 RATH_KEY=''; [[ $cert == - ]] || RATH_CERT=$cert; [[ $key == - ]] || RATH_TLS_KEY=$key
-            elif [[ $role == entrance && $transport != plain && $transport != websocket ]]; then
-                keys=$(rathole --genkey) || { gtm_unlock; return 1; }
+            elif [[ $role == entrance && $transport != plain && $transport != websocket && ( $keep != keep || $key == - ) ]]; then
+                keys=$(rathole --genkey) || return 1
                 RATH_KEY=$(awk '/^Private Key:/ {getline; print; exit}' <<< "$keys")
                 public_key=$(awk '/^Public Key:/ {getline; print; exit}' <<< "$keys")
-                gtm_rathole_key "$public_key" || { gtm_unlock; return 1; }
+                gtm_rathole_key "$public_key" || return 1
             fi
             gtm_rathole_create; result=$?
             if ((result==0)) && [[ $role == entrance && -n $public_key ]]; then printf 'Noise public key: %s\n' "$public_key"; fi;;
@@ -41,7 +66,6 @@ gtm_api_reverse() {
         *) result=1;;
     esac
     unset RATH_KEY RATH_TLS_KEY RATH_TOKEN P_TOKEN BH_TOKEN GT_TOKEN keys token key
-    gtm_unlock
     return "$result"
 }
 

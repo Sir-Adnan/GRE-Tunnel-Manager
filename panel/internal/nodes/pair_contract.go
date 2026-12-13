@@ -56,6 +56,10 @@ type pair struct {
 	// Lab marks a Tunnel Lab trial: never confirmed, rolled back after the
 	// measurement and hidden from the connection list.
 	Lab string `json:"lab,omitempty"`
+	// Reason is why the job failed and ReasonNode the server it failed on; the
+	// steps themselves go on to report how the way back went.
+	Reason     string `json:"reason,omitempty"`
+	ReasonNode string `json:"reason_node,omitempty"`
 }
 type PairStepView struct {
 	Node     string              `json:"node"`
@@ -74,10 +78,13 @@ type PairView struct {
 	Expires  time.Time       `json:"expires"`
 	Steps    [2]PairStepView `json:"steps"`
 	Batch    string          `json:"batch,omitempty"`
+	// Reason and ReasonNode say why and where a job failed.
+	Reason     string `json:"reason,omitempty"`
+	ReasonNode string `json:"reason_node,omitempty"`
 }
 
 func (p pair) view() PairView {
-	v := PairView{ID: p.ID, Name: p.Name, Kind: p.Kind, Revision: p.Revision, State: p.State, Created: p.Created, Expires: p.Expires, Batch: p.Batch}
+	v := PairView{ID: p.ID, Name: p.Name, Kind: p.Kind, Revision: p.Revision, State: p.State, Created: p.Created, Expires: p.Expires, Batch: p.Batch, Reason: p.Reason, ReasonNode: p.ReasonNode}
 	for i, s := range p.Steps {
 		deadline := s.Deadline
 		if deadline != nil && p.Expires.Before(*deadline) {

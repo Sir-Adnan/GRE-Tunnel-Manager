@@ -7,10 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/control"
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/model"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/version"
 )
 
@@ -18,6 +21,8 @@ type demoExit struct {
 	id        string
 	inventory control.Inventory
 	pending   *control.NodeResult
+	// before holds the tunnels as they were, to undo the last task.
+	before []control.Resource
 }
 
 // Demo opens a demo Hub with four exit servers and runs their simulated
@@ -36,10 +41,10 @@ func Demo(ctx context.Context, local control.Client) (*Hub, error) {
 	}
 	exits := []*demoExit{}
 	// Demo Agents run every task this release knows, including paired MTU
-	// changes, even on a development build numbered below that release.
+	// changes, and the lab, even on a development build numbered below it.
 	release := version.Number
-	if !atLeast(release, control.MTUVersion) {
-		release = control.MTUVersion
+	if !atLeast(release, LabVersion) {
+		release = LabVersion
 	}
 	next := h.state
 	for i, name := range []string{"fra-exit", "ams-exit", "ist-exit", "lon-readonly"} {
@@ -50,7 +55,15 @@ func Demo(ctx context.Context, local control.Client) (*Hub, error) {
 		if i == 3 {
 			capabilities = capabilities[:1]
 		}
-		x := &demoExit{id: id, inventory: control.Inventory{Version: version.Number, Demo: true, Host: control.Host{Hostname: name, OS: "Debian 12", Addresses: []string{address}, Uptime: "240h0m"}, Resources: []control.Resource{}, Connections: nil}}
+		x := &demoExit{id: id, inventory: control.Inventory{Version: version.Number, Demo: true, Host: control.Host{Hostname: name, OS: "Debian 12", Addresses: []string{address}, Uptime: "240h0m"}, Resources: []control.Resource{}, Connections: []model.Connection{}}}
+		if i == 0 {
+			// The far ends of the two tunnels the demo panel starts with.
+			x.inventory.Host.Addresses = append(x.inventory.Host.Addresses, "198.51.100.70")
+			x.inventory.Resources = append(x.inventory.Resources, control.DemoEnd(control.NodeSpec{Kind: "gre", GRE: control.GRE{ID: 7, Role: "kharej", Bind: "198.51.100.70", Remote: "203.0.113.5", MTU: 1430}}))
+		} else if i == 2 {
+			x.install("backhaul")
+			x.inventory.Resources = append(x.inventory.Resources, control.DemoEnd(control.NodeSpec{Kind: "backhaul", Reverse: control.DemoReversePeer()}))
+		}
 		h.cache[id] = observation{report: Report{Protocol: Protocol, Version: release, Capabilities: capabilities}}
 		exits = append(exits, x)
 	}
@@ -79,13 +92,14 @@ func (h *Hub) runDemo(ctx context.Context, exits []*demoExit, local control.Clie
 		case <-tick.C:
 		}
 		h.mu.Lock()
-		for _, x := range exits {
+		for i, x := range exits {
 			raw, _ := json.Marshal(x.inventory)
 			o := h.cache[x.id]
 			o.seen, o.inventory, o.revision = h.now(), raw, digest(raw)
 			seen := o.seen
 			o.observed = &seen
 			h.cache[x.id] = o
+			h.probes[x.id] = x.probes(h.now(), i)
 			if !hasOperations(o.report.Capabilities) {
 				continue
 			}
@@ -124,78 +138,50 @@ func demoAnswer(t control.NodeTask, _ string, effect func(control.NodeSpec, bool
 }
 
 func (x *demoExit) apply(spec control.NodeSpec, undo bool) {
-	if control.PairedReverse(spec.Kind) {
-		id := spec.Service()
-		kept := []control.Resource{}
-		for _, r := range x.inventory.Resources {
-			if r.ID != id {
-				kept = append(kept, r)
-			}
+	if undo {
+		if x.before != nil {
+			x.inventory.Resources, x.before = x.before, nil
 		}
-		if !undo {
-			r := spec.Reverse
-			kept = append(kept, control.Resource{ID: id, Engine: r.Engine, Name: r.Name, Role: r.Role, Status: "active", Configured: true, Bind: r.Host, Port: r.Control, Protocol: r.Protocol})
-		}
-		x.inventory.Resources = kept
 		return
 	}
-	switch spec.Kind {
-	case "gre":
-		g := spec.GRE
-		id := "gre-tun-" + strconv.Itoa(g.ID)
-		kept := []control.Resource{}
-		for _, r := range x.inventory.Resources {
-			if r.ID != id {
-				kept = append(kept, r)
-			}
-		}
-		if !undo {
-			kept = append(kept, control.Resource{ID: id, Engine: "gre", Name: "GRE " + strconv.Itoa(g.ID), Role: g.Role, Status: "active", Interface: "gre" + strconv.Itoa(g.ID), Configured: true, Bind: g.Bind, Remote: g.Remote, MTU: g.MTU, Peer: "10.0." + strconv.Itoa(g.ID) + ".2"})
-		}
-		x.inventory.Resources = kept
-	case "gre-mtu":
+	x.before = slices.Clone(x.inventory.Resources)
+	x.install(spec.Reverse.Engine)
+	switch {
+	case spec.Kind == "link":
+		x.inventory.Resources = control.DemoChange(x.before, spec)
+	case spec.Kind == "gre" || control.PairedReverse(spec.Kind):
+		x.inventory.Resources = append(slices.Clone(x.before), control.DemoEnd(spec))
+	case spec.Kind == "gre-mtu":
 		for i, r := range x.inventory.Resources {
-			if r.ID == "gre-tun-"+strconv.Itoa(spec.MTU.ID) {
+			if r.ID == spec.Service()[:strings.IndexByte(spec.Service(), ' ')] {
 				x.inventory.Resources[i].MTU = spec.MTU.New
-				if undo {
-					x.inventory.Resources[i].MTU = spec.MTU.Old
-				}
 			}
 		}
 	}
 }
 
-// demoLocal applies a task to the demo panel's own simulated engine.
-func demoLocal(ctx context.Context, c control.Client, spec control.NodeSpec, undo bool) {
-	if control.PairedReverse(spec.Kind) {
-		if undo {
-			_, _ = c.Do(ctx, control.Request{Action: "reverse-delete", Service: spec.Service()})
-			return
-		}
-		_, _ = c.Do(ctx, control.Request{Action: "reverse-create", Reverse: spec.Reverse})
-		return
+// install adds an engine to the simulated server, as a paired apply does.
+func (x *demoExit) install(engine string) {
+	has := slices.ContainsFunc(x.inventory.Components, func(c control.Component) bool { return c.ID == engine })
+	if engine != "" && !has {
+		x.inventory.Components = append(x.inventory.Components, control.Component{ID: engine, Installed: true})
 	}
-	switch spec.Kind {
-	case "gre":
-		if undo {
-			_, _ = c.Do(ctx, control.Request{Action: "gre-delete", Service: "gre-tun-" + strconv.Itoa(spec.GRE.ID)})
-			return
+}
+
+// probes is the far-side report a real Agent would send once a minute.
+func (x *demoExit) probes(at time.Time, i int) probeObservation {
+	number := func(v float64) *float64 { return &v }
+	const gib = 1 << 30
+	r := control.ProbeReport{Time: at, Host: control.ProbeHost{CPU: number(float64(6 + 11*i)), MemoryTotal: 2 * gib, MemoryAvailable: uint64(gib + gib/4 - i*gib/8)}, Tunnels: []control.ProbeTunnel{}}
+	for _, t := range x.inventory.Resources {
+		if t.Engine != "gre" {
+			continue
 		}
-		_, _ = c.Do(ctx, control.Request{Action: "gre-create", GRE: spec.GRE})
-	case "gre-mtu":
-		raw, e := c.Do(ctx, control.Request{Action: "inventory"})
-		var inv control.Inventory
-		if e != nil || json.Unmarshal(raw, &inv) != nil {
-			return
+		p := control.ProbeTunnel{ID: t.ID, Remote: t.Remote, Local: t.Bind, Address: strings.TrimSuffix(t.Inner, "0") + "1", Peer: t.Peer, Up: t.Status == "active", OK: t.Status == "active"}
+		if p.OK {
+			p.RTT, p.Jitter = number(38.4+float64(9*i)), number(1.2)
 		}
-		for _, r := range inv.Resources {
-			if r.ID == "gre-tun-"+strconv.Itoa(spec.MTU.ID) {
-				mtu := spec.MTU.New
-				if undo {
-					mtu = spec.MTU.Old
-				}
-				_, _ = c.Do(ctx, control.Request{Action: "gre-update", GRE: control.GRE{ID: spec.MTU.ID, Remote: r.Remote, Bind: r.Bind, MTU: mtu}})
-			}
-		}
+		r.Tunnels = append(r.Tunnels, p)
 	}
+	return probeObservation{report: r, seen: at}
 }

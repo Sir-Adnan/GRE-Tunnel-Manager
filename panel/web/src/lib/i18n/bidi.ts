@@ -17,7 +17,7 @@ const PDI = "\u2069";
 const run =
   /[^\p{Script_Extensions=Arabic}\p{M}\u200c\u200e\u200f\u2066-\u2069]+/gu;
 const leading = new Set([..."()«»\"',;:!?·—…"]);
-const trailing = new Set([..."«»\"',;:!?·—….،"]);
+const trailing = new Set([..."(«»\"',;:!?·—….،"]);
 const alnum = /[A-Za-z0-9]/;
 const placeholder = /\{\w+\}/;
 

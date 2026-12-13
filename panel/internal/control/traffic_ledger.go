@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -39,6 +40,12 @@ type TrafficCycle struct {
 	Received uint64    `json:"received"`
 	Sent     uint64    `json:"sent"`
 	Label    string    `json:"label,omitempty"`
+}
+type TrafficName struct {
+	Name   string `json:"name"`
+	Engine string `json:"engine"`
+	// Port is the local ports, or the interface of a GRE tunnel.
+	Port string `json:"port,omitempty"`
 }
 type TrafficChange struct {
 	ID       string        `json:"id"`
@@ -99,6 +106,7 @@ func cloneMetrics(v MetricsView) MetricsView {
 	next.Blocked = maps.Clone(v.Blocked)
 	next.Policies = maps.Clone(v.Policies)
 	next.Alerted = maps.Clone(v.Alerted)
+	next.Known = maps.Clone(v.Known)
 	next.History = make(map[string][]TrafficPoint, len(v.History))
 	for id, points := range v.History {
 		next.History[id] = slices.Clone(points)
@@ -110,7 +118,7 @@ func cloneMetrics(v MetricsView) MetricsView {
 	return next
 }
 func (m *Metrics) validateLedger() error {
-	if len(m.view.Blocked) > maxTrafficResources || len(m.view.Counters) > maxTrafficResources || len(m.view.Policies) > maxTrafficResources || len(m.view.History) > maxTrafficResources || len(m.view.Cycles) > maxTrafficResources {
+	if len(m.view.Blocked) > maxTrafficResources || len(m.view.Counters) > maxTrafficResources || len(m.view.Policies) > maxTrafficResources || len(m.view.History) > maxTrafficResources || len(m.view.Cycles) > maxTrafficResources || len(m.view.Known) > maxTrafficResources {
 		return errors.New("traffic ledger resource limit exceeded")
 	}
 	for id := range m.view.Blocked {
@@ -130,6 +138,11 @@ func (m *Metrics) validateLedger() error {
 	for id, c := range m.view.Counters {
 		if !trafficID(id) || c.BaselineReceived > c.Received || c.BaselineSent > c.Sent {
 			return errors.New("invalid traffic baseline")
+		}
+	}
+	for id := range m.view.Known {
+		if !trafficID(id) {
+			return errors.New("invalid traffic name identity")
 		}
 	}
 	for id, p := range m.view.Policies {
@@ -162,6 +175,30 @@ func trafficAvailable(inventory Inventory, id string) bool {
 		}
 	}
 	return false
+}
+
+// rememberNames keeps the current name of everything that has a counter. A
+// removed resource is not in the inventory any more and keeps its last one.
+func (m *Metrics) rememberNames(inventory Inventory) {
+	keep := func(id string, n TrafficName) {
+		if _, counted := m.view.Counters[id]; !counted {
+			return
+		}
+		if m.view.Known == nil {
+			m.view.Known = map[string]TrafficName{}
+		}
+		m.view.Known[id] = n
+	}
+	for _, c := range inventory.Connections {
+		keep(c.ID, TrafficName{Name: c.Name, Engine: c.Engine, Port: c.Ports})
+	}
+	for _, r := range inventory.Resources {
+		n := TrafficName{Name: r.Name, Engine: r.Engine, Port: r.Interface}
+		if r.Port > 0 {
+			n.Port = strconv.Itoa(r.Port)
+		}
+		keep(r.ID, n)
+	}
 }
 func (m *Metrics) checkCapacity(s MetricsSettings, inventory Inventory) error {
 	ids := map[string]bool{}
@@ -312,6 +349,7 @@ func (m *Metrics) applyTrafficChange(action string, change TrafficChange, now ti
 		delete(m.view.Policies, change.ID)
 		delete(m.view.History, change.ID)
 		delete(m.view.Cycles, change.ID)
+		delete(m.view.Known, change.ID)
 	case "metrics-reset":
 		c := m.view.Counters[change.ID]
 		start := c.CycleStart

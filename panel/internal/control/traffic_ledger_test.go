@@ -145,3 +145,40 @@ func TestTrafficSummaryDoesNotCopyArchivesIntoJobsOrPolling(t *testing.T) {
 		t.Fatal("stale settings overwrote ledger")
 	}
 }
+
+func TestTrafficKeepsTheNameOfARemovedConnection(t *testing.T) {
+	ctx := context.Background()
+	connections, _, _ := model.ParseState(stateFixture())
+	inv := Inventory{Connections: connections}
+	path := filepath.Join(t.TempDir(), "metrics.json")
+	r := &fakeRunner{counter: 100}
+	m, e := NewMetrics(r, path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = m.Configure(ctx, MetricsSettings{Enabled: true, Interval: 15}, inv); e != nil {
+		t.Fatal(e)
+	}
+	if e = m.Tick(ctx, inv); e != nil {
+		t.Fatal(e)
+	}
+	want := TrafficName{Name: connections[0].Name, Engine: connections[0].Engine, Port: connections[0].Ports}
+	// It is gone from the inventory, and the panel restarted since.
+	if e = m.Tick(ctx, Inventory{}); e != nil {
+		t.Fatal(e)
+	}
+	if m, e = NewMetrics(r, path); e != nil {
+		t.Fatal(e)
+	}
+	v := m.Summary()
+	if v.Known["F000001"] != want {
+		t.Fatalf("known = %+v, want %+v", v.Known, want)
+	}
+	v.Known["F000001"] = TrafficName{}
+	if m.view.Known["F000001"] != want {
+		t.Fatal("view aliases state")
+	}
+	if v, e = m.Change(ctx, "metrics-forget", TrafficChange{ID: "F000001", Revision: v.Revision}, Inventory{}); e != nil || len(v.Known) != 0 {
+		t.Fatal(e, v.Known)
+	}
+}

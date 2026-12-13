@@ -98,11 +98,7 @@ export function ConfigurationImport({
   return (
     <>
       <Dialog open onOpenChange={(v) => !v && !busy && requestClose()}>
-        <DialogContent
-          scrollLayout="body"
-          closeLabel={t("close")}
-          className="dialog-shell sm:max-w-4xl"
-        >
+        <DialogContent closeLabel={t("close")} className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileUp className="size-5" />

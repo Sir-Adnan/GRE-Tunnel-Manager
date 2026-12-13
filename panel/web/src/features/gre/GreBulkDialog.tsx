@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ListPlus, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,8 +12,8 @@ import {
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { FieldGroup } from "@/components/ui/field";
-import { Choice, TextField } from "@/components/shared";
-import { HelpTip } from "@/components/help";
+import { FormSection } from "@/components/FormSection";
+import { TextField } from "@/components/shared";
 import { errorMessage, useT } from "@/lib/i18n";
 import type { Inventory } from "@/lib/api";
 import {
@@ -22,8 +23,9 @@ import {
   maxMtu,
   parseRemotes,
 } from "./model";
+import { GreRoleCards, LocalAddressField, type GreRole } from "./GreLinkFields";
 import { DEFAULT_MTU } from "./mtu";
-import { MtuPicker } from "./MtuPicker";
+import { MtuSection } from "./MtuSection";
 
 /**
  * Creates one tunnel per listed server in a single operation: this server's
@@ -41,7 +43,7 @@ export function GreBulkDialog({
   const t = useT();
   const local = inventory.host.addresses.find((ip) => !ip.includes(":")) || "";
   const [text, setText] = useState("");
-  const [role, setRole] = useState("iran");
+  const [role, setRole] = useState<GreRole>("iran");
   const [bind, setBind] = useState(local);
   const [mtu, setMtu] = useState(DEFAULT_MTU);
   const [start, setStart] = useState(
@@ -92,11 +94,7 @@ export function GreBulkDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent
-        closeLabel={t("close")}
-        scrollLayout="body"
-        className="dialog-shell sm:max-w-2xl"
-      >
+      <DialogContent closeLabel={t("close")} className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("greBulkTitle")}</DialogTitle>
           <DialogDescription>{t("greBulkHelp")}</DialogDescription>
@@ -109,97 +107,92 @@ export function GreBulkDialog({
           )}
           <form
             id="gre-bulk"
+            className="form-sections"
             onSubmit={(e) => {
               e.preventDefault();
               if (!problem && remotes.length) void create();
             }}
           >
-            <FieldGroup>
-              <div className="flex flex-col gap-2">
-                <div className="field-label-row">
-                  <label
-                    htmlFor="gre-bulk-remotes"
-                    className="text-sm font-medium"
-                  >
-                    {t("greBulkRemotes")}
-                  </label>
-                  <HelpTip label={`${t("greBulkRemotes")} · ?`}>
-                    {t("greBulkRemotesHelp")}
-                  </HelpTip>
-                </div>
-                <textarea
-                  id="gre-bulk-remotes"
-                  dir="ltr"
-                  rows={5}
-                  spellCheck={false}
-                  className="dns-textarea"
-                  value={text}
-                  placeholder={"185.71.219.118\n78.135.77.126"}
-                  aria-invalid={Boolean(problem)}
-                  onChange={(e) => setText(e.target.value)}
-                />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Choice
-                  id="gre-bulk-role"
-                  label={t("role")}
-                  value={role}
-                  choices={[
-                    { value: "kharej", label: t("greRoleKharej") },
-                    { value: "iran", label: t("greRoleIran") },
-                  ]}
-                  onChange={setRole}
-                />
-                <TextField
-                  id="gre-bulk-bind"
-                  label={t("greLocalIP")}
-                  dir="ltr"
-                  value={bind}
-                  required
-                  onChange={(e) => setBind(e.target.value.trim())}
-                />
-                <TextField
-                  id="gre-bulk-start"
-                  label={t("greBulkStart")}
-                  type="number"
-                  min={1}
-                  max={250}
-                  value={start}
-                  required
-                  onChange={(e) => setStart(Number(e.target.value))}
-                />
-              </div>
-              <MtuPicker
-                id="gre-bulk-mtu"
-                value={mtu}
-                max={limit}
-                disabled={busy}
-                onChange={setMtu}
+            <FormSection
+              icon={<ListPlus />}
+              title={t("greBulkRemotes")}
+              description={t("greBulkRemotesHelp")}
+            >
+              <textarea
+                id="gre-bulk-remotes"
+                aria-label={t("greBulkRemotes")}
+                dir="ltr"
+                rows={5}
+                spellCheck={false}
+                className="dns-textarea"
+                value={text}
+                placeholder={"185.71.219.118\n78.135.77.126"}
+                aria-invalid={Boolean(problem)}
+                onChange={(e) => setText(e.target.value)}
               />
               {problem && remotes.length > 0 && (
                 <p role="alert" className="text-sm text-destructive">
                   {problem}
                 </p>
               )}
-              {remotes.length > 0 && !problem && (
-                <section
-                  aria-label={t("greBulkPreview")}
-                  className="flex flex-col gap-2"
-                >
-                  <h3 className="text-sm font-medium">{t("greBulkPreview")}</h3>
-                  <ul className="gre-bulk-list">
-                    {remotes.map((remote, i) => (
-                      <li key={remote}>
-                        <span className="tabular-nums">GRE {ids[i]}</span>
-                        <code dir="ltr">
-                          {bind} → {remote}
-                        </code>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </FieldGroup>
+            </FormSection>
+            <FormSection
+              icon={<Server />}
+              title={t("hubThisServer")}
+              description={t("greBulkHereHelp")}
+            >
+              <GreRoleCards
+                id="gre-bulk-role"
+                value={role}
+                onChange={setRole}
+              />
+              <FieldGroup columns>
+                <LocalAddressField
+                  id="gre-bulk-bind"
+                  value={bind}
+                  addresses={inventory.host.addresses}
+                  disabled={busy}
+                  onChange={setBind}
+                />
+                <TextField
+                  id="gre-bulk-start"
+                  label={t("greBulkStart")}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={250}
+                  value={start || ""}
+                  required
+                  onChange={(event) => setStart(Number(event.target.value))}
+                />
+              </FieldGroup>
+            </FormSection>
+            <MtuSection
+              description={t("greSectionMtuHelp")}
+              id="gre-bulk-mtu"
+              value={mtu}
+              max={limit}
+              disabled={busy}
+              onChange={setMtu}
+            />
+            {remotes.length > 0 && !problem && (
+              <section
+                aria-label={t("greBulkPreview")}
+                className="flex flex-col gap-2"
+              >
+                <h3 className="text-sm font-medium">{t("greBulkPreview")}</h3>
+                <ul className="gre-bulk-list">
+                  {remotes.map((remote, i) => (
+                    <li key={remote}>
+                      <span className="tabular-nums">GRE {ids[i]}</span>
+                      <code dir="ltr">
+                        {bind} → {remote}
+                      </code>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </form>
         </DialogBody>
         <DialogFooter>

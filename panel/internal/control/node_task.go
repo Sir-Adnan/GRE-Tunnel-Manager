@@ -35,6 +35,10 @@ type NodeSpec struct {
 	// MTU changes one paired tunnel's MTU on this end (kind "gre-mtu",
 	// v1.8.0+ Agents).
 	MTU GREMTU `json:"mtu,omitzero"`
+	// Link changes or removes an existing end (kind "link", v1.8.1+ Agents).
+	Link LinkChange `json:"link,omitzero"`
+	// Name is what both servers call the tunnel; older Agents ignore it.
+	Name string `json:"name,omitempty"`
 }
 
 // GREMTU moves tunnel ID from MTU Old to MTU New. New may equal Old when
@@ -94,7 +98,9 @@ type nodeReceipt struct {
 	Spec        NodeSpec   `json:"spec"`
 	Result      NodeResult `json:"result"`
 	Fingerprint string     `json:"fingerprint"`
-	Expires     time.Time  `json:"expires"`
+	// Undo is what a changed end needs to go back (src/pair_links.sh).
+	Undo    string    `json:"undo,omitempty"`
+	Expires time.Time `json:"expires"`
 }
 type NodeExecutor struct {
 	Manager      *Manager
@@ -107,6 +113,9 @@ var taskID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var taskHash = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func (s NodeSpec) Service() string {
+	if s.Kind == linkKind {
+		return s.Link.Service
+	}
 	if s.Kind == "gre-mtu" {
 		return "gre-tun-" + strconv.Itoa(s.MTU.ID) + " mtu " + strconv.Itoa(s.MTU.Old) + " -> " + strconv.Itoa(s.MTU.New)
 	}
@@ -126,6 +135,12 @@ const ReversePairVersion = "1.8.0"
 // PairedReverse reports whether kind is a reverse engine paired setup creates.
 func PairedReverse(kind string) bool { return oneOf(kind, model.ReverseEngines...) }
 func (s NodeSpec) Validate() error {
+	if s.Name != "" && !resourceNameValid(s.Name) {
+		return errors.New("invalid tunnel name")
+	}
+	if s.Kind == linkKind || s.Link != (LinkChange{}) {
+		return s.validateLink()
+	}
 	if s.Kind == "gre-mtu" {
 		m := s.MTU
 		if m.ID < 1 || m.ID > 250 || m.New < 1280 || m.New > 1472 || m.Old < 1280 || m.Old > 1472 || s.GRE != (GRE{}) || s.Reverse != (Reverse{}) || s.Readdress != (Readdress{}) {
@@ -356,10 +371,22 @@ func (x *NodeExecutor) Execute(ctx context.Context, t NodeTask) (NodeResult, err
 			if errors.As(e, &exit) && exit.ExitCode() == 75 {
 				r.Result.State = "failed"
 				r.Result.Code = "preflight_changed"
+			} else if t.Spec.Kind == linkKind && errors.As(e, &exit) && exit.ExitCode() == 76 {
+				// The engine put the previous end back and it runs again.
+				r.Result.State = "failed"
+				r.Result.Code = "previous_kept"
 			}
 		} else {
 			r.Result.State = "applied"
 			r.Fingerprint = fp
+			if t.Spec.Kind == linkKind {
+				if undo, ok := keptState(out); ok {
+					r.Undo = undo
+				} else {
+					r.Result.State, r.Result.Code = "unknown", "apply_needs_inspection"
+				}
+			}
+			x.name(ctx, t.Spec)
 		}
 	} else if t.Stage == "confirm" {
 		if r.Result.State == "committed" {
@@ -369,7 +396,12 @@ func (x *NodeExecutor) Execute(ctx context.Context, t NodeTask) (NodeResult, err
 			bad.Code = "confirmation_expired"
 			return bad, nil
 		}
-		if undo, ok := r.Spec.undo(); ok {
+		if r.Spec.Kind == linkKind {
+			if x.verifyLink(ctx, r) != nil {
+				bad.Code = "resource_changed"
+				return bad, nil
+			}
+		} else if undo, ok := r.Spec.undo(); ok {
 			// The tunnels the change touched must be exactly as it left them.
 			out, e := x.check(ctx, undo)
 			if e != nil || lastLine(out) != r.Fingerprint {
@@ -391,7 +423,9 @@ func (x *NodeExecutor) Execute(ctx context.Context, t NodeTask) (NodeResult, err
 			return bad, nil
 		}
 		if r.Result.State == "applied" || r.Result.State == "committed" {
-			if undo, ok := r.Spec.undo(); ok {
+			if r.Spec.Kind == linkKind {
+				e = x.undoLink(ctx, r)
+			} else if undo, ok := r.Spec.undo(); ok {
 				// Undo puts the same tunnels back, only if nothing changed them since.
 				_, e = x.apply(ctx, undo, r.Fingerprint)
 			} else {
@@ -420,6 +454,9 @@ func lastLine(s string) string {
 	return lines[len(lines)-1]
 }
 func (x *NodeExecutor) check(ctx context.Context, s NodeSpec) (string, error) {
+	if s.Kind == linkKind {
+		return x.checkLink(ctx, s)
+	}
 	if s.Kind == "gre-mtu" {
 		m := s.MTU
 		return x.Manager.call(ctx, "pair-check-mtu", "", strconv.Itoa(m.ID), strconv.Itoa(m.New), strconv.Itoa(m.Old))
@@ -442,6 +479,9 @@ func (x *NodeExecutor) check(ctx context.Context, s NodeSpec) (string, error) {
 	return x.Manager.call(ctx, "pair-check-reverse", in)
 }
 func (x *NodeExecutor) apply(ctx context.Context, s NodeSpec, rev string) (string, error) {
+	if s.Kind == linkKind {
+		return x.applyLink(ctx, s, rev)
+	}
 	if s.Kind == "gre-mtu" {
 		m := s.MTU
 		return x.Manager.call(ctx, "pair-apply-mtu", "", rev, strconv.Itoa(m.ID), strconv.Itoa(m.New), strconv.Itoa(m.Old))

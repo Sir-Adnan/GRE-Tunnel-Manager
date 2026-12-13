@@ -11,6 +11,9 @@ import (
 const (
 	demoUsageDays = 60
 	demoCycleDays = 18
+	// demoRemoved was deleted some days ago; its usage is still kept.
+	demoRemoved     = "F000009"
+	demoRemovedDays = 9
 )
 
 // demoTraffic is two months of invented usage with busy evenings, quiet
@@ -30,6 +33,7 @@ func demoTraffic(inventory Inventory, now time.Time) (MetricsView, usageLog) {
 			ids = append(ids, r.ID)
 		}
 	}
+	ids = append(ids, demoRemoved)
 	cycle := now.AddDate(0, 0, -demoCycleDays)
 	for n, id := range ids {
 		r := demoLive(v.Settings, Inventory{Connections: []model.Connection{{ID: id, Enabled: true}}}, time.Unix(0, 0)).Rates[id]
@@ -38,10 +42,18 @@ func demoTraffic(inventory Inventory, now time.Time) (MetricsView, usageLog) {
 		if strings.HasPrefix(id, "G") {
 			c.Source = "interface"
 		}
+		end := now
+		if id == demoRemoved {
+			end = now.AddDate(0, 0, -demoRemovedDays)
+			c.Updated = end
+		}
 		points := []TrafficPoint{}
 		// rate is bytes per second at one moment: the day's curve, a slightly
 		// busier weekend, slow growth, and the jump two hours ago.
 		rate := func(at time.Time) (float64, float64) {
+			if at.After(end) {
+				return 0, 0
+			}
 			hour := float64(at.Hour()) + float64(at.Minute())/60 + 3.5
 			curve := 0.5 + 0.42*math.Sin((hour-13)/24*2*math.Pi) + 0.08*math.Sin(float64(at.Unix())/5400+float64(n))
 			if d := at.Weekday(); d == time.Thursday || d == time.Friday {
@@ -71,8 +83,11 @@ func demoTraffic(inventory Inventory, now time.Time) (MetricsView, usageLog) {
 				c.BaselineReceived, c.BaselineSent = c.Received, c.Sent
 				continue
 			}
-			if at.After(now) {
-				at = now
+			if at.After(end) {
+				if at.Sub(end) >= usageCoarse {
+					continue
+				}
+				at = end
 			}
 			points = append(points, TrafficPoint{Time: at, Received: c.Received - c.BaselineReceived, Sent: c.Sent - c.BaselineSent, CycleStart: cycle})
 		}
@@ -94,5 +109,8 @@ func demoTraffic(inventory Inventory, now time.Time) (MetricsView, usageLog) {
 	quota(0, "Customer A", 0.72)
 	quota(1, "Customer B", 0.91)
 	quota(2, "Customer A", 0)
-	return v, l
+	m := Metrics{view: v}
+	m.rememberNames(inventory)
+	m.view.Known[demoRemoved] = TrafficName{Name: "Old Helsinki relay", Engine: "haproxy", Port: "2096"}
+	return m.view, l
 }

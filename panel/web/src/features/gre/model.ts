@@ -106,6 +106,26 @@ export function dependents(
   );
 }
 
+/** What the other server enters for this tunnel, as [message key, value]. */
+export function grePeer(r: Resource): [string, string][] {
+  const id = greId(r);
+  const inner = r.inner || defaultInner(id);
+  return [
+    ["role", r.role === "iran" ? "kharej" : "iran"],
+    ["tunnelID", String(id)],
+    ["greLocalIP", r.remote ?? ""],
+    ["peerIP", r.bind ?? ""],
+    ["mtu", String(r.mtu ?? "")],
+    // The default network follows from the number.
+    ...(inner === defaultInner(id)
+      ? []
+      : ([["greInner", `${inner}/30`]] as [string, string][])),
+    ...(r.fou_port
+      ? ([["greFouPort", String(r.fou_port)]] as [string, string][])
+      : []),
+  ];
+}
+
 /** One peer per line; blank lines and # comments are skipped. */
 export function parseRemotes(text: string): string[] {
   return text

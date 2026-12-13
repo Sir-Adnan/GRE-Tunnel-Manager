@@ -5,8 +5,8 @@ export const lab = {
   lab: ["Lab", "آزمایشگاه"],
   labTitle: ["Tunnel Lab", "آزمایشگاه تونل"],
   labIntro: [
-    "Tries each method between this server and your exits for real, measures it, removes it and shows which one suits you best.",
-    "هر روش را بین این سرور و خروجی‌ها واقعاً می‌سازد، اندازه می‌گیرد، پاک می‌کند و نشان می‌دهد کدام برای شما بهتر است.",
+    "Builds each method between the Iran server and your exits for real, measures it, removes it and shows which one suits you best.",
+    "هر روش را بین سرور ایران و سرورهای خارج واقعاً می‌سازد، اندازه می‌گیرد، پاک می‌کند و نشان می‌دهد کدام برای شما بهتر است.",
   ],
   labOpen: ["Find the best method", "پیدا کردن بهترین روش"],
   labNew: ["New test", "آزمایش جدید"],
@@ -27,19 +27,22 @@ export const lab = {
     "هنوز سرور خروجی برای آزمایش نیست",
   ],
   labEmptyHelp: [
-    "Add an exit server in the Hub first. The Agent must be 1.8.0 or newer and installed with --operations.",
-    "اول در هاب یک سرور خروجی اضافه کنید. ایجنت باید نسخهٔ 1.8.0 یا جدیدتر و با گزینهٔ --operations نصب شده باشد.",
+    "Add another server first. The Agent must be 1.8.1 or newer and installed with --operations.",
+    "اول یک سرور دیگر اضافه کنید. ایجنت باید نسخهٔ 1.8.1 یا جدیدتر و با گزینهٔ --operations نصب شده باشد.",
   ],
-  labGoHub: ["Go to the Hub", "رفتن به هاب"],
+  labGoServers: ["Go to the servers", "رفتن به سرورها"],
 
-  labExits: ["Exit servers", "سرورهای خروجی"],
-  labExitsDesc: [
-    "Up to 4. Every method is tried on each one.",
-    "حداکثر 4 سرور. هر روش روی تک‌تک آن‌ها آزموده می‌شود.",
+  labServersDesc: [
+    "Reverse methods are tried the real way: the server abroad dials into Iran. Up to 4 exits.",
+    "روش‌های معکوس همان‌طور که باید تست می‌شوند: سرور خارج به ایران وصل می‌شود. حداکثر 4 سرور خروجی.",
   ],
-  labExitOffline: ["Offline", "آفلاین"],
-  labExitNoOps: ["Installed without --operations", "بدون --operations نصب شده"],
-  labExitOld: ["Needs Agent 1.8.0+", "ایجنت 1.8.0 به بالا لازم دارد"],
+  labDir_in: ["abroad dials Iran", "از خارج به ایران"],
+  labDir_out: ["Iran dials abroad", "از ایران به خارج"],
+  labDir_both: ["both ways", "دوطرفه"],
+  labExitOld: [
+    "Update its Agent to 1.8.1",
+    "ایجنتش را به نسخهٔ 1.8.1 به‌روز کنید",
+  ],
   labMethods: ["Methods", "روش‌ها"],
   labMethodsDesc: [
     "Start from a ready-made set, then add or remove single methods if you like.",
@@ -71,13 +74,12 @@ export const lab = {
   ],
   labGroup_base: ["Base", "پایه"],
   labX86: ["x86_64 only", "فقط x86_64"],
-  labDirect: ["Direct, no tunnel", "مستقیم، بدون تونل"],
+  labDirect: ["Direct, for comparison", "مستقیم، فقط برای مقایسه"],
   labConnection: ["Connection", "اتصال"],
   labConnectionDesc: [
-    "Exits dial this server on one port while a reverse method is tried. The firewall must let them in.",
-    "هنگام آزمون روش‌های معکوس، خروجی‌ها به یک پورت این سرور وصل می‌شوند. فایروال باید راهشان بدهد.",
+    "The servers abroad dial the Iran server on this one port. Its firewall must let them in.",
+    "سرورهای خارج به همین یک پورتِ سرور ایران وصل می‌شوند. فایروال ایران باید راهشان بدهد.",
   ],
-  labAddress: ["This server's IP", "IP این سرور"],
   labControlPort: ["Test port", "پورت آزمون"],
   labNoGRE: [
     "No GRE ID is free on all of these servers. Remove GRE from the methods.",
@@ -136,7 +138,6 @@ export const lab = {
   ],
   labBuild: ["Build on {n} servers", "ساخت روی {n} سرور"],
   labBuildOne: ["Build this tunnel", "ساخت این تونل"],
-  labManual: ["Set up by hand", "تنظیم دستی"],
   labScore: ["Score", "امتیاز"],
   labGrade_great: ["Excellent", "عالی"],
   labGrade_good: ["Good", "خوب"],
@@ -160,7 +161,7 @@ export const lab = {
   labLoss: ["UDP loss", "افت UDP"],
   labUDPRTT: ["UDP latency", "تأخیر UDP"],
   labSetup: ["First response", "اولین پاسخ"],
-  labCPU: ["Engine CPU (here / there)", "CPU موتور (اینجا / آنجا)"],
+  labCPU: ["Engine CPU (Iran / abroad)", "CPU موتور (ایران / خارج)"],
   labSeries: ["Speed during the test", "سرعت در طول آزمون"],
   labShort: [
     "A short sample on today's route. Test again at a busy hour before you decide.",
@@ -183,8 +184,8 @@ export const lab = {
     "این آزمایش دیگر در حافظه نیست. شاید پنل دوباره راه‌اندازی شده باشد.",
   ],
   labCode_unreachable: [
-    "The tunnel was made but nothing answered through it.",
-    "تونل ساخته شد ولی از داخل آن پاسخی نیامد.",
+    "Both ends were made but the link did not come up. The entrance's firewall may block the test port, or the network may cut this method.",
+    "هر دو سمت ساخته شد ولی ارتباط برقرار نشد. شاید فایروال سرور ورودی پورت آزمون را بسته باشد، یا شبکه این روش را قطع می‌کند.",
   ],
   labCode_unreachable_direct: [
     "The exit did not answer on the test port. Its firewall may block it.",
@@ -198,6 +199,10 @@ export const lab = {
   labCode_responder: [
     "The exit's Agent did not get ready for the measurement in time.",
     "ایجنت سرور خروجی به‌موقع برای اندازه‌گیری آماده نشد.",
+  ],
+  labCode_entrance_timeout: [
+    "The entrance's Agent did not send the measurement in time.",
+    "ایجنت سرور ورودی نتیجهٔ اندازه‌گیری را به‌موقع نفرستاد.",
   ],
   labCode_setup_timeout: [
     "The servers did not finish the setup in time.",

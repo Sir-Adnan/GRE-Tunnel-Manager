@@ -147,6 +147,35 @@ func (s *Server) nodeRoutes(w http.ResponseWriter, r *http.Request) {
 		reply(w, 202, out)
 		return
 	}
+	if r.URL.Path == "/api/nodes/link" && r.Method == "POST" {
+		var in nodes.LinkRequest
+		if !decode(w, r, &in) {
+			return
+		}
+		out, e := s.Nodes.ChangeLink(in)
+		if e != nil {
+			failure(w, 409, e.Error())
+			return
+		}
+		reply(w, 202, out)
+		return
+	}
+	if r.URL.Path == "/api/nodes/rename" && r.Method == "POST" {
+		var in struct {
+			ID       string `json:"id"`
+			Revision string `json:"revision"`
+			Name     string `json:"name"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if e := s.Nodes.Rename(in.ID, in.Revision, in.Name); e != nil {
+			failure(w, 409, e.Error())
+			return
+		}
+		reply(w, 200, map[string]bool{"ok": true})
+		return
+	}
 	if r.URL.Path == "/api/nodes/mtu" && r.Method == "POST" {
 		var in nodes.MTURequest
 		if !decode(w, r, &in) {

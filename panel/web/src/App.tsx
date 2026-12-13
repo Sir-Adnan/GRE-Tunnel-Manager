@@ -36,7 +36,6 @@ import { Settings } from "@/features/Settings";
 import { usePanelCommands } from "@/features/commands";
 import type { Connection } from "@/lib/api";
 import { createdConnection } from "@/features/check/model";
-import type { TemplateID } from "@/lib/templates";
 import { ErrorExplain } from "@/components/ErrorExplain";
 import { errorKeys } from "@/lib/error-help";
 import { errorMessage, LocaleContext, translate } from "@/lib/i18n";
@@ -56,7 +55,7 @@ import { ExperiencePage, ExperienceScope } from "@/experience/ExperienceScope";
 import { resolveExperience } from "@/experience/resolve";
 import { registry } from "@/experience/registry.generated";
 const ConnectionForm = lazy(() =>
-  import("@/features/connections/ConnectionForm").then((module) => ({
+  import("@/features/connections/form/ConnectionForm").then((module) => ({
     default: module.ConnectionForm,
   })),
 );
@@ -65,9 +64,12 @@ const ConnectionWorkspace = lazy(() =>
     default: m.ConnectionWorkspace,
   })),
 );
-const Resources = lazy(() =>
-  import("@/features/Resources").then((module) => ({
-    default: module.Resources,
+const GrePage = lazy(() =>
+  import("@/features/gre/GrePage").then((m) => ({ default: m.GrePage })),
+);
+const ReversePage = lazy(() =>
+  import("@/features/reverse/ReversePage").then((m) => ({
+    default: m.ReversePage,
   })),
 );
 const Traffic = lazy(() =>
@@ -117,7 +119,6 @@ type FormState = {
   engines?: string[];
   original?: Connection;
   copy?: Connection;
-  template?: TemplateID;
 };
 
 function usePreferences() {
@@ -259,8 +260,7 @@ export default function App() {
   const openPalette = useCallback(() => setPalette(true), []);
   useCommandShortcut(openPalette, authenticated);
   const add = useCallback(
-    (engine = "haproxy", engines?: string[], template?: TemplateID) =>
-      setForm({ engine, engines, template }),
+    (engine = "haproxy", engines?: string[]) => setForm({ engine, engines }),
     [],
   );
   const edit = useCallback(
@@ -402,7 +402,9 @@ export default function App() {
               )}
               {page === "nodes" ? (
                 <Suspense fallback={lazyFallback}>
-                  <Nodes />
+                  <Nodes
+                    onChanged={() => void refresh().catch(() => undefined)}
+                  />
                 </Suspense>
               ) : !inventory ? (
                 <PageSkeleton />
@@ -428,11 +430,15 @@ export default function App() {
                             duplicate={duplicate}
                             run={run}
                           />
-                        ) : page === "gre" || page === "reverse" ? (
-                          <Resources
+                        ) : page === "gre" ? (
+                          <GrePage inventory={inventory} run={run} />
+                        ) : page === "reverse" ? (
+                          <ReversePage
                             inventory={inventory}
-                            engine={page}
                             run={run}
+                            onRefresh={() =>
+                              void refresh().catch(() => undefined)
+                            }
                           />
                         ) : page === "traffic" ? (
                           <Traffic inventory={inventory} run={run} />
@@ -510,7 +516,6 @@ export default function App() {
               engine={form.engine}
               original={form.original}
               copy={form.copy}
-              template={form.template}
               onClose={() => {
                 setForm(undefined);
                 if (operations.output?.error) operations.closeOutput();

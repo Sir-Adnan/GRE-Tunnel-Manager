@@ -56,6 +56,9 @@ type MetricsView struct {
 	Cycles   map[string][]TrafficCycle `json:"cycles,omitempty"`
 	// Alerted is the quota level (80, 95, 100) each resource last reported.
 	Alerted map[string]int `json:"alerted,omitempty"`
+	// Known is how each counted resource was last called, so its usage still has
+	// a name after the connection is removed.
+	Known map[string]TrafficName `json:"known,omitempty"`
 	// Forecasts are computed for each answer and never stored.
 	Forecasts map[string]QuotaForecast `json:"forecasts,omitempty"`
 }
@@ -432,6 +435,7 @@ func (m *Metrics) Tick(ctx context.Context, inventory Inventory) error {
 		return e
 	}
 	m.view.Error = ""
+	m.rememberNames(inventory)
 	now := time.Now().UTC()
 	m.recordHistory(now)
 	added := m.recordUsage(now)

@@ -164,7 +164,7 @@
     @apply flex min-w-0 flex-wrap items-center gap-1.5;
   }
   .conn-badge {
-    @apply inline-flex items-center gap-1 rounded-md border px-1.5 text-xs leading-6 whitespace-nowrap text-muted-foreground;
+    @apply inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border px-1.5 text-xs leading-6 whitespace-nowrap text-muted-foreground;
     --tone: var(--tone-idle);
   }
   .conn-badge svg {
@@ -220,46 +220,5 @@
   }
   .error-help-details pre {
     @apply max-h-48 overflow-auto border-t px-3 py-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap;
-  }
-}
-
-/* Template picker on a new connection: one row of chips. */
-@layer components {
-  .tpl-picker {
-    @apply flex min-w-0 flex-col gap-2;
-  }
-  .tpl-legend {
-    @apply mb-2 text-sm font-semibold;
-  }
-  .tpl-chips {
-    @apply flex min-w-0 flex-wrap gap-2;
-  }
-  .tpl-chip {
-    @apply inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border bg-background px-3 text-sm whitespace-nowrap transition-colors outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:text-muted-foreground;
-  }
-  .tpl-chip[aria-pressed="true"] {
-    @apply border-primary font-medium;
-    background: color-mix(in srgb, var(--primary) 10%, var(--background));
-  }
-  .tpl-chip[aria-pressed="true"] svg {
-    color: var(--primary-text);
-  }
-  .tpl-note {
-    @apply text-xs leading-relaxed text-muted-foreground;
-  }
-  /* Phones: the row scrolls sideways instead of wrapping into a block. */
-  @media (max-width: 39.99rem) {
-    .tpl-chips {
-      @apply -mx-1 flex-nowrap overflow-x-auto px-1 pb-1;
-      scrollbar-width: none;
-      scroll-snap-type: x proximity;
-    }
-    .tpl-chips::-webkit-scrollbar {
-      display: none;
-    }
-    .tpl-chip {
-      @apply min-h-11;
-      scroll-snap-align: start;
-    }
   }
 }

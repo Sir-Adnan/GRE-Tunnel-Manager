@@ -102,3 +102,35 @@ func TestRangeAndDomainRulesFailClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestEditRowsKeepTheIDAndSplitARangeForARelay(t *testing.T) {
+	c := Connection{Name: "web-2000", Engine: "nftables", Protocol: "tcp", Bind: "0.0.0.0", Ports: "2000-2002", Strategy: "random", Enabled: true, SNAT: "masquerade", Interface: "any", PortMode: "map", RemotePorts: "3000-3002", Targets: []Target{{IP: "192.0.2.1", Port: 3000, Weight: 2}, {IP: "192.0.2.2", Port: 3000, Weight: 1}}}
+	rows, e := c.EditRows("F000007")
+	if e != nil || len(rows) != 1 || !strings.HasPrefix(rows[0], "F000007\tweb-2000\t") {
+		t.Fatal(rows, e)
+	}
+	// The same record on a relay: one connection per port with every
+	// destination, its weight and its mapped port.
+	c.Engine, c.Strategy = "haproxy", "leastconn"
+	rows, e = c.EditRows("F000007")
+	if e != nil || len(rows) != 3 {
+		t.Fatal(rows, e)
+	}
+	for i, want := range []struct{ id, name, port string }{{"F000007", "web-2000", "2000"}, {"F000000", "web-2001", "2001"}, {"F000000", "web-2002", "2002"}} {
+		parsed, _, e := ParseState(rows[i])
+		if e != nil {
+			t.Fatal(e)
+		}
+		got := parsed[0]
+		if got.ID != want.id || got.Name != want.name || got.Ports != want.port || len(got.Targets) != 2 || got.Targets[0].Port != 3000+i || got.Targets[0].Weight != 2 {
+			t.Fatal(got)
+		}
+	}
+	if _, e := c.EditRows("F000000"); e == nil {
+		t.Fatal("a new connection was edited")
+	}
+	c.RemotePorts = "3000-3001"
+	if _, e := c.EditRows("F000007"); e == nil {
+		t.Fatal("a shorter remote range was accepted")
+	}
+}

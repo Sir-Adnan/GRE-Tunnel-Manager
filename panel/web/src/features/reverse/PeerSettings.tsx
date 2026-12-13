@@ -2,6 +2,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { CopyButton } from "@/components/CopyButton";
 import { useT } from "@/lib/i18n";
 import { engineName } from "@/lib/format";
+import { peerCode } from "./peer-code";
 import { peerSettings, peerSetsTarget, type ReverseDraft } from "./engines";
 
 /**
@@ -9,7 +10,11 @@ import { peerSettings, peerSetsTarget, type ReverseDraft } from "./engines";
  * and everything both ends share. One copy button carries them all (token
  * included) to wherever the operator sets up the other side.
  */
-export function PeerSettings({ draft }: { draft: ReverseDraft }) {
+export function PeerSettings({
+  draft,
+}: {
+  draft: ReverseDraft & { name?: string };
+}) {
   const t = useT();
   const rows = peerSettings(draft).map(([key, value]): [string, string] => {
     if (key === "method") return [key, engineName(value)];
@@ -20,10 +25,8 @@ export function PeerSettings({ draft }: { draft: ReverseDraft }) {
     return [key, value];
   });
   const target = peerSetsTarget(draft.engine, draft.role);
-  const noise =
-    draft.engine === "rathole" &&
-    draft.role === "entrance" &&
-    !["plain", "websocket"].includes(draft.transport);
+  const unknown =
+    draft.role === "destination" && draft.unknown?.includes("public");
   const text = [
     ...rows.map(([key, value]) => `${t(key)}: ${value}`),
     ...(target ? [t("reversePeerTarget")] : []),
@@ -40,8 +43,14 @@ export function PeerSettings({ draft }: { draft: ReverseDraft }) {
           </h3>
           <p className="form-section-desc">{t("reversePeerHelp")}</p>
         </div>
-        <CopyButton size="sm" text={text} label={t("reversePeerCopy")} />
+        <CopyButton
+          size="sm"
+          variant="default"
+          text={peerCode(draft)}
+          label={t("peerCodeCopy")}
+        />
       </header>
+      <p className="peer-settings-tip">{t("peerCodeHelp")}</p>
       <dl className="review-grid">
         {rows.map(([key, value]) => (
           <div key={key} className="contents">
@@ -56,10 +65,17 @@ export function PeerSettings({ draft }: { draft: ReverseDraft }) {
           </div>
         ))}
       </dl>
-      {(target || noise) && (
+      <CopyButton
+        size="sm"
+        variant="ghost"
+        className="self-start"
+        text={text}
+        label={t("reversePeerCopy")}
+      />
+      {(target || unknown) && (
         <ul className="peer-settings-notes">
           {target && <li>{t("reversePeerTarget")}</li>}
-          {noise && <li>{t("reversePeerNoise")}</li>}
+          {unknown && <li>{t("reversePeerPublic")}</li>}
         </ul>
       )}
     </section>

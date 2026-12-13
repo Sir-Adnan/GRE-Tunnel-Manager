@@ -6,8 +6,9 @@ import { Dialog as SheetPrimitive } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
-import { useSheetDrag } from "@/hooks/use-sheet-drag";
 
+// A panel at the screen's edge: the phone's side menu. Everything else that
+// opens over the page is a Dialog.
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   // The browser's Back button closes it, like Escape (lib/back-layers).
   useBackClose(props.open ?? false, () => props.onOpenChange?.(false));
@@ -61,8 +62,6 @@ function SheetContent({
   showCloseButton?: boolean;
   closeLabel?: string;
 }) {
-  const closer = React.useRef<HTMLButtonElement>(null);
-  const drag = useSheetDrag(() => closer.current?.click());
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -79,11 +78,6 @@ function SheetContent({
           quietOpenFocus(event);
         }}
       >
-        {side === "bottom" && (
-          <div data-slot="sheet-grabber" aria-hidden {...drag}>
-            <SheetPrimitive.Close ref={closer} hidden tabIndex={-1} />
-          </div>
-        )}
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" asChild>

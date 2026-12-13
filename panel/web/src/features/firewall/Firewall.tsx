@@ -12,7 +12,7 @@ import { useLoaded } from "@/features/operations/hooks";
 import type { Inventory } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { usePanelRoute } from "@/lib/use-panel-route";
-import { AccessSheet } from "./AccessSheet";
+import { AccessDialog } from "./AccessDialog";
 import { ConnectionRules } from "./ConnectionRules";
 import { Findings } from "./Findings";
 import {
@@ -206,7 +206,7 @@ export function Firewall({
           </div>
         </div>
       )}
-      <AccessSheet
+      <AccessDialog
         connection={editingConnection}
         initial={editing && settings ? accessOf(settings, editing) : undefined}
         close={() => setEditing(undefined)}

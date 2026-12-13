@@ -78,6 +78,8 @@ type Operations struct {
 	Prometheus *Prometheus
 	host       *health.HostSampler
 	prober     health.Prober
+	// line looks at the server's own connection; nil in tests and the demo.
+	line *health.LineSampler
 	// lookPath and uptime are replaceable for tests.
 	lookPath func(string) (string, error)
 	uptime   func() (time.Duration, bool)
@@ -111,6 +113,7 @@ func NewOperations(directory string) (*Operations, error) {
 		return nil, fmt.Errorf("maintenance plans: %w", e)
 	}
 	o := newOperations(h, s)
+	o.line = health.NewLineSampler()
 	if o.Notify, e = notify.Open(filepath.Join(directory, "notifications.json")); e != nil {
 		return nil, fmt.Errorf("notifications: %w", e)
 	}
@@ -215,7 +218,18 @@ func (o *Operations) healthRound(ctx context.Context, m *Manager, now time.Time,
 			rest = append(rest, t)
 		}
 	}
+	// The line is looked at while the paths are probed: both meet the same
+	// traffic, and the round does not get longer.
+	var looked sync.WaitGroup
+	if full && o.line != nil {
+		looked.Go(func() {
+			if s, ok := o.line.Sample(ctx, now); ok {
+				o.Health.RecordLine(s)
+			}
+		})
+	}
 	maps.Copy(results, health.Run(ctx, o.prober, rest, 8))
+	looked.Wait()
 	var host *health.HostSnapshot
 	if full {
 		maps.Copy(results, serviceResults(inventory, targets))

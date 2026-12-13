@@ -6,10 +6,6 @@ export const resources = {
     "TCP is a simple starting point. WS carries the connection over WebSocket; WSS adds a certificate-backed TLS gateway. QUIC and KCP need a working UDP path; KCP may use more bandwidth and is not always faster. KCP is available for local FRP setup; paired Nodes keep their existing TCP/WS/QUIC contract.",
     "حالت TCP شروع ساده‌ای است. حالت WS اتصال را روی WebSocket منتقل می‌کند و WSS یک ورودی TLS با گواهی اضافه می‌کند. برای QUIC و KCP مسیر UDP لازم است؛ KCP ممکن است پهنای باند بیشتری مصرف کند و همیشه سریع‌تر نیست. فعلاً KCP در ساخت محلی FRP در دسترس است؛ اتصال هماهنگ نودها همچنان TCP، WS و QUIC را پشتیبانی می‌کند.",
   ],
-  startAtBoot: [
-    "Start & enable at boot",
-    "روشن کردن و اجرای خودکار پس از راه‌اندازی",
-  ],
   renameDisplay: ["Display name", "نام نمایشی"],
   add: ["Add tunnel", "ساخت تونل"],
   stop: ["Stop", "توقف"],
@@ -20,8 +16,8 @@ export const resources = {
   peerIP: ["Other server IP", "آی‌پی سرور دیگر"],
   mtu: ["MTU", "اندازهٔ MTU"],
   greHelp: [
-    "Use the same ID on both servers and opposite roles. GRE needs IP protocol 47 and does not encrypt traffic. No watchdog is added by this form.",
-    "روی دو سرور شناسهٔ یکسان و نقش مخالف انتخاب کنید. GRE به پروتکل 47 نیاز دارد و ترافیک را رمزگذاری نمی‌کند. این فرم سرویس نگهبان اضافه نمی‌کند.",
+    "GRE needs IP protocol 47 and does not encrypt traffic. Create it on the other server too, with the same ID and the other role.",
+    "GRE به پروتکل 47 نیاز دارد و ترافیک را رمزگذاری نمی‌کند. روی سرور دیگر هم همین تونل را با همین شناسه و نقش مقابل بسازید.",
   ],
   destinationRole: ["Destination (service server)", "مقصد؛ سرور سرویس"],
   publicPort: ["Public service port", "پورت عمومی سرویس"],
@@ -33,9 +29,6 @@ export const resources = {
   generate: ["Generate", "ساخت خودکار"],
   mux: ["Stream multiplexing", "چندگانه‌سازی جریان"],
   noiseKey: ["Entrance Noise public key", "کلید عمومی Noise سرور ورودی"],
-  ratholeNoise: ["Noise NK · encrypted", "Noise NK · رمزنگاری‌شده"],
-  ratholePlain: ["Plain TCP · faster", "TCP ساده · سریع‌تر"],
-  ratholeWebsocket: ["WebSocket · looks like web", "WebSocket · شبیه وب"],
   ratholeTransportHelp: [
     "Both servers must use the same transport. Plain TCP needs no key and uses about half the CPU, but the tunnel itself is not encrypted: choose it only when the carried traffic is already encrypted (for example VLESS, Trojan or HTTPS). WebSocket is also unencrypted and needs the x86_64 rathole build on both servers; ARM servers have Noise and plain TCP only.",
     "هر دو سرور باید یک ترنسپورت داشته باشند. TCP ساده کلید نمی‌خواهد و حدود نصف پردازنده مصرف می‌کند، ولی خود تونل رمزنگاری ندارد؛ فقط وقتی انتخاب کنید که ترافیک عبوری خودش رمزنگاری‌شده است (مثل VLESS، Trojan یا HTTPS). WebSocket هم رمزنگاری ندارد و روی هر دو سرور نسخهٔ x86_64 از rathole لازم دارد؛ سرورهای ARM فقط Noise و TCP ساده دارند.",
@@ -71,8 +64,8 @@ export const resources = {
   greNewTitle: ["New GRE tunnel", "تونل GRE جدید"],
   reverseNewTitle: ["New reverse tunnel", "تونل معکوس جدید"],
   reverseFormHelp: [
-    "Set up this server here, then the other server with the same engine, ports, transport and token. The review lists what the other server needs.",
-    "این سرور را اینجا تنظیم کنید و بعد سرور دیگر را با همان موتور، پورت‌ها، ترنسپورت و توکن. صفحهٔ بازبینی هر چه سرور دیگر لازم دارد را فهرست می‌کند.",
+    "Set up this server here, then the other server with the same engine, ports, transport and token. After saving you get a code for the other server.",
+    "این سرور را اینجا تنظیم کنید و بعد سرور دیگر را با همان موتور، پورت‌ها، ترنسپورت و توکن. بعد از ذخیره، کد سرور دیگر را می‌گیرید.",
   ],
   reverseEngine: ["Engine", "موتور"],
   reverseEngineDesc: [
@@ -155,17 +148,31 @@ export const resources = {
   ],
   reversePeerTitle: ["On the other server", "روی سرور دیگر"],
   reversePeerHelp: [
-    "Open Reverse tunnels there and enter these values.",
-    "آنجا بخش تونل معکوس را باز کنید و این مقادیر را وارد کنید.",
+    "Open Reverse tunnels on that server's panel and paste the code: under “Set up by hand” for a new tunnel, or under Edit when this tunnel is already there.",
+    "در پنل آن سرور صفحهٔ تونل معکوس را باز کنید و کد را بچسبانید: برای تونل تازه در «ساخت دستی» و اگر همین تونل آنجا هست در «ویرایش» آن.",
   ],
-  reversePeerCopy: ["Copy settings", "کپی تنظیمات"],
+  reversePeerCopy: ["Copy as text", "کپی به‌صورت متن"],
+  peerCode: ["Settings code", "کد تنظیمات"],
+  peerCodeCopy: ["Copy the code", "کپی کد"],
+  peerCodeHave: [
+    "I have the other server's code",
+    "کد تنظیمات سرور دیگر را دارم",
+  ],
+  peerCodePaste: [
+    "Paste the code from the other server's panel. It fills the form for this end.",
+    "کدی را که پنل سرور دیگر داده بچسبانید. فرم این سمت خودش پر می‌شود.",
+  ],
+  peerCodeBad: [
+    "This is not a settings code from the other panel.",
+    "این متن، کد تنظیمات پنل دیگر نیست.",
+  ],
+  peerCodeHelp: [
+    "The code contains the shared token. Keep it as private as a password.",
+    "توکن مشترک داخل این کد است. مثل رمز از آن نگهداری کنید.",
+  ],
   reverseCopyToken: ["Copy token", "کپی توکن"],
   reversePeerTarget: [
     "Set the service IP and port on that server.",
     "آی‌پی و پورت سرویس را روی همان سرور تعیین کنید.",
-  ],
-  reversePeerNoise: [
-    "After saving, copy this entrance's Noise public key from View configuration to the destination.",
-    "بعد از ذخیره، کلید عمومی Noise این ورودی را از «مشاهدهٔ پیکربندی» به مقصد منتقل کنید.",
   ],
 } satisfies Messages;

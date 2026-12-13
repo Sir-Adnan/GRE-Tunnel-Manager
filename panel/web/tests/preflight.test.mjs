@@ -4,7 +4,7 @@ import {
   locksOut,
   portTest,
   testTargets,
-} from "../src/features/connections/preflight.ts";
+} from "../src/features/connections/form/preflight.ts";
 const base = {
   id: "",
   engine: "nftables",

@@ -13,7 +13,7 @@ import (
 
 // recoverySettings are the panel's own choices in a version 2 backup:
 // monitoring, notification channels (with their secrets; the file is
-// encrypted), maintenance plans, the backup schedule and list order. Sign-in,
+// encrypted), maintenance plans, the backup schedule, list order and the dashboard layout. Sign-in,
 // certificates, Node identities and host tuning never travel.
 type recoverySettings struct {
 	Health      *health.Settings     `json:"health,omitempty"`

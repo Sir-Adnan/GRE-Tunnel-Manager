@@ -11,9 +11,9 @@ import { fill } from "@/features/firewall/text";
 import { useT } from "@/lib/i18n";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import { ExtraAddresses } from "./ExtraAddresses";
-import { ExtraSheet } from "./ExtraSheet";
+import { ExtraAddressDialog } from "./ExtraAddressDialog";
 import { HostAddresses } from "./HostAddresses";
-import { IPChangeSheet } from "./IPChangeSheet";
+import { IPChangeDialog } from "./IPChangeDialog";
 import { usesOf, type AddressReport } from "./model";
 
 export function Addresses({ refresh }: { refresh: () => Promise<void> }) {
@@ -108,7 +108,7 @@ export function Addresses({ refresh }: { refresh: () => Promise<void> }) {
         </>
       )}
       {report && (
-        <IPChangeSheet
+        <IPChangeDialog
           open={changing}
           report={report}
           initialOld={fix}
@@ -117,7 +117,7 @@ export function Addresses({ refresh }: { refresh: () => Promise<void> }) {
         />
       )}
       {report && (
-        <ExtraSheet
+        <ExtraAddressDialog
           open={adding}
           report={report}
           close={close}

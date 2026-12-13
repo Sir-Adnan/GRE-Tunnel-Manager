@@ -52,3 +52,16 @@ export function RateCapsule({
     </button>
   );
 }
+
+/** The capsule's place where no speed is measured; readers hear nothing. */
+export function EmptyCapsule({ className }: { className?: string }) {
+  return (
+    <span className={cn("rate-capsule", className)} data-idle aria-hidden>
+      {[ArrowDown, ArrowUp].map((Icon, i) => (
+        <span key={i} data-idle>
+          <Icon />–
+        </span>
+      ))}
+    </span>
+  );
+}

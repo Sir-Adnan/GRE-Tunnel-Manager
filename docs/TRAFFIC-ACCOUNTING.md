@@ -2,7 +2,13 @@
 
 The full accounting workspace is optional and local to the panel server. Other Nodes can opt into [read-only summaries](#remote-summaries-from-agents). The workspace separates **Usage**, **Customers**, **Details & history**, and **Traffic collection**. Collection and retained history are off by default. Tunnels work independently of the panel.
 
-The Usage tab shows, from top to bottom: the live speed and the busiest connections, [traffic over time](#traffic-over-time), the [quota outlook](#quota-outlook) and the list of every connection. The list has search and kind filters; each row shows its speed now, its cycle usage split into received and sent, and its quota. Select a row for details and history; use its menu for reset, customer/quota settings or stopping a supported active forward. Column names sort by name, usage or quota. Missing samples display as unavailable. The list does not sum overlapping GRE and forward totals. Automatic traffic pause is a separate opt-in policy. Mobile layouts use compact rows instead of a wide table.
+The Usage tab shows, from top to bottom: the live speed and the busiest connections, [traffic over time](#traffic-over-time), the [quota outlook](#quota-outlook) and the list of every connection. Each row shows its speed now, its cycle usage split into received and sent, and its quota. The list has:
+
+- **Status**: **All** (everything that exists now), **On**, **Off** and **Removed**, each with its count, plus search by name, port, customer or ID and a kind filter.
+- **Group by**: kind, status, customer, exit server, GRE tunnel or none. The choice stays in this browser. A section's total adds its forwards and reverse tunnels; a GRE tunnel's own bytes count only where nothing else stands in the section, and are the total when grouping by GRE tunnel.
+- **Sort**: your saved order, name, usage or quota. **Reorder** changes the same order every other page uses.
+
+Turn a forward on or off on the Connections page. Select a row for details and history; use its menu for reset and customer/quota settings. Missing samples display as unavailable. The list does not sum overlapping GRE and forward totals. Automatic traffic pause is a separate opt-in policy. Mobile layouts use compact rows instead of a wide table.
 
 ## Track a port or customer
 
@@ -50,9 +56,9 @@ This is a **sampled operational cutoff, not a precise byte quota**. The configur
 
 A GRE pause affects every port using that GRE interface. Avoid enabling it on the only route used to administer the server. Reverse destination/control multiplexing is not assigned per customer. Policies belong to the local panel server; remote Node summaries remain read-only. Portable restore retains labels/limits but turns automatic pause off so recovery cannot unexpectedly block a new host.
 
-For a forwarding connection, **Disable** uses the existing revision-checked network operation and requires confirmation. It may close relay connections. Existing kernel DNAT connections can remain until their normal conntrack expiry; disabling is not a hard byte cutoff. No host conntrack flush is performed. Enable/delete the connection from its dedicated engine page. GRE/reverse service lifecycle remains in its own manager to avoid accidentally interrupting a management route from the accounting page.
+Turning a forward off is done on the Connections page, with the existing revision-checked network operation. It may close relay connections. Existing kernel DNAT connections can remain until their normal conntrack expiry; disabling is not a hard byte cutoff. No host conntrack flush is performed. Enable/delete the connection from its dedicated engine page. GRE/reverse service lifecycle remains in its own manager to avoid accidentally interrupting a management route from the accounting page.
 
-After a resource is deleted, its accounting remains visible. **Forget archived usage** permanently removes only that deleted resource's ledger, policy and history. The server rejects this operation for a resource still present in inventory.
+After a resource is deleted, its accounting remains visible under **Removed**, with the name, engine and port it had at the last sample. A resource removed before this was recorded shows its technical ID. **Forget archived usage** permanently removes only that deleted resource's ledger, policy and history. The server rejects this operation for a resource still present in inventory.
 
 ## Retained history and limits
 

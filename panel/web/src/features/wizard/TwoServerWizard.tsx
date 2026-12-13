@@ -161,11 +161,7 @@ export function TwoServerWizard({
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && !running && requestClose()}>
-        <DialogContent
-          closeLabel={t("close")}
-          scrollLayout="body"
-          className="dialog-shell sm:max-w-3xl"
-        >
+        <DialogContent closeLabel={t("close")} className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{t("wizTitle")}</DialogTitle>
             <DialogDescription>{t("wizIntro")}</DialogDescription>

@@ -205,7 +205,11 @@ func (d *Demo) orderDemo(r Request) (json.RawMessage, error) {
 		if !orderLists[r.Order.List] || !validOrder(r.Order.IDs) {
 			return nil, errors.New("invalid list order")
 		}
-		x.order[r.Order.List] = r.Order.IDs
+		if len(r.Order.IDs) == 0 {
+			delete(x.order, r.Order.List)
+		} else {
+			x.order[r.Order.List] = r.Order.IDs
+		}
 	}
 	return json.Marshal(x.order)
 }
@@ -259,7 +263,10 @@ func (d *Demo) guarded(ctx context.Context, r Request) (json.RawMessage, error) 
 		}
 		owners := []string{}
 		switch r.Action {
-		case "create":
+		case "create", "update":
+			for _, s := range r.Selected {
+				owners = append(owners, s.ID)
+			}
 			for _, c := range d.inventory.Connections {
 				if !known[c.ID] {
 					owners = append(owners, c.ID)

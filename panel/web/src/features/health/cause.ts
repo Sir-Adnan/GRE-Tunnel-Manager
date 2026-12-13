@@ -86,15 +86,20 @@ function answersElsewhere(
 
 /** The page where an owner is edited. */
 function ownPage(owner: HealthOwner): Cause["fix"] {
-  if (owner.engine === "gre") return { label: "causeOpenTunnel", page: "gre" };
   if (/^F[0-9]{6}$/.test(owner.owner))
     return {
       label: "causeOpenConnection",
       page: "connections",
       params: { connection: owner.owner },
     };
-  return { label: "causeOpenTunnel", page: "reverse" };
+  return tunnelPage(owner.owner, owner.engine);
 }
+
+const tunnelPage = (id: string, engine: string): Cause["fix"] => ({
+  label: "causeOpenTunnel",
+  page: engine === "gre" ? "gre" : "reverse",
+  params: { tunnel: id },
+});
 
 /** The Tunnel Lab finds a better way to the same server; it needs a Node there. */
 function labFix(ctx: CauseContext): Cause["fix"] {
@@ -176,7 +181,7 @@ export function causeOf(
         return {
           key: "tunnelDown",
           values: { name: tunnel.name },
-          fix: { label: "causeOpenTunnel", page: "gre" },
+          fix: tunnelPage(tunnel.id, tunnel.engine),
         };
     }
 

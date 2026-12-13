@@ -1,6 +1,7 @@
 // Connections by the server they leave for: the far end of their GRE tunnel,
 // the one address of their destinations, this server itself, or a pool of
-// several. Framework-free; unit-tested in tests/exit-groups.test.mjs.
+// several. Servers stand in the order of their first connection, so they follow
+// the order of the list. Framework-free; unit-tested in tests/exit-groups.test.mjs.
 import type { Connection, Resource } from "./api";
 import type { Node } from "../features/nodes/types";
 import { dependents } from "../features/gre/model.ts";
@@ -79,13 +80,7 @@ export function exitGroups(
     for (const tunnel of exit.tunnels)
       if (!group.tunnels.includes(tunnel)) group.tunnels.push(tunnel);
   }
-  return [...groups.values()].sort(
-    (a, b) =>
-      order[a.kind] - order[b.kind] ||
-      (a.name ?? a.key).localeCompare(b.name ?? b.key, "en", {
-        numeric: true,
-      }),
-  );
+  return [...groups.values()].sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
 /** The part of one page that each group covers, so a long list still pages by rows. */

@@ -75,15 +75,6 @@
       transparent 60%
     );
   }
-  .quiet-card {
-    background:
-      radial-gradient(
-        ellipse at top right,
-        color-mix(in srgb, var(--primary) 5%, transparent),
-        transparent 65%
-      ),
-      var(--card);
-  }
 
   /* Overview */
   .overview-header {
@@ -308,18 +299,6 @@
   }
 
   /* Details and review */
-  .detail-grid {
-    @apply grid grid-cols-1 gap-5 sm:grid-cols-2;
-  }
-  .detail-grid > div {
-    @apply flex min-w-0 flex-col items-start gap-2;
-  }
-  .detail-grid dt {
-    @apply text-xs text-muted-foreground;
-  }
-  .detail-grid dd {
-    @apply min-w-0 text-sm;
-  }
   .review-block {
     @apply flex flex-col gap-4 rounded-xl border border-border bg-muted/40 p-4;
   }
@@ -405,9 +384,7 @@
   .command-palette {
     @apply gap-0 overflow-hidden p-0;
     max-width: min(36rem, calc(100% - 1.5rem)) !important;
-    top: 14dvh !important;
-    --tw-translate-y: 0 !important;
-    box-shadow: var(--elevation-3);
+    margin-block: 14dvh auto;
   }
   .command-input {
     @apply flex h-12 items-center gap-3 border-b px-4;

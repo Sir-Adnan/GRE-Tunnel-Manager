@@ -52,7 +52,6 @@ export const overview = {
     "پایش را روشن کنید تا آپتایم و قطعی هر تونل و فوروارد را ببینید.",
   ],
   dashOpenHealth: ["Open Health", "باز کردن سلامت"],
-  dashOpenTraffic: ["Open Traffic", "باز کردن مصرف ترافیک"],
   dashAddresses: ["Server addresses", "آدرس‌های سرور"],
   dashShowConnections: ["Show all {n}", "نمایش هر {n} اتصال"],
   attentionDown: [
@@ -67,14 +66,22 @@ export const overview = {
     "Stays high: {p}% on average; open Health for what uses it",
     "بالا مانده است: میانگین {p}٪؛ جزئیات را در سلامت ببینید",
   ],
+  attention_line_gateway: [
+    "Loses packets before they leave the datacenter; open Health for the figures",
+    "بسته‌ها پیش از خروج از دیتاسنتر گم می‌شوند؛ عددها را در سلامت ببینید",
+  ],
+  attention_line_network: [
+    "Every path loses packets; open Health for the figures",
+    "همهٔ مسیرها بسته گم می‌کنند؛ عددها را در سلامت ببینید",
+  ],
   load_cpu: ["CPU", "پردازنده"],
   load_memory: ["Memory", "حافظه"],
   load_disk: ["Disk", "دیسک"],
 
   dashArrange: ["Arrange the dashboard", "چیدمان داشبورد"],
   dashArrangeHelp: [
-    "Move sections, or hide the ones you do not need. Kept in this browser only.",
-    "بخش‌ها را جابه‌جا کنید یا آن‌هایی را که لازم ندارید پنهان کنید. فقط در همین مرورگر ذخیره می‌شود.",
+    "Move sections, or hide the ones you do not need. Every device shows the same layout, and backups keep it.",
+    "بخش‌ها را جابه‌جا کنید یا آن‌هایی را که لازم ندارید پنهان کنید. همهٔ دستگاه‌ها همین چیدمان را نشان می‌دهند و در بکاپ هم می‌ماند.",
   ],
   dashArrangeReset: ["Back to default", "برگشت به پیش‌فرض"],
   dashAlwaysShown: [

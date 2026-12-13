@@ -1,19 +1,14 @@
 // One section of a list split by connection kind (forwards, GRE tunnels,
 // reverse tunnels, removed).
 import type { ReactNode } from "react";
-import { useContext, useId } from "react";
-import { number } from "@/lib/format";
 import type { ConnectionGroup } from "@/lib/connection-groups";
-import { LocaleContext, useT } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
+import { GroupSection } from "./GroupSection";
 import { groupIcons } from "./group-icons";
 
 export function ListGroup({
   group,
-  count,
-  meta,
-  children,
-  className,
+  ...rest
 }: {
   group: ConnectionGroup;
   count: number;
@@ -23,31 +18,14 @@ export function ListGroup({
   className?: string;
 }) {
   const t = useT();
-  const locale = useContext(LocaleContext);
-  const id = useId();
   const Icon = groupIcons[group];
   return (
-    <section
-      className={cn("list-group", className)}
-      data-group={group}
-      aria-labelledby={id}
-    >
-      <header className="list-group-head">
-        <span className="list-group-icon" aria-hidden>
-          <Icon />
-        </span>
-        <div className="list-group-text">
-          <h3 id={id}>
-            {t(`group_${group}`)}
-            <span className="list-group-count">
-              <bdi dir="ltr">{number(count, locale)}</bdi>
-            </span>
-          </h3>
-          <p>{t(`groupNote_${group}`)}</p>
-        </div>
-        {meta && <div className="list-group-meta">{meta}</div>}
-      </header>
-      {children}
-    </section>
+    <GroupSection
+      icon={<Icon />}
+      tone={group}
+      title={t(`group_${group}`)}
+      note={t(`groupNote_${group}`)}
+      {...rest}
+    />
   );
 }

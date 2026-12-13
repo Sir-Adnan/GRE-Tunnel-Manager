@@ -10,7 +10,7 @@ Tunnels and forwards are managed in the web panel. Install it as described in [I
 | --- | --- |
 | Overview | Live dashboard: server status, live traffic, a map of every path with its state and speed, tunnel health and the items that need attention |
 | Connections | iptables/nftables forwards, HAProxy and Realm relays: create, edit, balance, enable/disable |
-| Traffic usage · Health | Optional per-connection accounting: live speed, usage over time, customers and quotas; uptime and outage history. Both pages list forwards, GRE tunnels and reverse tunnels in separate sections, or, with **Group by → Route**, each GRE tunnel with the forwards that ride on it |
+| Traffic usage · Health | Optional per-connection accounting: live speed, usage over time, customers and quotas; uptime and outage history. Both pages list forwards, GRE tunnels and reverse tunnels in separate sections, or each GRE tunnel with the forwards that ride on it; Traffic usage can also group by status, customer or exit server |
 | Nodes | Other servers, coordinated GRE or reverse-tunnel setup between two servers |
 | GRE tunnels · Reverse tunnels | Server links and FRP/rathole/Backhaul/GOST reverse connections on this server |
 | Firewall · IP addresses | Host firewall and access rules; what uses each address, IP changes and additional IPs |
@@ -31,7 +31,7 @@ On a new panel, **Overview → Get started → Recommended features, in one clic
 
 ## Your own dashboard
 
-The button beside **Auto-refresh** on the Overview opens **Arrange the dashboard**. Drag a section by its handle or use the arrows, and switch off what you do not need; the page changes behind the window. **Needs attention** appears only when something is wrong and cannot be hidden. The order is kept in this browser, and **Back to default** undoes it.
+The button beside **Auto-refresh** on the Overview opens **Arrange the dashboard**. Drag a section by its handle or use the arrows, and switch off what you do not need; the page changes behind the window. **Needs attention** appears only when something is wrong and cannot be hidden. Every device shows the same layout, backups keep it, and **Back to default** undoes it.
 
 ## A warning when the server is busy
 
@@ -40,19 +40,21 @@ With health checks on, the panel tells you when CPU, memory or disk stays above 
 ## Reading the Health page
 
 1. The sentence at the top says how many paths are healthy and names the one with a problem.
-2. **Fix these first** gives the likely cause of each problem and a button to fix it. For example, *The path is probably blocked, not the server* means the other server is online but does not answer from here: try another port, IP or tunnel method.
+2. **Fix these first** gives the likely cause of each problem and a button to fix it. For example, *The path is probably blocked, not the server* means the other server is online but does not answer from here: try another port, IP or tunnel method. *This server's line* means packets are lost between this server and its provider; that one card stands for all the connections it lists, and **What can I do?** says what helps.
 3. The list below shows every path on one time axis. Problems in the same column happened at the same time and usually share a cause.
 4. **Excellent, Good, Fair** and **Weak** come from ping, jitter and packet loss. Open a row for the history and **Busy hours**, the part of the day when the path is slower.
 
 ## Reading the Connections page
 
 1. The icon beside the name is the state: green *nothing known blocks it*, amber *needs a look*, red *stopped or blocked*.
-2. The line under it is the route: where users connect, then where their traffic goes. Dots move along it only while there is traffic; a cut, dashed line means the path is stopped or blocked.
+2. The line under it is the route: where users connect, then where their traffic goes. Beside or under the port is the address it listens on; **All IPs** means every address of this server. Dots move along it only while there is traffic; a cut, dashed line means the path is stopped or blocked.
 3. **Received** and **Sent** are the speed now and **Ping** is the last answer time of the destination (health checks must be on). The bars beside the ping show how good the path was in the last hour. Its color says the rest: green is good, amber is slow, red is no answer. Select the speed to see its last minute as a chart; a faded speed means the connection is idle. Phones show the speed on the line between the two addresses, green arrow for received and blue for sent; the table shows the ping above the line and the speed beside the state.
 4. Select a destination to copy it. Several destinations show one dot each; select them to see every address with its state and answer time.
 5. The switch turns the connection on or off. Select the name for speed, health, usage and firewall in one panel.
 
 On a phone, search, filters and order are in the row above the cards; **Select** and **Reorder** are in its ⋯ menu.
+
+The order you save with **Reorder** is used on every page and device, and backups keep it. GRE tunnels, reverse tunnels and Nodes have the same button on their own pages.
 
 ## Reading the Traffic page
 
@@ -60,6 +62,8 @@ On a phone, search, filters and order are in the row above the cards; **Select**
 - **Traffic over time** shows an hour, a day, a week or a month. Select a connection under the chart to see only its traffic; select it again to see all.
 - **Quota outlook** shows how full each quota is and when it fills at the current pace. Set a quota and a customer name in a row's menu, **Customer & quota**.
 - **Customers** adds up everything one customer uses; **Copy report** gives you text to send. Set a price per GiB in **Traffic collection** to see the cost too.
+- **All connections** lists everything that is counted. Filter by on, off or removed, group by kind, status, customer, exit server or GRE tunnel, and sort by usage or quota. **Reorder** saves the same order as the Connections page.
+- **Details & history** shows one connection: this cycle, its quota, a chart of received and sent, and its finished cycles. A removed connection stays here until you choose **Forget archived usage**.
 
 ## Tunnel to a foreign server
 
@@ -71,39 +75,43 @@ The common setup: users connect to an entrance server, and their traffic travels
 
 **Create** adds the GRE tunnel with this server as Side B (`10.0.ID.2`) and then a kernel forward to the foreign end `10.0.ID.1`. If the forward fails, the tunnel is kept, the reason is explained, and **Try again** retries only the forward. On the foreign server, install the panel and add the same tunnel under **GRE tunnels** with role Kharej / Side A, this server's IP as the other server and its own IP as the listen address. Allow IP protocol 47 between the servers, including any provider firewall. **Open Health** afterwards shows when the tunnel comes up.
 
-When both servers are Nodes, **Nodes → Connect two servers** creates both GRE ends from one form instead; see [Connect two servers through Nodes](PAIRED-CONNECTIONS.md).
+When both servers are Nodes, **Nodes → Tunnels between servers** creates both GRE ends from one form instead; see [Tunnels between servers](PAIRED-CONNECTIONS.md).
 
-## One entrance, several exits (Hub)
+## Servers and the tunnels between them
 
-When users connect to one server and their traffic leaves through several foreign servers, manage everything from the entrance panel. The foreign servers need only the Agent; they need no panel or manual entry.
+Install the panel on one server, in Iran or abroad, and manage the others from it. They need only the Agent; no panel and no manual entry. **Nodes** has three tabs: the servers, the **tunnels between them** and the Lab.
 
-Until the first exit is connected, the Hub tab shows these steps and checks each one off.
+1. On the panel's server, turn on the Controller once (**Nodes → Help** shows the command).
+2. **Nodes → Add server**: a name and how many servers. Paste the one-line command shown, which already contains the code, on each server as root. Each appears within a minute; several servers take their hostnames.
+3. **Tunnels between servers → New tunnel**: the entrance (the server users connect to), one or more exits, and the method. GRE uses a free ID and the MTU you choose; a reverse engine (Backhaul, GOST, rathole, FRP) uses a transport and free ports on the entrance, one pair per exit. The tunnels are made one after another on both servers and confirmed automatically; the progress shows above the list.
+4. **Tools → Forward through exits** forwards ports on this server to the same ports on the chosen GRE exits. **Keep each client on one exit** or **Spread connections evenly**; health failover skips an exit that stops answering.
 
-1. On the entrance, turn on the Controller once (**Nodes → Help** shows the command).
-2. **Nodes → Hub → Add servers**: choose how many servers. Paste the one-line command shown, which already contains the code, on each foreign server as root. Each appears under its hostname.
-3. **Connect N servers**: one tunnel to each, created on both servers. Choose GRE (free IDs and the MTU you choose) or a reverse engine (Backhaul, GOST, rathole, FRP) with its transport; reverse tunnels take consecutive ports on this server from the first control and public ports, one pair per exit. The tunnels are made one after another and confirmed automatically; progress shows on each card.
-4. **Set MTU on both ends** changes the MTU on this server and the exit together, for example after an MTU test.
-5. **Forward through exits** forwards ports on this server to the same ports on the chosen exits. **Keep each client on one exit** or **Spread connections evenly**; health failover skips an exit that stops answering.
+Every tunnel is one row with both servers, the answer time and the speed. From there:
 
-A server installed without `--operations` is listed but cannot be connected from here; run the install command again with that option.
+- **Edit** changes both servers together: the addresses and MTU of a GRE tunnel, or the engine, transport, ports and service of a reverse one, and the name both show. You see only what changes before saving. If one server refuses, both go back to the current settings.
+- The **switch** turns the tunnel off or on on both servers.
+- **Missing on …** means that only one server has the tunnel. **Complete** makes the other end again.
+- **Delete** removes both ends. Each server keeps a copy under **Restore points** of its tunnel page.
 
-To add a single server, use **Nodes → Add server**: give it a name, choose whether this panel may create tunnels there (`--operations`, on by default) and whether it sends traffic summaries (`--traffic`), and run the one-line command on that server. With no other server yet, the Nodes tab shows the same steps. The command starts with a space so the code stays out of the shell history; **Enter the code by hand instead** keeps the older two-part way (command, then the code at a hidden prompt). See [Paired connections](PAIRED-CONNECTIONS.md#hub-one-entrance-several-exits).
+Editing needs Agent 1.8.1 or newer on both servers. A server's row shows its load, its tunnels and what it needs: an old Agent, or **Reports only** when it was installed without `--operations`. Its menu renames it, shows the command that updates the Agent, and cuts it off from the panel.
+
+**Nodes → Add server** also asks whether this panel may create tunnels there (`--operations`, on by default) and whether it sends traffic summaries (`--traffic`), and run the one-line command on that server. With no other server yet, the first tab shows these steps. The command starts with a space so the code stays out of the shell history; **Enter the code by hand instead** keeps the older two-part way (command, then the code at a hidden prompt). See [Tunnels between servers](PAIRED-CONNECTIONS.md).
 
 ## Find the best tunnel (Lab)
 
-Not sure which method suits your servers? **Nodes → Lab** (or **Find the best method** on the Hub) tries them for you.
+Not sure which method suits your servers? **Nodes → Lab** (or **Tools → Find the best method** beside the tunnels) tries them for you.
 
-1. Choose one to four exit servers and a set of methods. **Quick** is a good first test; **Looks like web** suits networks that cut unknown traffic. Each test takes about half a minute, longer the first time an engine is installed.
-2. If this server has a firewall, open the test port shown on the form.
+1. Choose the **entrance** (the server in Iran; it may be this panel's server or a joined one), one to four exits abroad and a set of methods. **Quick** is a good first test; **Looks like web** suits networks that cut unknown traffic. Each test takes about half a minute, longer the first time an engine is installed.
+2. If the entrance has a firewall, open the test port shown on the form. Reverse methods are tested the way they work: the server abroad dials into Iran.
 3. Press **Start**. Each method is built as a temporary tunnel, measured and removed. Your own tunnels are not touched; speed tests use the full link for about 10 seconds each, so prefer a quiet moment.
 4. Choose what matters most (speed, low latency, stability, light on CPU) and read the recommendation. The number in each ring is a score out of 100, green for *Excellent*, blue *Good*, amber *Fair*, orange *Weak*; red means the path stalls and gray that it did not connect. A trophy marks the best method of each server. Choose a cell, then open a row for its speed curve, jitter, UDP loss and engine CPU.
-5. **Build** creates the recommended tunnel on the tested servers. **Set up by hand** opens the two-server form with the same choices.
+5. **Build** opens the connect form with the recommended method filled in; check the ports and press **Connect**.
 
 *Stalls* means the connection opened but data stopped, which is how throttled paths from Iran usually look. Results are a short sample: test again at a busy hour before you decide. They stay until the panel restarts. How scores work: [Tunnel Lab](PAIRED-CONNECTIONS.md#tunnel-lab).
 
 ## GRE between two servers
 
-Open **GRE tunnels** on each server and create the tunnel with opposite roles: Kharej on one side, Iran on the other. The labels only name complementary roles; the servers need not be in those countries. With Nodes, **Nodes → Connect two servers** sets up both ends from one form.
+Open **GRE tunnels** on each server and create the tunnel with opposite roles: Kharej on one side, Iran on the other. The labels only name complementary roles; the servers need not be in those countries. When the other server is joined to this panel, **Nodes → Tunnels between servers → New tunnel** sets up both ends from one form.
 
 Use the same ID from 1–250 at both ends. ID 10 gives `10.0.10.1` on the Kharej side and `10.0.10.2` on the Iran side. Key/address compatibility with v13.7 and later is preserved. The form suggests the next free ID.
 
@@ -130,26 +138,37 @@ To forward over GRE, use the other endpoint's internal address as the destinatio
 - **Add several** creates one tunnel per listed server (up to 32) from this server's IP with one role and MTU, using the next free IDs. Every row is checked before the first is created; a tunnel that fails is reported and the others are kept.
 - **Restore points** keep each tunnel as it was before an edit, delete, IP change or restore (the newest 60). **Restore** puts it back, recreating a deleted tunnel with its display name, and saves the current one first.
 - **Health → MTU test** offers **Use MTU N here** when the path carries less than the interface MTU. Set the same value on the other server.
-- With Health monitoring on, each tunnel card shows its **link quality**: current latency, the last checks as a line, uptime over 24 hours and one bar per hour.
+- Select a tunnel's name for its **details**: speed, link quality over 24 hours, usage and the connections that use it; **Tests** has the quality, path MTU and fault checks; **Other server** lists what to enter on the other side.
+- The list can be searched, filtered by state, sorted and reordered like Connections. The wire between the two servers shows the current latency while Health monitoring is on.
+- **Address missing here** marks a tunnel whose own address is no longer on this server. Edit it, or use **IP addresses → IP changed**.
 
 ### Tunnel options
 
-**Edit tunnel → Tunnel options** has two optional switches. Both are off by default; plain GRE (protocol 47) stays the normal tunnel and existing tunnels are unchanged.
+**Edit tunnel → Options** has two optional switches. Both are off by default; plain GRE (protocol 47) stays the normal tunnel and existing tunnels are unchanged.
 
 - **Return route for the client IP.** For a forward that keeps the client's address (**Advanced → Source address → Preserve client IP**), the destination must send its replies back through the tunnel. Turn this on for the tunnel on the destination server: replies from its inner addresses (for example `10.0.ID.1`) leave through the tunnel instead of the server's normal route, so the service sees and logs the real client IP. Services that listen on the host or use Docker host networking are covered; services in Docker with published ports (bridge networking) are not.
 - **GRE over UDP** wraps the tunnel in UDP on one port (FOU), for paths that block or slow protocol 47. Turn it on at both ends with the same port (suggested 5500 + ID) and allow that UDP port in both servers' and providers' firewalls. IPv4 only; the MTU must be 1464 or less. Turning it off returns to plain GRE.
 
 ## Creating a forward or relay
 
-Open **Connections → New connection**. The short form asks for ports and destination; **All settings** adds the method, name, limits and monitoring.
+Open **Connections → New connection**. Three steps hold every setting: entrance, destinations, protection and review.
 
-1. Enter local ports, for example `443,8443` or `8000-8003`.
-2. Enter the destination IP and port. Combined `203.0.113.20:443` and `[2001:db8::1]:443` are accepted.
+1. Choose the engine and enter local ports, for example `443,8443` or `8000-8003`.
+2. Tap a server under **Quick pick** (your GRE tunnels, joined servers and earlier destinations), or enter the destination IP and port. Combined `203.0.113.20:443` and `[2001:db8::1]:443` are accepted.
 3. Choose TCP, UDP or both for Realm or kernel forwarding. HAProxy is TCP-only.
 4. Read the notes under the fields: whether the ports are free and whether the destination answers. **Test before saving** checks both again. A destination that does not answer can still be saved.
 5. Review the mapping and apply. Names are automatic unless you set one; advanced settings are optional.
 
 Up to 32 ports or ranges are accepted in one setup. For iptables/nftables a range such as `2000-2999` (up to 4096 ports) stays one record and one rule; HAProxy and Realm get one record per port. Ports map to the entered destination port, keep their local numbers, or (nftables) map in order to other ports such as `3000-3999`. The destination can be a domain name: it is checked when entered and looked up again when its DNS answer expires (1–15 minutes), or on a fixed interval you choose. See [Port ranges, domains and DNS](PORTS-AND-DNS.md), which also covers the server's own resolvers.
+
+### Changing the engine of a connection
+
+**Edit** a connection and choose another engine in the first step, for example HAProxy to nftables. Ports and all destinations stay with their shares, and so do its history, quota and access rules. A card lists what the new engine does differently; read it before saving. Open connections drop once.
+
+- HAProxy carries TCP only.
+- **Primary + backup** exists only in HAProxy. nftables and iptables use **Automatic failover** in the last step; Realm does not check destinations.
+- A port range moved to HAProxy or Realm becomes one connection per port (up to 32).
+- To try an engine without touching the running connection, use **Duplicate** and change the engine of the copy.
 
 ## Listen addresses and source policy
 
@@ -181,13 +200,26 @@ HAProxy options (timeouts, health checks, limits, the VPN preset, PROXY metadata
 
 Not sure which method fits? **Guide me** (on the GRE and Reverse tunnels pages, or *New tunnel guide* in the command palette) asks for your situation — GRE is blocked, upload from Iran stalls, plain TCP is filtered, many short connections, UDP traffic or the real client IP is needed — and suggests the method that fits best, measured where we have numbers, with alternatives. It then opens the two-server GRE setup or a reverse tunnel form already filled in; nothing changes until you review and save.
 
-The reverse form asks four things: the **engine** (cards show what each is good at; an engine that is not installed can be installed right there), **how the servers talk** (the measured presets first, every transport under *All transports*, then the protocol), **this server** (its role, the entrance address, the ports and a shared token that is already generated) and, where the engine sets it on this server, the **service**. The review shows **On the other server**: the opposite role and every value both ends share, with one *Copy settings* button.
+The reverse form asks four things: the **engine** (cards show what each is good at; an engine that is not installed can be installed right there), **how the servers talk** (the measured presets first, every transport under *All transports*, then the protocol), **this server** (its role, the entrance address, the ports and a shared token that is already generated) and, where the engine sets it on this server, the **service**. After saving, the tunnel's details open at **Other server**: the opposite role and every value both ends share, with one **Copy the code** button for the other panel.
 
-When both servers are Nodes, **Nodes → Connect two servers** builds both ends of any reverse engine from one form: it generates the token and keys, installs a missing engine and shows the route before it starts ([Connect two servers](PAIRED-CONNECTIONS.md#guided-setup)). Otherwise:
+**Quick connect** on the Reverse tunnels page makes both ends at once when the other server is joined to this panel: pick the Iran server and one or more servers abroad, the engine and the ports. It generates the token and keys, installs a missing engine and shows each tunnel's progress on the page ([Tunnels between servers](PAIRED-CONNECTIONS.md#new-tunnel)).
+
+Without a joined server, choose **Set up by hand**. After saving you get a **settings code**: on the other server's panel open **Set up by hand → I have the other server's code**, paste it, and that end's form fills itself with the opposite role. The code contains the shared token, so keep it private. With rathole's Noise it also carries the entrance's public key, so set up the entrance first. The code stays in the tunnel's details under **Other server**. Or enter the values yourself:
+
+### Managing reverse tunnels
+
+- **Edit** changes the engine, transport, protocol, addresses, ports, service and token. An empty token field keeps the saved one. The review lists each change. The tunnel stops for a few seconds; if the new settings do not start, the previous ones come back by themselves. The technical name and this server's role stay.
+- When both servers hold a changed value, the other server needs the same change and the tunnel is down until then. Its new code opens after saving: paste it into **Edit → I have the other server's code** on that server.
+- Another engine is a new service: its health and usage history start again.
+- **Duplicate** opens a new form with the same settings, a new token and an empty name. Choose free ports.
+- **Restore points** keep each tunnel with its keys from before an edit, delete, IP change or restore (the newest 60). Restore the same moment on both servers if you changed both.
+- The switch turns a tunnel off, also after a reboot. A tunnel made from **Nodes** keeps its TLS certificate through edits; TLS and WSS of rathole cannot be chosen for other tunnels here.
+
+### Engines and transports
 
 Open **Reverse tunnels** on each server: the public entrance and the destination. Match service name, control/public ports and shared token. FRP supports TCP, WS, WSS and QUIC transports, and *TCP + UDP* on one public port. TCP Mux here means stream multiplexing, not HTTP CONNECT tcpmux. WSS requires existing certificate/key files at the entrance and trust configuration at the destination.
 
-rathole offers *Noise NK · encrypted* (default), *Plain TCP · faster* and *WebSocket*; both servers must use the same one. WebSocket is not encrypted either and needs the x86_64 rathole build on both servers. Plain TCP needs no key and uses much less CPU, but does not encrypt the tunnel, so choose it only for traffic that is already encrypted. With Noise, copy only the entrance public key to the destination through a trusted channel. *TLS* and *WSS* (encrypted, WSS looks like HTTPS) are offered only in **Nodes → Connect two servers**, which makes the certificate and copies it to both servers; both need the x86_64 build. Private keys and tokens remain in restricted configuration files. UDP uses a TCP-based transport in this adapter, which can add delay on lossy paths. Removing one endpoint does not remove its peer.
+rathole offers *Noise NK · encrypted* (default), *Plain TCP · faster* and *WebSocket*; both servers must use the same one. WebSocket is not encrypted either and needs the x86_64 rathole build on both servers. Plain TCP needs no key and uses much less CPU, but does not encrypt the tunnel, so choose it only for traffic that is already encrypted. With Noise, the destination needs only the entrance's public key, which the settings code carries. *TLS* and *WSS* (encrypted, WSS looks like HTTPS) are offered only where both servers are set up together (**Nodes → Tunnels between servers**), which makes the certificate and copies it to both servers; both need the x86_64 build. Private keys and tokens remain in restricted configuration files. UDP uses a TCP-based transport in this adapter, which can add delay on lossy paths. Removing one endpoint does not remove its peer.
 
 Backhaul sets the destination service on the **entrance**: its IP (IPv4) and port, as seen from the destination server; the destination only needs the entrance address, control port and token. Pick a preset: *Fastest (TCP)* (TCP and UDP), *Many connections (TCP mux)* for many short connections, or *Looks like HTTPS (WSS mux)* where plain TCP is filtered. WebSocket, WS mux, WSS and UDP are under **Transport**; both servers must use the same one. WSS uses a certificate the entrance creates, so the destination does not verify it: the token is the authentication. Backhaul never changes host-wide network settings from this panel; use **Optimization** for that.
 

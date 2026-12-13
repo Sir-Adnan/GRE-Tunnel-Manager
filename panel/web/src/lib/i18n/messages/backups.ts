@@ -91,8 +91,8 @@ export const backups = {
     "توکن‌ها، کلیدها و رمزهای تونل‌ها، قفل‌شده با رمز بکاپ.",
   ],
   backupScopeSettings: [
-    "Health monitoring, alerts, maintenance plans, the snapshot schedule and your list order.",
-    "پایش سلامت، هشدارها، برنامه‌های نگهداری، زمان‌بندی نسخه‌ها و ترتیب فهرست.",
+    "Health monitoring, alerts, maintenance plans, the snapshot schedule, your list order and the dashboard layout.",
+    "پایش سلامت، هشدارها، برنامه‌های نگهداری، زمان‌بندی نسخه‌ها، ترتیب فهرست‌ها و چیدمان داشبورد.",
   ],
   backupExcluded: [
     "This is a backup of the managed setup, not an OS image. It excludes the panel login, sessions, Node identities, external certificate files, engine binaries, firewall rules and system tuning. Back up each Node separately, and connect Nodes again after moving the panel. Use HTTPS or an SSH port forward when sending the backup password.",
@@ -155,8 +155,8 @@ export const backups = {
   ],
   restoreSettings: ["Panel settings", "تنظیمات پنل"],
   restoreSettingsHelp: [
-    "Monitoring, alerts, maintenance plans, snapshot schedule and list order.",
-    "پایش، هشدارها، برنامه‌های نگهداری، زمان‌بندی نسخه‌ها و ترتیب فهرست.",
+    "Monitoring, alerts, maintenance plans, snapshot schedule, list order and dashboard layout.",
+    "پایش، هشدارها، برنامه‌های نگهداری، زمان‌بندی نسخه‌ها، ترتیب فهرست‌ها و چیدمان داشبورد.",
   ],
   restoreTrafficHelp: [
     "Totals, cycles and limits continue from the backup.",

@@ -33,6 +33,8 @@ type Demo struct {
 	extra     *demoExtras
 	admin     *demoAdmin
 	grePoints *demoGREPoints
+	// reversePoints are the copies of reverse tunnels, like grePoints.
+	reversePoints *demoReversePoints
 }
 
 func NewDemo() *Demo {
@@ -89,6 +91,12 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 		return d.historyDemo(r)
 	case "gre-create", "gre-update", "gre-create-many", "gre-history", "gre-restore", "gre-options":
 		v, e := d.greDemo(r)
+		if e != nil {
+			return nil, e
+		}
+		return json.Marshal(v)
+	case "reverse-create", "reverse-delete", "reverse-settings", "reverse-peer", "reverse-update", "reverse-history", "reverse-restore":
+		v, e := d.reverseDemo(r)
 		if e != nil {
 			return nil, e
 		}
@@ -226,6 +234,7 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 		result = d.withTunnelEnds()
 	case "metrics":
 		m := Metrics{view: d.metrics, usage: d.usage}
+		m.rememberNames(demoResources(d.inventory))
 		result = m.Summary()
 	case "metrics-usage":
 		view, e := d.usage.view(r.Usage, d.metrics.Settings.RetentionHours, time.Now().UTC())
@@ -290,29 +299,14 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 		if e != nil {
 			return nil, e
 		}
-		for _, row := range rows {
-			c, _, e := model.ParseState(row)
-			if e != nil {
-				return nil, e
-			}
-			if e := d.portTaken(c[0]); e != nil {
-				return nil, e
-			}
-			d.counter++
-			c[0].ID = fmt.Sprintf("F%06d", d.counter)
-			finalRows, e := c[0].Rows(c[0].ID)
-			if e != nil {
-				return nil, e
-			}
-			c[0].Revision = model.Revision(finalRows[0])
-			c[0].Status = "configured"
-			if !c[0].Enabled {
-				c[0].Status = "disabled"
-			}
-			d.inventory.Connections = append(d.inventory.Connections, c[0])
+		added, e := d.newConnections(rows, "")
+		if e != nil {
+			return nil, e
 		}
+		d.inventory.Connections = append(d.inventory.Connections, added...)
 	case "delete", "enable", "disable", "update":
 		next := []model.Connection{}
+		added := []model.Connection{}
 		for _, c := range d.inventory.Connections {
 			selected := false
 			for _, s := range r.Selected {
@@ -332,12 +326,18 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 				case "disable":
 					c.Enabled = false
 				case "update":
-					rows, e := r.Connection.Rows(c.ID)
+					rows, e := r.Connection.EditRows(c.ID)
 					if e != nil {
 						return nil, e
 					}
 					parsed, _, e := model.ParseState(rows[0])
 					if e != nil {
+						return nil, e
+					}
+					if e = d.portTaken(parsed[0], c.ID); e != nil {
+						return nil, e
+					}
+					if added, e = d.newConnections(rows[1:], c.ID); e != nil {
 						return nil, e
 					}
 					c = parsed[0]
@@ -354,7 +354,7 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 			}
 			next = append(next, c)
 		}
-		d.inventory.Connections = next
+		d.inventory.Connections = append(next, added...)
 	case "install":
 		for i := range d.inventory.Components {
 			for _, id := range r.Components {
@@ -363,22 +363,7 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 				}
 			}
 		}
-	case "reverse-create":
-		if _, e := r.Reverse.Input(); e != nil {
-			return nil, e
-		}
-		v := r.Reverse
-		if d.configs == nil {
-			d.configs = map[string]string{}
-		}
-		redacted := v
-		redacted.Token = "[REDACTED]"
-		redacted.Key = "[REDACTED]"
-		b, _ := json.MarshalIndent(redacted, "", "  ")
-		d.configs["gtm-"+v.Engine+"-"+v.Role+"-"+v.Name] = string(b)
-		d.inventory.Resources = append(d.inventory.Resources, Resource{ID: "gtm-" + v.Engine + "-" + v.Role + "-" + v.Name, Engine: v.Engine, Name: v.Name, Role: v.Role, Status: "active", Configured: true})
-		d.inventory.Resources[len(d.inventory.Resources)-1].Revision = model.Revision("demo unit "+d.inventory.Resources[len(d.inventory.Resources)-1].ID) + ":-"
-	case "gre-delete", "reverse-delete":
+	case "gre-delete":
 		delete(d.configs, r.Service)
 		next := []Resource{}
 		for _, v := range d.inventory.Resources {
@@ -393,6 +378,7 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 		if r.ResourceName.Name != "" && !resourceNameValid(r.ResourceName.Name) {
 			return nil, errors.New("invalid display name")
 		}
+		d.adopt(r.ResourceName.ID)
 		for i := range d.inventory.Resources {
 			if d.inventory.Resources[i].ID == r.ResourceName.ID {
 				if r.ResourceName.Revision != d.inventory.Resources[i].Revision {
@@ -411,6 +397,7 @@ func (d *Demo) Do(ctx context.Context, r Request) (json.RawMessage, error) {
 			}
 		}
 	case "service":
+		d.adopt(r.Service)
 		for i := range d.inventory.Resources {
 			if d.inventory.Resources[i].ID == r.Service {
 				d.inventory.Resources[i].Status = "active"

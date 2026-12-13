@@ -24,9 +24,11 @@ export function AttentionPanel({
             ? navigate("health", { focus: item.id })
             : item.kind === "load"
               ? navigate("health", { tab: "server" })
-              : item.kind === "firewall"
-                ? navigate("firewall")
-                : navigate(item.id.startsWith("gre") ? "gre" : "reverse");
+              : item.kind === "line"
+                ? navigate("health")
+                : item.kind === "firewall"
+                  ? navigate("firewall")
+                  : navigate(item.id.startsWith("gre") ? "gre" : "reverse");
   if (!items.length) return null;
   return (
     <Card

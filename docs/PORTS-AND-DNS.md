@@ -7,7 +7,7 @@ This guide covers large port ranges, one-to-one port mapping, destinations given
 A connection takes up to 32 local ports or ranges separated by commas, for example `443, 8443, 2000-2999`.
 
 - **nftables and iptables** keep a range as **one record and one rule** of up to 4096 ports. 1,000 ports cost the same as one.
-- **HAProxy and Realm** open one listener per port, so a range expands to single-port records (at most 32 ports per setup), as before.
+- **HAProxy and Realm** open one listener per port, so a range expands to single-port records (at most 32 ports per setup). A saved range moved to one of them splits the same way; a mapped remote range of the same size (`2000-2003` to `3000-3003`) is read port by port.
 
 How the incoming ports reach the destination:
 

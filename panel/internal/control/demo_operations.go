@@ -87,6 +87,13 @@ func demoHost(at time.Time) *health.HostSnapshot {
 	return &health.HostSnapshot{Time: at, ConntrackCount: &count, ConntrackMax: &maximum, ConntrackPercent: &percent, Hashsize: &buckets, EstablishedTimeout: &timeout, CPU: &cpu, Steal: &steal, SoftIRQ: &softirq, IOWait: &iowait, Memory: &memory, Disk: &disk, ConntrackCLI: true, Hints: []string{}}
 }
 
+// demoLine is a calm line: the gateway answers every ping.
+func demoLine(at time.Time) health.LineSample {
+	wave := math.Sin(float64(at.Unix()) / 700)
+	ping, received, sent := math.Round((0.6+0.1*wave)*10)/10, 2.1e8+6e7*wave, 2.2e8+6e7*wave
+	return health.LineSample{Time: at, Gateway: "203.0.113.1", Sent: 10, RTT: &ping, Received: &received, Transmitted: &sent, Queues: 4, CPUs: 4}
+}
+
 func newDemoOps(inventory Inventory) *demoOps {
 	h, s := health.New(), maintenance.New()
 	o := newOperations(h, s)
@@ -104,6 +111,9 @@ func newDemoOps(inventory Inventory) *demoOps {
 		h.Record(at, targets, demoResults(targets, at), demoHost(at))
 	}
 	h.Record(now, targets, demoResults(targets, now), demoHost(now))
+	for at := now.Add(-time.Hour); at.Before(now); at = at.Add(time.Minute) {
+		h.RecordLine(demoLine(at))
+	}
 	plans := []maintenance.Plan{
 		{Name: "Nightly flow reset", Enabled: true, Action: maintenance.ActionRestart, Scope: []string{"F000002"}, Trigger: maintenance.Trigger{Kind: maintenance.TriggerDaily, Times: []string{"04:30"}}, Guards: maintenance.Guards{QuietMbps: 20, QuietWait: 60, QuietTimeout: "skip", Cooldown: 360, MaxPerDay: 1, Stagger: 5}},
 		{Name: "Heal GRE and services", Enabled: true, Action: maintenance.ActionRestart, Trigger: maintenance.Trigger{Kind: maintenance.TriggerHealth, Condition: maintenance.ConditionDown, Minutes: 3}, Guards: maintenance.Guards{Cooldown: 30, MaxPerDay: 6, Stagger: 5}},
@@ -175,7 +185,9 @@ func demoResources(inventory Inventory) Inventory {
 	next := inventory
 	next.Resources = append([]Resource{}, inventory.Resources...)
 	if !reverse {
-		next.Resources = append(next.Resources, Resource{ID: "gtm-backhaul-entrance-istanbul", Engine: "backhaul", Name: "Istanbul panel", Role: "entrance", Status: "active", Boot: "enabled", Configured: true, Bind: "203.0.113.10", Port: 8880, Protocol: "tcp", Control: 3080, Transport: "wssmux"})
+		istanbul := demoReverseResource(demoReverse)
+		istanbul.Name = "Istanbul panel"
+		next.Resources = append(next.Resources, istanbul)
 	}
 	if gre {
 		return next
@@ -209,6 +221,7 @@ func (d *Demo) operations(r Request) (json.RawMessage, error) {
 	if s := o.Health.Settings(); s.Enabled && now.Sub(d.ops.last) >= time.Duration(s.Interval)*time.Second {
 		targets := healthTargets(inventory)
 		o.Health.Record(now, targets, demoResults(targets, now), demoHost(now))
+		o.Health.RecordLine(demoLine(now))
 		d.ops.last = now
 	}
 	switch r.Action {

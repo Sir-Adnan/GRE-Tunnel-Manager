@@ -45,6 +45,8 @@ export function ModeCards({
   onProtocol,
   onMux,
   paired = false,
+  saved = "",
+  fixedProtocol,
 }: {
   mode: Mode;
   presets: Preset[];
@@ -56,12 +58,16 @@ export function ModeCards({
   onMux: (mux: boolean) => void;
   /** Both servers through the hub: offers transports that need it. */
   paired?: boolean;
+  /** The transport an edited tunnel has; it stays on offer. */
+  saved?: string;
+  /** Said instead of the protocol choice where the other end decides it. */
+  fixedProtocol?: string;
 }) {
   const t = useT();
   const locale = useContext(LocaleContext);
   // A custom choice opens the list it came from; a preset keeps it folded.
   const [open, setOpen] = useState(!preset);
-  const transports = transportsOf(mode.engine, paired);
+  const transports = transportsOf(mode.engine, paired, saved);
   const current = normalTransport(mode.engine, mode.transport);
   const tags = (transport: Transport): OptionTag[] => [
     ...(mode.engine === "backhaul" && transport.value === "tcp"
@@ -159,16 +165,20 @@ export function ModeCards({
       </details>
       <Field>
         <FieldLabel>{t("protocol")}</FieldLabel>
-        <Segmented
-          label={t("protocol")}
-          value={mode.protocol}
-          options={protocolsOf(mode.engine, mode.transport).map((value) => ({
-            value,
-            label: t(value),
-          }))}
-          onChange={onProtocol}
-          className="self-start"
-        />
+        {fixedProtocol ? (
+          <p className="field-hint">{fixedProtocol}</p>
+        ) : (
+          <Segmented
+            label={t("protocol")}
+            value={mode.protocol}
+            options={protocolsOf(mode.engine, mode.transport).map((value) => ({
+              value,
+              label: t(value),
+            }))}
+            onChange={onProtocol}
+            className="self-start"
+          />
+        )}
       </Field>
     </div>
   );

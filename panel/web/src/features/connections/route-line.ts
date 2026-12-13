@@ -14,11 +14,23 @@ export type TargetState = {
 
 const wildcard = new Set(["", "0.0.0.0", "::", "*"]);
 
-/** The entrance as people type it: the port, and the address only when it is one address. */
-export function entranceText(connection: Pick<Connection, "bind" | "ports">) {
-  const { bind, ports } = connection;
-  if (wildcard.has(bind ?? "")) return `:${ports}`;
-  return `${bind.includes(":") ? `[${bind}]` : bind}:${ports}`;
+/** The one address a connection listens on; undefined when it is all of them. */
+export function boundAddress(bind: string | undefined) {
+  return wildcard.has(bind ?? "") ? undefined : bind;
+}
+
+/**
+ * The ports as a list shows them. A long list keeps its first ones and says
+ * how many follow, so its column stays as wide as the others.
+ */
+export function portLabel(ports: string, room = 11) {
+  const all = ports.split(",").map((p) => p.trim());
+  if (all.join(",").length <= room) return { shown: all, more: 0 };
+  const shown = [all[0]];
+  // The note of how many follow needs some of the room too.
+  while ([...shown, all[shown.length]].join(",").length <= room - 2)
+    shown.push(all[shown.length]);
+  return { shown, more: all.length - shown.length };
 }
 
 /** One state per destination, in the connection's own order. */
@@ -73,4 +85,49 @@ export function pingTone(
 export function answerTime(states: readonly TargetState[]) {
   const known = states.flatMap((s) => (isOut(s) ? [] : (s.ms ?? [])));
   return known.length ? Math.min(...known) : undefined;
+}
+
+/**
+ * The width both ends need in a list, in rem, from its longest entrance and
+ * destination. Every row takes the same, so the stops stand in columns and
+ * the wire between them stays as long as it can be. An estimate from the
+ * number of characters: nothing is measured on screen. The round ends and
+ * the icons are added in route-line.css.
+ */
+export function routeColumns(
+  connections: readonly Pick<
+    Connection,
+    "bind" | "ports" | "protocol" | "targets" | "strategy"
+  >[],
+  word: (key: string) => string,
+) {
+  // A letter at the small size; Persian ones are narrower and join.
+  const wide = (s: string) =>
+    s.length * (/[\u0600-\u06ff]/.test(s) ? 0.32 : 0.375);
+  let from = 0,
+    to = 0;
+  for (const c of connections) {
+    const { shown, more } = portLabel(c.ports);
+    const port = shown.join(",").length + (more ? 2.5 : 0);
+    const address = boundAddress(c.bind);
+    from = Math.max(
+      from,
+      port * 0.49 + 0.375 + (c.protocol === "both" ? 3.3 : 1.75),
+      address ? address.length * 0.46 : wide(word("routeAllIPs")),
+    );
+    const note =
+      c.targets.length > 1
+        ? `${word("routeTargets").replace("{n}", "0")} · ${word(c.strategy)}`
+        : word("routeOneTarget");
+    to = Math.max(
+      to,
+      ...c.targets.slice(0, 1).map((x) => `${x.ip}:${x.port}`.length * 0.475),
+      Math.min(c.targets.length, 8) * 0.5625 + 0.375 + wide(note),
+    );
+  }
+  const rem = (value: number) => `${Math.round(value * 100) / 100}rem`;
+  return {
+    "--route-from": rem(Math.min(from, 10)),
+    "--route-to": rem(Math.min(to, 18)),
+  };
 }

@@ -36,20 +36,10 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
-function DialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
-  return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
-        className,
-      )}
-      {...props}
-    />
-  );
+function DialogOverlay(
+  props: React.ComponentProps<typeof DialogPrimitive.Overlay>,
+) {
+  return <DialogPrimitive.Overlay data-slot="dialog-overlay" {...props} />;
 }
 
 function DialogContent({
@@ -57,14 +47,12 @@ function DialogContent({
   children,
   showCloseButton = true,
   closeLabel = "Close",
-  scrollLayout = "content",
   mobileLayout = "sheet",
   onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   closeLabel?: string;
-  scrollLayout?: "content" | "body";
   /** Phones show dialogs as bottom sheets; "dialog" keeps one centred (the command palette). */
   mobileLayout?: "sheet" | "dialog";
 }) {
@@ -76,13 +64,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-mobile={mobileLayout}
-        className={cn(
-          "fixed top-1/2 start-1/2 z-50 w-full max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-150 outline-none sm:max-w-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
-          scrollLayout === "body"
-            ? "flex flex-col overflow-hidden"
-            : "grid overflow-y-auto",
-          className,
-        )}
+        className={className}
         {...props}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event);
@@ -97,11 +79,7 @@ function DialogContent({
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
-            <Button
-              variant="ghost"
-              className="absolute top-2 end-2"
-              size="icon-sm"
-            >
+            <Button variant="ghost" size="icon-sm">
               <XIcon />
               <span className="sr-only">{closeLabel}</span>
             </Button>
@@ -112,29 +90,14 @@ function DialogContent({
   );
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn("flex shrink-0 flex-col gap-2 pe-7", className)}
-      {...props}
-    />
-  );
+function DialogHeader(props: React.ComponentProps<"div">) {
+  return <div data-slot="dialog-header" {...props} />;
 }
 
-// The shell never scrolls. Only this body does; direct children keep their
-// intrinsic height so a long form cannot leak overflow into its parent.
-function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-body"
-      className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-1 [scrollbar-width:thin] [&>*]:shrink-0",
-        className,
-      )}
-      {...props}
-    />
-  );
+// With a body the dialog itself never scrolls: only the body does, and its
+// direct children keep their height (styles/dialog.css).
+function DialogBody(props: React.ComponentProps<"div">) {
+  return <div data-slot="dialog-body" {...props} />;
 }
 
 function DialogFooter({
@@ -150,13 +113,8 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn(
-        "-mx-4 -mb-4 flex shrink-0 gap-2 rounded-b-xl border-t bg-muted/50 p-4",
-        layout === "summary"
-          ? "flex-row flex-wrap items-center justify-between"
-          : "flex-col-reverse sm:flex-row sm:justify-end",
-        className,
-      )}
+      data-layout={layout}
+      className={className}
       {...props}
     >
       {children}
@@ -169,20 +127,10 @@ function DialogFooter({
   );
 }
 
-function DialogTitle({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn(
-        "font-heading text-base leading-none font-medium",
-        className,
-      )}
-      {...props}
-    />
-  );
+function DialogTitle(
+  props: React.ComponentProps<typeof DialogPrimitive.Title>,
+) {
+  return <DialogPrimitive.Title data-slot="dialog-title" {...props} />;
 }
 
 function DialogDescription({
@@ -193,7 +141,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "*:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className,
       )}
       {...props}

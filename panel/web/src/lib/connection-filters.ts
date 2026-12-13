@@ -1,3 +1,4 @@
+import { isKernel, kernelEngines } from "./kernel-engines.ts";
 import { portIn } from "./ports.ts";
 
 // Connection list filters shared by the Connections page, the overview and the command palette.
@@ -24,8 +25,6 @@ type Listable = {
   resolved?: { ip: string }[];
 };
 
-export const kernelEngines = ["nftables", "iptables"];
-
 export function engineFilter(value: string | null): EngineFilter {
   return engineFilters.includes(value as EngineFilter)
     ? (value as EngineFilter)
@@ -39,7 +38,7 @@ export function statusFilter(value: string | null): StatusFilter {
 
 export function matchesEngine(engine: string, filter: EngineFilter) {
   if (filter === "all") return true;
-  if (filter === "kernel") return kernelEngines.includes(engine);
+  if (filter === "kernel") return isKernel(engine);
   return engine === filter;
 }
 

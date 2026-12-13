@@ -85,6 +85,34 @@ func ParsePortSpans(value string, kernel bool) ([]Span, error) {
 	return spans, nil
 }
 
+func singlePorts(spans []Span) bool {
+	for _, s := range spans {
+		if s.Len() != 1 {
+			return false
+		}
+	}
+	return true
+}
+
+// expandSpans lists every port of spans, or returns them unchanged when that
+// is not exactly want ports.
+func expandSpans(spans []Span, want int) []Span {
+	total := 0
+	for _, s := range spans {
+		total += s.Len()
+	}
+	if total != want {
+		return spans
+	}
+	out := make([]Span, 0, want)
+	for _, s := range spans {
+		for p := s.First; p <= s.Last; p++ {
+			out = append(out, Span{p, p})
+		}
+	}
+	return out
+}
+
 // ParsePorts keeps the earlier single-port expansion for relays and imports.
 func ParsePorts(value string) ([]int, error) {
 	spans, e := ParsePortSpans(value, false)

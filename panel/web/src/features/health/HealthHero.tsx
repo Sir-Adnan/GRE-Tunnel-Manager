@@ -33,6 +33,8 @@ function Headline({
       .replace("{up}", number(up, locale))
       .replace("{n}", number(owners, locale))
       .replace("{k}", number(problems.length, locale));
+  if (!problems.length && view.line?.trouble)
+    return <>{t(`hero_line_${view.line.trouble}`)}</>;
   if (!problems.length) return <>{fill(up ? "heroAllUp" : "heroWaiting")}</>;
   if (problems.length > 1) return <>{fill("heroProblems")}</>;
   const [before, after] = fill(
@@ -68,7 +70,7 @@ export function HealthHero({
   const last = checked.length ? Math.max(...checked) : undefined;
   const state = summary.down
     ? "down"
-    : needing(view, blocked).length
+    : needing(view, blocked).length || view.line?.trouble
       ? "degraded"
       : summary.up
         ? "up"

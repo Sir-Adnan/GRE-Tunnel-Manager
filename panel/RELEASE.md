@@ -1,6 +1,6 @@
-# GRE Tunnel Manager v1.8.0
+# GRE Tunnel Manager v1.8.1
 
-One entrance with several exits, GRE tunnels you can manage after creation, DNS that suggests and encrypts, and Health and Traffic pages grouped by kind.
+Servers and the tunnels between them on one page, changes that reach both ends, and a connection form that keeps everything when you change the engine.
 
 ## Install
 
@@ -12,32 +12,27 @@ Every recipe and option: [Install, update and remove](https://github.com/Sir-Adn
 
 ## New
 
-- **Hub: one entrance, several exits.** **Nodes → Hub** adds foreign servers with one pasted line each, connects a GRE or reverse tunnel to every exit, changes the MTU on both ends together and forwards ports through the exits with failover.
-- **GRE tunnels after creation:** edit the name, IPs and MTU, turn a tunnel off and on, restore points, a custom inner network, several tunnels at once, and the tested MTU from Health in one click.
-- **GRE options, off by default:** *Return route for the client IP*, so a forward with *Preserve client IP* shows services the real address, and *GRE over UDP* (FOU) for paths that block protocol 47.
-- **Backup and restore:** one step brings a server back: the panel suggests the new server's address, installs missing engines, starts GRE, reverse tunnels and forwards in order and reports each item. Monitoring, alerts and plans are included. `install.sh --restore FILE` and `gtm restore FILE` do it over SSH. Backups made by this release need v1.8.0 or later to restore.
-- **Optimization:** a *Relay abroad* goal for an entrance in Iran with many users. **Optimization → DNS** tests the presets from the server, checks that answers are genuine, suggests resolvers for this server's role, adds a backup provider and offers DNS-over-TLS on systemd-resolved, with automatic rollback when lookups fail.
-- **Domain destinations follow the DNS TTL** (1–15 minutes) unless a fixed interval is chosen.
-- **Health and Traffic by kind:** forwards, GRE tunnels and reverse tunnels in their own sections, **Group by → Route**, link quality on GRE cards and one auto-refresh control.
-- **Steadier forwards on lossy links:** kernel forwards drop out-of-window TCP segments instead of answering them with a reset that closed live connections (new requests hanging while video kept playing). **Optimization → Connection tracking** adds *Accept reordered TCP*, an update reapplies forwarding rules with the new engine, and Debian 12 servers with more than 2 GiB get their full connection-tracking limit.
-- **Backhaul reverse tunnels:** a new engine with three presets (Fastest TCP, Many connections TCP mux, Looks like HTTPS WSS mux) and every transport (TCP, TCP mux, WebSocket, WS mux, WSS, WSS mux, UDP). It never touches host-wide network settings; install it from **Tunnel engines** or with `--engines`.
-- **GOST reverse tunnels:** a new engine with three presets (Fastest TCP, Looks like HTTPS WSS mux, Looks like an API gRPC) and eleven transports, each carrying TCP, UDP or both. The relay is locked to the shared token and refuses proxy use for TCP services.
-- **New tunnel guide and reverse form:** describe the situation and get the method that fits it, then a form with engine and transport cards, one-click engine install and the values for the other server ready to copy.
-- **Reverse tunnels on both servers at once:** **Nodes → Connect two servers** builds Backhaul, GOST, rathole and FRP tunnels as well as GRE. The hub makes the token and keys, installs a missing engine and shows the route before it starts; the New tunnel guide opens it with its suggestion chosen.
-- **Tunnel Lab:** **Nodes → Lab** builds each method between this server and up to four exits for real, measures speed, latency, jitter, stability, UDP loss and CPU, removes it, and ranks the results by what matters to you. One click builds the winner.
-- **More reverse modes:** rathole WebSocket, and TLS/WSS with a hub-made certificate (x86_64 servers), and FRP TCP + UDP on one public port.
-- **rathole: plain TCP transport** beside the encrypted Noise default, for traffic that is already encrypted: no key exchange and about twice the throughput per CPU. Existing instances keep Noise. The guides now explain, with measurements between Iran and Europe, why direct relays from Iran stall on upload and why GRE or a reverse tunnel works.
-- **GRE MTU from measurements:** every form that sets a GRE MTU offers the same four measured choices (Recommended 1430, Safe 1400, Maximum, Compatibility 1280). Each form also has a custom value and a scale that marks the best measured band; Maximum follows IPv4, IPv6 or GRE over UDP.
-- **See the traffic move:** a network map on the Overview and a redrawn route on every connection show each path with its live speed and answer time; dots move only with measured traffic.
-- **Read a connection at a glance:** the ping is green, amber or red, idle connections fade, and selecting a live speed opens its last minute as a chart.
-- **Your own dashboard:** move its sections or hide the ones you do not need; the layout stays in the browser.
-- **A warning when the server stays busy:** CPU, memory or disk above a limit (90 percent on average over five minutes by default) shows on the Overview and goes to your alert channels. It needs health monitoring.
-- **Traffic over time**, quota forecasts with alerts at 80, 95 and 100 percent, and totals per customer with an optional price.
-- **Shorter work:** a connection form that asks only for ports and destination and tests both before saving, a side panel beside the list, a Health page that starts with what to fix, and recommended features in one click.
-- **Persian and phones:** addresses and commands stay intact inside Persian text, values line up in RTL cards, and sizes follow the screen from 280 px phones to wide desktops. The HTTP badge left the sidebar; HTTPS setup is one click from the server menu.
+- **Tunnels between servers:** the Hub and *Connect two servers* are one list. Make a GRE or reverse tunnel to one or several servers, and edit, turn off or delete it on both servers together. If one server refuses, both go back to what they were. A tunnel that only one server has is named, and **Complete** makes the missing end.
+- **Servers as rows:** load, tunnels and what each one needs, with search, filters, order, rename, the Agent's update command and details.
+- **GRE and reverse tunnel pages** show rows like Connections, with the live route, speed and a switch. A reverse tunnel can now be edited, the engine too, duplicated and restored; a change that does not start puts the previous tunnel back.
+- **One full connection form.** The short form and templates are gone. **Quick pick** offers the destinations this server knows. A saved connection can move to another engine, in any direction, with all its destinations, and a card says what will differ.
+- **Quick connect on the Reverse tunnels page** makes both ends from the panel, and a settings code carries the values between two separate panels.
+- **Windows open in the centre** on a computer, move lightly and scroll on every screen. The GRE forms are redrawn.
+- **Traffic usage:** a list you can reorder, filter and group, removed connections that keep their name, and details one connection at a time.
+- **One order everywhere:** the order of every list and the dashboard layout are shared by all devices and kept in backups.
+- **This server's line:** Health checks the provider's gateway, so loss on the server's own line shows as one card instead of one per connection.
+
+## Fixed
+
+- The Tunnel Lab failed for nearly every reverse method on real servers: it connected to the wrong port and ended uploads in a way most engines do not pass on. It now measures from abroad to Iran, and the server in Iran can be the panel's own or a joined one.
+- Editing a GRE tunnel could not be scrolled. Restore review and change password had the same fault.
+- Changing the engine of a copied connection kept only its first destination.
+- A lost opening packet counted as a very slow ping instead of loss.
+
+The full list is in the [changelog](https://github.com/Sir-Adnan/GRE-Tunnel-Manager/blob/main/docs/CHANGELOG.md).
 
 ## Upgrade
 
-`sudo gtm update`, or **Settings → Updates**. Saved tunnels, forwards and settings are kept; the new GRE options stay off until you turn them on. A domain destination with a saved refresh interval keeps it; the others now follow the TTL. Changing the MTU on both ends and two-server Backhaul, GOST and rathole tunnels need v1.8.0 Agents (`sudo gtm update` on each Node), and hub exits need an Agent installed with `--operations`. Existing installations keep their chosen notification kinds: turn on *CPU, memory or disk use stays high* under **Settings → Notification channels** to receive it outside the panel. Verify `SHA256SUMS`.
+Run `sudo gtm update` on every server, or use **Settings → Updates**. Saved tunnels, forwards and settings are kept. Changing a tunnel on both servers together, and the Lab with a joined server, need v1.8.1 on every server that takes part; an Agent on 1.8.0 can still change the MTU. An edit stops the tunnel for a few seconds. Verify `SHA256SUMS`.
 
-Local checks cover the Python and Go suites (race detector included), frontend build/lint/tests, ShellCheck and browser flows in both languages at phone and desktop sizes. Real-server checks for FOU, the return route and DNS-over-TLS on a public provider network remain deployment checks.
+Automated checks cover the Python, Go and frontend suites, ShellCheck, and isolated Linux network tests that edit, switch and delete tunnels on both ends with the real engines. This release has not been measured on public servers; check your own route after changing a tunnel.

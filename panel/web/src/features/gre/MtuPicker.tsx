@@ -46,6 +46,7 @@ export function MtuPicker({
   measured,
   error,
   disabled,
+  titled,
   className,
 }: {
   id: string;
@@ -59,6 +60,8 @@ export function MtuPicker({
   measured?: number;
   error?: string;
   disabled?: boolean;
+  /** A heading already names the field (MtuSection): the label is for screen readers only. */
+  titled?: boolean;
   /** For example sm:col-span-2 inside a two-column field group. */
   className?: string;
 }) {
@@ -81,10 +84,12 @@ export function MtuPicker({
       data-inline-error
       className={cn("mtu-picker", className)}
     >
-      <div className="field-label-row">
-        <FieldLabel htmlFor={id}>{t("mtu")}</FieldLabel>
-        <HelpTip label={`${t("mtu")} · ?`}>{t("mtuHelp")}</HelpTip>
-      </div>
+      {!titled && (
+        <div className="field-label-row">
+          <FieldLabel htmlFor={id}>{t("mtu")}</FieldLabel>
+          <HelpTip label={`${t("mtu")} · ?`}>{t("mtuHelp")}</HelpTip>
+        </div>
+      )}
       <OptionCards
         name={`${id}-preset`}
         label={t("mtuPresets")}
@@ -108,72 +113,74 @@ export function MtuPicker({
           if (preset) onChange(preset.mtu);
         }}
       />
-      <div className="mtu-custom">
-        <label className="mtu-custom-label" htmlFor={id}>
-          {t("mtuCustom")}
-        </label>
-        {/* Number and unit read left to right in both languages. */}
-        <div
-          className="mtu-custom-input"
-          dir="ltr"
-          data-custom={!chosen || undefined}
-        >
-          <Input
-            id={id}
-            type="number"
-            inputMode="numeric"
+      <div className="mtu-tune">
+        <div className="mtu-custom">
+          <label className="mtu-custom-label" htmlFor={id}>
+            {t("mtuCustom")}
+          </label>
+          {/* Number and unit read left to right in both languages. */}
+          <div
+            className="mtu-custom-input"
             dir="ltr"
-            min={MIN_MTU}
-            max={max}
-            step={1}
-            required
-            disabled={disabled}
-            value={Number.isFinite(value) && value > 0 ? value : ""}
-            aria-invalid={message ? true : undefined}
-            aria-describedby={noteId}
-            onChange={(event) => onChange(Number(event.target.value))}
-          />
-          <span className="mtu-custom-unit" aria-hidden>
-            {t("mtuBytes")}
-          </span>
-        </div>
-        {usable && measured !== value && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={disabled}
-            onClick={() => onChange(measured)}
+            data-custom={!chosen || undefined}
           >
-            <Ruler data-icon="inline-start" />
-            {t("mtuUseMeasured").replace("{mtu}", String(measured))}
-          </Button>
-        )}
-      </div>
-      <div className="mtu-scale" aria-hidden data-zone={zone}>
-        <div className="mtu-scale-track">
-          <span
-            className="mtu-scale-band"
-            style={{
-              insetInlineStart: `${band.start}%`,
-              inlineSize: `${band.end - band.start}%`,
-            }}
-          />
-          {zone !== "invalid" && (
-            <span
-              className="mtu-scale-marker"
-              style={{ insetInlineStart: `${mtuPercent(value, max)}%` }}
+            <Input
+              id={id}
+              type="number"
+              inputMode="numeric"
+              dir="ltr"
+              min={MIN_MTU}
+              max={max}
+              step={1}
+              required
+              disabled={disabled}
+              value={Number.isFinite(value) && value > 0 ? value : ""}
+              aria-invalid={message ? true : undefined}
+              aria-describedby={noteId}
+              onChange={(event) => onChange(Number(event.target.value))}
             />
+            <span className="mtu-custom-unit" aria-hidden>
+              {t("mtuBytes")}
+            </span>
+          </div>
+          {usable && measured !== value && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+              onClick={() => onChange(measured)}
+            >
+              <Ruler data-icon="inline-start" />
+              {t("mtuUseMeasured").replace("{mtu}", String(measured))}
+            </Button>
           )}
         </div>
-        <div className="mtu-scale-labels">
-          <bdi dir="ltr">{MIN_MTU}</bdi>
-          <span>
-            {t("mtuBand")
-              .replace("{from}", String(BEST_BAND.from))
-              .replace("{to}", String(BEST_BAND.to))}
-          </span>
-          <bdi dir="ltr">{max}</bdi>
+        <div className="mtu-scale" aria-hidden data-zone={zone}>
+          <div className="mtu-scale-track">
+            <span
+              className="mtu-scale-band"
+              style={{
+                insetInlineStart: `${band.start}%`,
+                inlineSize: `${band.end - band.start}%`,
+              }}
+            />
+            {zone !== "invalid" && (
+              <span
+                className="mtu-scale-marker"
+                style={{ insetInlineStart: `${mtuPercent(value, max)}%` }}
+              />
+            )}
+          </div>
+          <div className="mtu-scale-labels">
+            <bdi dir="ltr">{MIN_MTU}</bdi>
+            <span>
+              {t("mtuBand")
+                .replace("{from}", String(BEST_BAND.from))
+                .replace("{to}", String(BEST_BAND.to))}
+            </span>
+            <bdi dir="ltr">{max}</bdi>
+          </div>
         </div>
       </div>
       <p

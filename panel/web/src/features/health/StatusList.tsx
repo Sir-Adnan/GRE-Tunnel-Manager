@@ -1,6 +1,6 @@
 // The Status tab: a state filter with counts and a search, then one
-// section per kind (forwards, GRE tunnels, reverse tunnels) with problems
-// first inside each, or, in route view, one section per GRE tunnel with the
+// section per kind (forwards, GRE tunnels, reverse tunnels) in the order of
+// the lists, or, in route view, one section per GRE tunnel with the
 // forwards that ride on it. Filtering and grouping are view-only.
 import { useContext, useState } from "react";
 import { Search } from "lucide-react";

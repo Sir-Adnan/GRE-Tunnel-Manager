@@ -86,11 +86,7 @@ export function HubForwardDialog({
   ) => setChoice((current) => ({ ...current, [key]: value }));
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent
-        closeLabel={t("close")}
-        scrollLayout="body"
-        className="dialog-shell sm:max-w-2xl"
-      >
+      <DialogContent closeLabel={t("close")} className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("hubForwardTitle")}</DialogTitle>
           <DialogDescription>{t("hubForwardHelp")}</DialogDescription>

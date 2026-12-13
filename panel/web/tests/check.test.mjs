@@ -7,7 +7,6 @@ import {
 } from "../src/features/check/model.ts";
 import { connectionBadges } from "../src/features/check/badges.ts";
 import { cleanError, errorKeys, explainError } from "../src/lib/error-help.ts";
-import { availableTemplates, templateDraft } from "../src/lib/templates.ts";
 
 const sample = (time, stages, extra = {}) => ({
   id: "F000001",
@@ -247,61 +246,4 @@ test("errors keep the engine's words and gain a cause and a fix", () => {
     fix: "ehUnknownFix",
     help: undefined,
   });
-});
-
-const inventory = (installed, resources = []) => ({
-  connections: [],
-  resources,
-  components: ["nftables", "iptables", "haproxy", "realm"].map((id) => ({
-    id,
-    installed: installed.includes(id),
-  })),
-  capabilities: [],
-  host: {
-    hostname: "edge",
-    os: "",
-    addresses: [],
-    uptime: "",
-    memory_total: 0,
-    memory_available: 0,
-    load: "",
-  },
-  version: "",
-  demo: true,
-});
-
-test("templates fill a common setup with the engines that are there", () => {
-  const all = inventory(["nftables", "iptables", "haproxy", "realm"]);
-  assert.deepEqual(availableTemplates(all), ["vpn", "web", "range", "balance"]);
-  const vpn = templateDraft("vpn", all);
-  assert.equal(vpn.engine, "nftables");
-  assert.equal(vpn.protocol, "both");
-  assert.equal(
-    templateDraft("vpn", inventory(["iptables"])).engine,
-    "iptables",
-  );
-  assert.equal(templateDraft("vpn", inventory(["realm"])).engine, "realm");
-  assert.equal(templateDraft("range", all).port_mode, "same");
-  assert.equal(templateDraft("balance", all).targets.length, 2);
-  // A GRE tunnel adds its template, aimed at the far end's inner address.
-  const gre = inventory(
-    ["nftables"],
-    [
-      {
-        id: "gre-tun-3",
-        engine: "gre",
-        name: "GRE 3",
-        role: "",
-        status: "",
-        description: "",
-        configured: true,
-        peer: "10.0.3.2",
-      },
-    ],
-  );
-  assert.ok(availableTemplates(gre).includes("gre"));
-  assert.equal(templateDraft("gre", gre).targets[0].ip, "10.0.3.2");
-  // A HAProxy-only page offers only relay templates.
-  assert.deepEqual(availableTemplates(all, ["haproxy"]), ["web", "balance"]);
-  assert.equal(templateDraft("vpn", all, ["realm"]).engine, "realm");
 });

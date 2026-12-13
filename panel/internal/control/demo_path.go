@@ -72,7 +72,7 @@ func (d *Demo) pathDemo(id string) (json.RawMessage, error) {
 
 // portTaken mirrors the engine's listener check on create: an enabled
 // managed connection already listens on an overlapping port and protocol.
-func (d *Demo) portTaken(c model.Connection) error {
+func (d *Demo) portTaken(c model.Connection, replaced string) error {
 	if !c.Enabled {
 		return nil
 	}
@@ -81,7 +81,7 @@ func (d *Demo) portTaken(c model.Connection) error {
 		return nil
 	}
 	for _, o := range d.inventory.Connections {
-		if !o.Enabled || (c.Protocol != "both" && o.Protocol != "both" && c.Protocol != o.Protocol) {
+		if o.ID == replaced || !o.Enabled || (c.Protocol != "both" && o.Protocol != "both" && c.Protocol != o.Protocol) {
 			continue
 		}
 		theirs, e := model.ParsePortSpans(o.Ports, true)
@@ -97,6 +97,35 @@ func (d *Demo) portTaken(c model.Connection) error {
 		}
 	}
 	return nil
+}
+
+// newConnections gives each new row an ID. replaced is the connection an edit
+// splits, whose own ports are free for its parts.
+func (d *Demo) newConnections(rows []string, replaced string) ([]model.Connection, error) {
+	out := []model.Connection{}
+	for _, row := range rows {
+		parsed, _, e := model.ParseState(row)
+		if e != nil {
+			return nil, e
+		}
+		c := parsed[0]
+		if e := d.portTaken(c, replaced); e != nil {
+			return nil, e
+		}
+		d.counter++
+		c.ID = fmt.Sprintf("F%06d", d.counter)
+		final, e := c.Rows(c.ID)
+		if e != nil {
+			return nil, e
+		}
+		c.Revision = model.Revision(final[0])
+		c.Status = "configured"
+		if !c.Enabled {
+			c.Status = "disabled"
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 // demoDials answers for the form's dry run: documentation addresses reply,

@@ -193,7 +193,7 @@ func (a Agent) Run(ctx context.Context) error {
 	var pending *control.NodeResult
 	nextReport := time.Time{}
 	speed := &responder{}
-	lab := &labResponder{}
+	lab := &labAgent{}
 	for {
 		if delay > 0 {
 			timer := time.NewTimer(delay)

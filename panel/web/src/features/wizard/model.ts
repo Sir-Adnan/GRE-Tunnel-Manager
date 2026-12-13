@@ -4,7 +4,7 @@
 // Framework-free; unit-tested in tests/wizard.test.mjs.
 import type { Connection, Inventory } from "../../lib/api";
 import { parseSpans } from "../../lib/ports.ts";
-import { templateDraft } from "../../lib/templates.ts";
+import { forwardEngine } from "../../lib/kernel-engines.ts";
 import { DEFAULT_MTU, MIN_MTU } from "../gre/mtu.ts";
 
 export type Protocol = "tcp" | "udp" | "both";
@@ -163,7 +163,7 @@ export function forwardConnection(
   /** The engine's defaults for a new connection (lib/creation-defaults). */
   options: (engine: string) => Record<string, string>,
 ): Connection {
-  const template = templateDraft("gre", inventory);
+  const engine = forwardEngine(inventory);
   const spans = parseSpans(draft.ports, true).spans;
   const single = spans.length === 1 && spans[0].first === spans[0].last;
   const ports = spans
@@ -173,7 +173,7 @@ export function forwardConnection(
     id: "",
     revision: "",
     name: draft.name.trim() || defaultName(draft.id, ports),
-    engine: template.engine,
+    engine,
     protocol: draft.protocol,
     bind: "0.0.0.0",
     ports,
@@ -189,7 +189,7 @@ export function forwardConnection(
         weight: 1,
       },
     ],
-    options: options(template.engine),
+    options: options(engine),
   };
 }
 

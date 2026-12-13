@@ -1,99 +1,6 @@
-/* Hub: this server in the middle, its exit servers as cards. Logical
-   properties keep RTL and LTR alike; status uses the theme's tokens. */
-@layer components {
-  .hub {
-    @apply flex min-w-0 flex-col gap-5;
-  }
-  .hub-center {
-    @apply flex flex-col gap-4 rounded-xl p-4 sm:p-5;
-    background:
-      radial-gradient(
-        120% 140% at 0% 0%,
-        color-mix(in srgb, var(--primary) 12%, transparent),
-        transparent 60%
-      ),
-      var(--card);
-    box-shadow: inset 0 0 0 1px var(--surface-line);
-  }
-  .hub-center-identity {
-    @apply flex min-w-0 items-center gap-3;
-  }
-  .hub-center-icon {
-    @apply grid size-11 shrink-0 place-items-center rounded-lg;
-    color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 14%, transparent);
-  }
-  .hub-center-icon svg {
-    @apply size-5;
-  }
-  .hub-center-actions {
-    @apply flex flex-wrap gap-2;
-  }
-  .hub-heading {
-    @apply text-sm font-semibold text-muted-foreground;
-  }
-  .hub-exits {
-    @apply grid min-w-0 gap-3;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-  }
-  .hub-exit {
-    @apply relative flex min-w-0 flex-col gap-3 rounded-xl p-4;
-    background: var(--card);
-    box-shadow: inset 0 0 0 1px var(--surface-line);
-  }
-  /* A line on the side that faces the center shows the tunnel state. */
-  .hub-exit::before {
-    content: "";
-    @apply absolute inset-y-4 w-0.5 rounded-full;
-    inset-inline-start: 0;
-    background: var(--surface-line);
-  }
-  .hub-exit[data-state="connected"]::before {
-    background: var(--primary);
-  }
-  .hub-exit[data-state="one-side"]::before {
-    background: var(--warning);
-  }
-  .hub-exit-head {
-    @apply flex min-w-0 items-center gap-2;
-  }
-  .hub-dot {
-    @apply size-2 shrink-0 rounded-full;
-    background: var(--muted-foreground);
-  }
-  .hub-dot[data-status="online"] {
-    background: var(--success);
-  }
-  .hub-exit-path {
-    @apply block truncate font-mono text-xs tabular-nums text-muted-foreground;
-  }
-  .hub-exit-facts {
-    @apply grid gap-2 text-xs;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .hub-exit-facts > div {
-    @apply flex min-w-0 flex-col gap-0.5;
-  }
-  .hub-exit-facts dt {
-    @apply text-muted-foreground;
-  }
-  .hub-exit-facts dd {
-    @apply truncate font-medium;
-  }
-  .hub-note {
-    @apply flex items-start gap-1.5 text-xs leading-5 text-muted-foreground;
-  }
-  .hub-note[data-tone="warning"] {
-    color: var(--warning-text);
-  }
-  .hub-note svg {
-    @apply mt-0.5 shrink-0;
-  }
-  .hub-exit-actions {
-    @apply -mb-1 flex justify-end;
-  }
-}
-
+/* Joining servers, choosing them in forms, the quick connect band and the
+   jobs that run on two servers at once. Logical properties keep RTL and LTR
+   alike; status uses the theme's tokens. */
 /* Enrolling a server: options, the one-line command, the manual fallback. */
 @layer components {
   .enroll-setup {
@@ -131,5 +38,289 @@
   }
   .node-start-head p {
     @apply text-sm leading-7 text-muted-foreground;
+  }
+}
+
+/* Servers to choose from, and the entrance facing its exits. */
+@layer components {
+  .server-picks {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .server-pick {
+    @apply flex min-h-14 min-w-0 cursor-pointer items-center gap-3 rounded-xl border bg-background px-3 py-2 transition-[border-color,background-color,box-shadow];
+  }
+  .server-pick:hover {
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  }
+  .server-pick:has(:focus-visible) {
+    @apply ring-2 ring-ring;
+  }
+  .server-pick[data-checked] {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 7%, var(--background));
+  }
+  .server-pick[data-disabled] {
+    @apply cursor-not-allowed opacity-60;
+  }
+  .server-pick[data-disabled]:hover {
+    border-color: var(--border);
+  }
+  .server-pick-radio {
+    @apply size-4 shrink-0 appearance-none rounded-full border outline-none transition-[border-width,border-color];
+    border-color: var(--input);
+  }
+  .server-pick-radio:checked {
+    border-width: 5px;
+    border-color: var(--primary);
+  }
+  .server-pick-text {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+  .server-pick-name {
+    @apply flex min-w-0 items-baseline gap-2 text-sm font-medium;
+  }
+  .server-pick-name > bdi {
+    @apply truncate;
+  }
+  .server-pick-name > small {
+    @apply shrink-0 text-[11px] font-normal text-muted-foreground;
+  }
+  .server-pick-address {
+    @apply truncate text-caption text-muted-foreground tabular-nums;
+  }
+  .server-pick-address > bdi {
+    @apply font-mono text-xs;
+  }
+  .server-pick-note {
+    @apply shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground;
+  }
+  .server-route {
+    @apply grid min-w-0 items-start gap-3;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .server-route-side {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .server-route-side > .server-picks {
+    @apply max-h-[25rem] overflow-y-auto;
+    scrollbar-width: thin;
+  }
+  .server-route-role {
+    @apply text-caption font-medium text-muted-foreground;
+  }
+  .server-route-wire {
+    @apply relative grid h-9 place-items-center;
+    color: var(--primary-text);
+  }
+  .server-route-wire > span {
+    @apply relative z-1 grid size-8 place-items-center rounded-full border bg-background [&_svg]:size-4;
+    border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+  }
+  /* Stacked on a phone: the exits below dial up into the entrance. */
+  .server-route-wire[data-reverse] > span svg {
+    transform: rotate(90deg);
+  }
+  .server-route-wire::before {
+    content: "";
+    @apply absolute inset-y-0 w-0.5;
+    left: calc(50% - 1px);
+    background: repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--primary) 55%, transparent) 0 5px,
+      transparent 5px 10px
+    );
+    background-size: 2px 10px;
+  }
+  .connect-lines {
+    @apply flex flex-col overflow-hidden rounded-xl border;
+  }
+  .connect-lines > li {
+    @apply flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2.5 text-sm;
+  }
+  .connect-lines > li + li {
+    border-block-start: 1px solid var(--border);
+  }
+  .connect-line-facts {
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums;
+  }
+}
+@layer components {
+  @media (min-width: 40rem) {
+    .server-route {
+      grid-template-columns: minmax(0, 1fr) 3.5rem minmax(0, 1fr);
+    }
+    .server-route-wire {
+      @apply mt-7 h-14;
+    }
+    .server-route-wire[data-reverse] > span svg {
+      transform: none;
+    }
+    [dir="rtl"] .server-route-wire[data-reverse] > span svg {
+      transform: rotate(180deg);
+    }
+    .server-route-wire::before {
+      inset-block: auto;
+      right: 0;
+      top: calc(50% - 1px);
+      left: 0;
+      width: auto;
+      height: 2px;
+      background: repeating-linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--primary) 55%, transparent) 0 5px,
+        transparent 5px 10px
+      );
+      background-size: 10px 2px;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .server-route-wire[data-reverse]::before {
+    animation: wire-flow 0.9s linear infinite;
+  }
+}
+@keyframes wire-flow {
+  to {
+    background-position: 0 -10px;
+  }
+}
+@media (min-width: 40rem) and (prefers-reduced-motion: no-preference) {
+  .server-route-wire[data-reverse]::before {
+    animation-name: wire-flow-start;
+  }
+  [dir="rtl"] .server-route-wire[data-reverse]::before {
+    animation-direction: reverse;
+  }
+}
+/* Toward the entrance, which stands at the start of the line. */
+@keyframes wire-flow-start {
+  to {
+    background-position: -10px 0;
+  }
+}
+
+/* Reverse page: the quick connect band and the jobs it starts. */
+@layer components {
+  .quick-connect {
+    @apply surface flex min-w-0 flex-wrap items-center gap-x-5 gap-y-4 rounded-xl p-4 sm:p-5;
+    background-image: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--primary) 8%, transparent),
+      transparent 80%
+    );
+  }
+  .quick-route {
+    @apply flex shrink-0 items-center max-sm:hidden;
+  }
+  .quick-end {
+    @apply grid size-11 place-items-center rounded-full [&_svg]:size-5;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+  .quick-end[data-far] {
+    color: var(--foreground);
+    background: var(--muted);
+  }
+  .quick-wire {
+    @apply relative grid h-11 w-14 place-items-center;
+    color: var(--primary-text);
+  }
+  .quick-wire::before {
+    content: "";
+    @apply absolute inset-x-1;
+    top: calc(50% - 1px);
+    height: 2px;
+    background: repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--primary) 55%, transparent) 0 5px,
+      transparent 5px 10px
+    );
+    background-size: 10px 2px;
+  }
+  .quick-wire svg {
+    @apply relative z-1 size-4 rounded-full bg-background;
+  }
+  [dir="rtl"] .quick-wire svg {
+    transform: rotate(180deg);
+  }
+  .quick-text {
+    @apply min-w-0 flex-1 basis-64;
+  }
+  .quick-text h2 {
+    @apply text-title font-semibold;
+  }
+  .quick-text p {
+    @apply max-w-prose text-body text-muted-foreground;
+  }
+  .quick-actions {
+    @apply flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1;
+  }
+  .job-strip {
+    @apply flex min-w-0 flex-col gap-3;
+  }
+  .job-strip > ul {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .job {
+    @apply surface relative flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-xl px-4 py-3;
+    --tone: var(--primary);
+    --tone-text: var(--primary-text);
+  }
+  .job[data-tone="failed"] {
+    --tone: var(--warning);
+    --tone-text: var(--warning-text);
+  }
+  .job-icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-full [&_svg]:size-4;
+    color: var(--tone-text);
+    background: color-mix(in srgb, var(--tone) 14%, transparent);
+  }
+  .job-text {
+    @apply min-w-0 flex-1 basis-40;
+  }
+  .job-title {
+    @apply flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm font-medium;
+  }
+  .job-title > span,
+  .job-route {
+    @apply text-caption font-normal text-muted-foreground;
+  }
+  .job-why {
+    @apply mt-0.5 text-caption;
+    color: var(--tone-text);
+  }
+  .job-state {
+    @apply text-caption font-medium;
+    color: var(--tone-text);
+  }
+  .job-actions {
+    @apply flex flex-wrap gap-2;
+  }
+  .job-bar {
+    @apply absolute inset-x-0 bottom-0 h-0.5;
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+  .job-bar > i {
+    @apply block h-full;
+    background: var(--primary);
+    transform-origin: left;
+    transition: transform var(--motion-slow) var(--ease-out);
+  }
+  [dir="rtl"] .job-bar > i {
+    transform-origin: right;
+  }
+  .peer-settings-tip {
+    @apply text-caption text-muted-foreground;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quick-wire::before {
+    animation: wire-flow-start 0.9s linear infinite;
+  }
+  [dir="rtl"] .quick-wire::before {
+    animation-direction: reverse;
+  }
+  .job {
+    animation: rise-in var(--motion-base) var(--ease-out) backwards;
   }
 }

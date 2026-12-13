@@ -18,20 +18,17 @@ type Extra = "--operations" | "--traffic";
 export function EnrollSetup({
   invitation,
   servers = 1,
-  operations = "optional",
 }: {
   invitation: Invitation;
   /** How many servers the code admits. */
   servers?: number;
-  /** "required": the hub needs it to connect its exits. */
-  operations?: "required" | "optional";
 }) {
   const t = useT();
   const locale = useContext(LocaleContext);
   const [operate, setOperate] = useState(true);
   const [traffic, setTraffic] = useState(false);
   const extras: Extra[] = [];
-  if (operations === "required" || operate) extras.push("--operations");
+  if (operate) extras.push("--operations");
   if (traffic) extras.push("--traffic");
   const line = enrollCommand(invitation.code, extras);
   const until = new Date(invitation.expires).toLocaleTimeString(
@@ -55,18 +52,13 @@ export function EnrollSetup({
         <legend className="sr-only">{t("enrollOptions")}</legend>
         <label className="enroll-option">
           <Checkbox
-            checked={operations === "required" || operate}
-            disabled={operations === "required"}
+            checked={operate}
             onCheckedChange={(on) => setOperate(on === true)}
           />
           <span>
             <span className="font-medium">{t("enrollOperations")}</span>
             <span className="enroll-option-help">
-              {t(
-                operations === "required"
-                  ? "enrollOperationsHub"
-                  : "enrollOperationsHelp",
-              )}
+              {t("enrollOperationsHelp")}
             </span>
           </span>
         </label>

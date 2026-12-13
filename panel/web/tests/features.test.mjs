@@ -9,7 +9,6 @@ import {
 } from "../src/features/notifications/catalog.ts";
 import { orderChecks } from "../src/features/diagnose/order.ts";
 import { farSideChecks } from "../src/features/health/farSide.ts";
-import { tunnelSummary } from "../src/features/nodes/probes.ts";
 import {
   compactValue,
   groupStates,
@@ -111,7 +110,6 @@ test("far-side checks pair by GRE ID and this server's address", () => {
   assert.equal(checks["gre-tun-7"].node, "Frankfurt");
   assert.equal(checks["gre-tun-7"].ok, false);
   assert.deepEqual(farSideChecks(undefined, []), {});
-  assert.deepEqual(tunnelSummary(listing.nodes[1].probes.report.tunnels), { ok: 1, total: 2 });
 });
 
 test("link keys get readable names and the card group appears only with uplinks", () => {

@@ -1,11 +1,5 @@
 import { useRef } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  Hammer,
-  PencilRuler,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Hammer } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { useFlip } from "@/lib/use-flip";
 import { Button } from "@/components/ui/button";
@@ -23,6 +17,7 @@ import {
 } from "./lab-text";
 import {
   labActive,
+  labDirection,
   rankLab,
   type Lab,
   type LabGoal,
@@ -40,7 +35,6 @@ export function LabRanking({
   open,
   onOpen,
   onBuild,
-  onManual,
 }: {
   lab: Lab;
   node: string;
@@ -48,7 +42,6 @@ export function LabRanking({
   open?: string;
   onOpen: (candidate: string | undefined) => void;
   onBuild: (result: LabResult, nodes: string[]) => void;
-  onManual: (result: LabResult) => void;
 }) {
   const t = useT();
   const list = useRef<HTMLOListElement>(null);
@@ -96,6 +89,9 @@ export function LabRanking({
                 <span className="lab-status">
                   {t(labGradeKey(result, score))}
                 </span>
+                <span className="lab-row-dir">
+                  {t(`labDir_${labDirection(candidate)}`)}
+                </span>
               </span>
               {measured ? (
                 <span className="lab-bars">
@@ -138,14 +134,6 @@ export function LabRanking({
                       <Button size="sm" onClick={() => onBuild(result, [node])}>
                         <Hammer data-icon="inline-start" />
                         {t("labBuildOne")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onManual(result)}
-                      >
-                        <PencilRuler data-icon="inline-start" />
-                        {t("labManual")}
                       </Button>
                     </div>
                   )}

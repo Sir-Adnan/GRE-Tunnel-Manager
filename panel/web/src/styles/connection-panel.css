@@ -1,13 +1,25 @@
-/* A connection's side panel and the exit-server headings of the list. */
+/* A connection's details dialog and the exit-server headings of the list. */
 @layer components {
   .connection-panel-steps {
     @apply flex shrink-0 items-center;
   }
-  .connection-panel-body {
-    @apply flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-5;
+  .connection-panel-head {
+    @apply flex-row items-center gap-3;
   }
+  /* The close button lines up with the arrows and the status beside it. */
+  [data-slot="dialog-content"]:has(> .connection-panel-head)
+    > [data-slot="dialog-close"] {
+    top: calc(var(--dialog-top, var(--dialog-y)) + 0.25rem);
+  }
+  .connection-panel-body {
+    @apply gap-5;
+  }
+  .connection-panel-actions {
+    @apply flex flex-wrap gap-2;
+  }
+  /* Two blocks side by side where the dialog has the room. */
   .pulse {
-    @apply flex flex-col gap-3;
+    @apply grid grid-cols-1 gap-3 md:grid-cols-2;
   }
   .pulse-block {
     @apply flex min-w-0 flex-col gap-3 rounded-xl border p-4;
@@ -56,7 +68,7 @@
     @apply max-w-none;
   }
   .pulse-facts {
-    @apply m-0 grid grid-cols-2 gap-4 px-1 pt-2;
+    @apply m-0 grid grid-cols-2 gap-4 px-1 pt-2 md:col-span-2 md:grid-cols-[auto_auto_auto_minmax(0,1fr)] md:gap-x-10;
   }
   .pulse-facts > div {
     @apply flex min-w-0 flex-col items-start gap-1.5;

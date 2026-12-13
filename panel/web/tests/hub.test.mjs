@@ -4,6 +4,7 @@ import {
   atLeast,
   exitTarget,
   freeHubIds,
+  guessEntrance,
   hubExitPorts,
   hubExits,
   hubForward,
@@ -70,8 +71,38 @@ test("exits pair this server's tunnels with the far ends they list", () => {
 });
 
 test("free IDs skip tunnels on this server and on every chosen exit", () => {
-  const chosen = nodes.filter((n) => ["rome", "berlin"].includes(n.id));
-  assert.deepEqual(freeHubIds(nodes, chosen, 3), [3, 5, 6]);
+  const servers = nodes.filter((n) =>
+    ["local", "rome", "berlin"].includes(n.id),
+  );
+  assert.deepEqual(freeHubIds(servers, 3), [3, 5, 6]);
+});
+
+test("a joined server can be the entrance, with this panel as its exit", () => {
+  const abroad = node("local", ["198.51.100.1"], [
+    { ...gre(1, "198.51.100.1", "203.0.113.10"), role: "kharej" },
+  ]);
+  const iran = node("tehran", ["203.0.113.10"], [
+    gre(1, "203.0.113.10", "198.51.100.1", { mtu: 1430 }),
+  ]);
+  const all = [abroad, iran, node("rome", ["198.51.100.3"])];
+  assert.equal(guessEntrance(all).id, "tehran");
+  assert.deepEqual(
+    hubExits(all, iran).map((e) => [e.node.id, e.state, e.operable]),
+    [
+      ["local", "connected", true],
+      ["rome", "none", true],
+    ],
+  );
+  // Without any tunnel to tell, this panel's server is the entrance.
+  assert.equal(
+    guessEntrance([node("local", ["192.0.2.1"]), node("x", ["192.0.2.2"])]).id,
+    "local",
+  );
+  // An offline server cannot be set up from here, so it is not proposed.
+  assert.equal(
+    guessEntrance([abroad, { ...iran, status: "offline" }]).id,
+    "local",
+  );
 });
 
 test("release comparison ignores suffixes and needs three parts", () => {

@@ -115,3 +115,20 @@ func TestPairReverseNeedsCurrentAgents(t *testing.T) {
 		t.Fatal("Backhaul 0.7.2 cannot reach an IPv6 service")
 	}
 }
+
+func TestTunnelNamesReadLikeTheirServer(t *testing.T) {
+	id := strings.Repeat("ab", 16)
+	for name, want := range map[string]string{
+		"fra-exit":               "fra-exit-ababab",
+		"Germany #1 (Frankfurt)": "Germany-1-Frankfurt-ababab",
+		"سرور آلمان":             "pair-ababab",
+		strings.Repeat("x", 64):  strings.Repeat("x", 24) + "-ababab",
+		"-- ":                    "pair-ababab",
+	} {
+		got := tunnelName(name, id)
+		r := control.Reverse{Engine: "gost", Name: got, Role: "entrance", Host: "192.0.2.1", Control: 7000, Public: 443, LocalIP: "127.0.0.1", LocalPort: 443, Protocol: "tcp", Transport: "tcp", Token: strings.Repeat("a", 64)}
+		if _, e := r.Input(); got != want || e != nil {
+			t.Fatal(name, got, e)
+		}
+	}
+}

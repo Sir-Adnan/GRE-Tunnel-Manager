@@ -3,6 +3,8 @@
 // verdict that names where traffic stops. Framework-free; unit-tested in
 // tests/check.test.mjs.
 
+import { isKernel } from "../../lib/kernel-engines.ts";
+
 export type PathStageKey =
   "new" | "snat" | "out" | "back" | "blocked" | "clients" | "upstream";
 
@@ -68,8 +70,6 @@ export type PathView = {
   verdict: Verdict;
 };
 
-const kernelEngines = ["nftables", "iptables"];
-
 function flow(
   stages: PathStage[],
   key: PathStageKey,
@@ -110,7 +110,7 @@ export function pathView(
   next: ConnectionPath,
   prev?: ConnectionPath,
 ): PathView {
-  const kernel = kernelEngines.includes(next.engine);
+  const kernel = isKernel(next.engine);
   const comparable = prev && prev.id === next.id && prev.engine === next.engine;
   const seconds = comparable
     ? (Date.parse(next.time) - Date.parse(prev.time)) / 1000

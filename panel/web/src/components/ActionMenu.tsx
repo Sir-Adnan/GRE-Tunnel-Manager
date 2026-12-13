@@ -45,6 +45,7 @@ export function ActionMenu({
   disabled,
   open,
   onOpenChange,
+  text,
 }: {
   /** The trigger's accessible name, for example "More actions for Reality DE". */
   label: string;
@@ -54,6 +55,8 @@ export function ActionMenu({
   disabled?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Shows the trigger as a named button instead of the ⋯ icon. */
+  text?: ReactNode;
 }) {
   const t = useT(),
     locale = useContext(LocaleContext);
@@ -65,13 +68,13 @@ export function ActionMenu({
   const trigger = (extra?: ComponentProps<typeof Button>) => (
     <Button
       type="button"
-      variant="ghost"
-      size="icon"
+      variant={text ? "outline" : "ghost"}
+      size={text ? "sm" : "icon"}
       disabled={disabled}
-      aria-label={label}
+      aria-label={text ? undefined : label}
       {...extra}
     >
-      <MoreHorizontal />
+      {text ?? <MoreHorizontal />}
     </Button>
   );
   if (!mobile)

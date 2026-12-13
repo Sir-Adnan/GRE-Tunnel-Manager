@@ -202,6 +202,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.forward(w, r, control.Request{Action: "history"})
 	case r.URL.Path == "/api/gre/history" && r.Method == "GET":
 		s.forward(w, r, control.Request{Action: "gre-history"})
+	case r.URL.Path == "/api/reverse/history" && r.Method == "GET":
+		s.forward(w, r, control.Request{Action: "reverse-history"})
+	case r.URL.Path == "/api/reverse/settings" && r.Method == "GET":
+		s.forward(w, r, control.Request{Action: "reverse-settings", Service: r.URL.Query().Get("id")})
+	case r.URL.Path == "/api/reverse/peer" && r.Method == "POST":
+		// Sends the shared token: a POST, so only this panel's own pages can ask.
+		var input struct {
+			ID string `json:"id"`
+		}
+		if !decode(w, r, &input) {
+			return
+		}
+		s.forward(w, r, control.Request{Action: "reverse-peer", Service: input.ID})
 	case r.URL.Path == "/api/history/review" && r.Method == "GET":
 		s.forward(w, r, control.Request{Action: "history-review", History: control.HistoryInput{Point: r.URL.Query().Get("point")}})
 	case r.URL.Path == "/api/health/quality" && r.Method == "GET":

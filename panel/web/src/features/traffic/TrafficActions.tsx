@@ -3,10 +3,8 @@ import {
   MoreHorizontal,
   RotateCcw,
   SlidersHorizontal,
-  Square,
   Trash2,
 } from "lucide-react";
-import { CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -26,7 +24,7 @@ import {
 } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { HelpTip } from "@/components/help";
-import type { Connection, TrafficPolicy } from "@/lib/api";
+import type { TrafficPolicy } from "@/lib/api";
 import { errorMessage, LocaleContext, useT } from "@/lib/i18n";
 
 import {
@@ -41,7 +39,6 @@ import {
 export function TrafficActions({
   id,
   name,
-  connection,
   removed,
   policy,
   revision,
@@ -53,7 +50,6 @@ export function TrafficActions({
 }: {
   id: string;
   name: string;
-  connection?: Connection;
   removed: boolean;
   policy?: TrafficPolicy;
   revision?: number;
@@ -79,7 +75,6 @@ export function TrafficActions({
     id: string;
     title: string;
     revision: number;
-    selection?: { id: string; revision: string };
   }>();
   const p = policy,
     locked = disabled || working || revision === undefined;
@@ -89,9 +84,6 @@ export function TrafficActions({
         id,
         title: name,
         revision,
-        selection: connection
-          ? { id: connection.id, revision: connection.revision }
-          : undefined,
       });
   }
   function openConfirm(action: string) {
@@ -107,9 +99,6 @@ export function TrafficActions({
       await run({
         action,
         traffic: { id: target.id, revision: target.revision, policy: draft },
-        ...(action === "disable" && target.selection
-          ? { selected: [target.selection] }
-          : {}),
       });
       await refresh();
       setConfirm("");
@@ -159,15 +148,6 @@ export function TrafficActions({
                 <RotateCcw />
                 {t("resetUsage")}
               </DropdownMenuItem>
-              {connection?.enabled && (
-                <DropdownMenuItem
-                  disabled={locked}
-                  onSelect={() => openConfirm("disable")}
-                >
-                  <Square />
-                  {t("disable")}
-                </DropdownMenuItem>
-              )}
               {removed && (
                 <DropdownMenuItem
                   disabled={locked}
@@ -181,7 +161,7 @@ export function TrafficActions({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <CardFooter className="fill-actions flex flex-wrap gap-2">
+        <div className="fill-actions flex flex-wrap gap-2">
           <Button variant="outline" disabled={locked} onClick={openPolicy}>
             <SlidersHorizontal data-icon="inline-start" />
             {t("customerQuota")}
@@ -194,16 +174,6 @@ export function TrafficActions({
             <RotateCcw data-icon="inline-start" />
             {t("resetUsage")}
           </Button>
-          {connection?.enabled && (
-            <Button
-              variant="outline"
-              disabled={locked}
-              onClick={() => openConfirm("disable")}
-            >
-              <Square data-icon="inline-start" />
-              {t("disable")}
-            </Button>
-          )}
           {removed && (
             <Button
               variant="outline"
@@ -214,7 +184,7 @@ export function TrafficActions({
               {t("forgetAccounting")}
             </Button>
           )}
-        </CardFooter>
+        </div>
       )}
       <Dialog
         open={editing}
@@ -338,11 +308,7 @@ export function TrafficActions({
           <DialogHeader>
             <DialogTitle>
               {t(
-                confirm === "metrics-reset"
-                  ? "resetUsage"
-                  : confirm === "disable"
-                    ? "disable"
-                    : "forgetAccounting",
+                confirm === "metrics-reset" ? "resetUsage" : "forgetAccounting",
               )}{" "}
               · {target?.title}
             </DialogTitle>
@@ -350,9 +316,7 @@ export function TrafficActions({
               {t(
                 confirm === "metrics-reset"
                   ? "resetUsageHelp"
-                  : confirm === "disable"
-                    ? "disableQuotaHelp"
-                    : "forgetAccountingHelp",
+                  : "forgetAccountingHelp",
               )}
             </DialogDescription>
           </DialogHeader>

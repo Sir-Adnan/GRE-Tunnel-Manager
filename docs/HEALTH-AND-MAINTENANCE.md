@@ -41,6 +41,7 @@ The cause is worked out in the browser from data the page already has: the check
 | --- | --- |
 | Engine not installed, service stopped | The inventory and the unit state |
 | This server's firewall | The firewall review reports the listener or the forward as blocked |
+| This server's line | Every path shares it and it loses packets; see [below](#this-servers-line) |
 | This server's network | Three or more paths are checked and none answers |
 | The tunnel it uses is down | The forward's destination is inside a GRE tunnel that is down |
 | Waiting for the other server | A reverse tunnel nobody has connected to yet |
@@ -53,6 +54,19 @@ The cause is worked out in the browser from data the page already has: the check
 
 These are likely causes, not proof: an online Node shows that the server can reach this panel, not that every port is open. **Diagnose** runs the step-by-step check.
 
+### This server's line
+
+Every path starts with the same step: from this server to its provider's gateway. When packets are lost there, each connection looks weak although no far server is at fault. Each full round therefore sends 10 pings to the IPv4 default gateway, about a second in all, and reads the network card's byte counters around them. The last hour stays in memory. It runs only while health monitoring is on.
+
+| Verdict | Evidence |
+| --- | --- |
+| Packets are lost before they leave the datacenter | The gateway lost more than 1.5% of at least 40 pings, and at least half of the far addresses lose packets too |
+| Every path loses packets at the same time | Every measured far address loses more than 1.5%, in at least two different networks |
+
+Only packets of answered checks count, so an outage is not mistaken for loss. Connections to the same address count once, and addresses inside tunnels do not count. A gateway that never answers pings is not evidence.
+
+The page then shows one card with the measured figures and the connections it affects, instead of one loss or jitter card for each. **What can I do?** lists advice by what was measured: a port near 100 Mbit/s, 1, 2.5 or 10 Gbit/s, CPU steal of 10% or more, or a network card with one receive queue on a server with several processors. **Server → This server's line** always shows the figures. A virtual machine cannot see the host or the switch, so the card says where packets are lost, not which device loses them.
+
 ### Quality
 
 Ping, jitter and packet loss come from the last hour of checks, and the worst of the three decides the grade:
@@ -64,7 +78,7 @@ Ping, jitter and packet loss come from the last hour of checks, and the worst of
 | Fair | up to 280 ms | up to 45 ms | up to 5% |
 | Weak | more | more | more |
 
-A ping check sends a short burst, so its jitter and loss are within one check. TCP checks have one round trip each; their jitter is the change from one check to the next. A destination that is down counts as an outage, not as loss. Jitter is left out when the other server ignores pings.
+A ping check sends a short burst, so its jitter and loss are within one check. TCP checks have one round trip each; their jitter is the change from one check to the next. An opening packet (SYN) that had to be sent again counts as a lost packet, read from the kernel's `TCP_INFO`; the second of waiting it causes is not part of the ping or jitter. Loss is lost packets divided by sent packets. A destination that is down counts as an outage, not as loss. Jitter is left out when the other server ignores pings.
 
 ### Busy hours
 

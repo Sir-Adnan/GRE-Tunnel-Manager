@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/health"
@@ -76,10 +77,15 @@ func TestConnectionTestFindsTakenPorts(t *testing.T) {
 	}
 }
 
-type dialRecorder struct{ kinds []string }
+type dialRecorder struct {
+	mu    sync.Mutex
+	kinds []string
+}
 
 func (d *dialRecorder) Probe(_ context.Context, t health.Target) health.Result {
+	d.mu.Lock()
 	d.kinds = append(d.kinds, t.Kind)
+	d.mu.Unlock()
 	if t.Port == 81 {
 		return health.Result{Error: "refused"}
 	}

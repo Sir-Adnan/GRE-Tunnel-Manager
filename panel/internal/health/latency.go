@@ -120,10 +120,10 @@ func (m *Monitor) Latency(owner, span string, now time.Time, loc *time.Location)
 					previous = p.R
 					continue
 				}
-				b := Bucket{Checks: 1, Sent: 100, Lost: 100}
+				b := Bucket{Checks: 1}
+				b.Sent, b.Lost = p.packets()
 				if p.R >= 0 {
 					b.OK, b.Sum, b.Max = 1, p.R, p.R
-					b.Lost = int(math.Round(p.L))
 					if p.J != nil {
 						b.Jitter, b.Pairs = *p.J, 1
 					} else if previous >= 0 && st.Kind != KindLink {

@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Choice, Address, TextField } from "@/components/shared";
+import { Settings2, Waypoints } from "lucide-react";
+import { FormSection } from "@/components/FormSection";
+import { TextField } from "@/components/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,9 +24,10 @@ import {
   protectionOf,
   type Protection,
 } from "@/features/connections/protection";
-import { freeIds, innerValid, maxMtu } from "./model";
+import { GreLinkFields, GreRoleCards, type GreRole } from "./GreLinkFields";
+import { addressValid, freeIds, innerValid, maxMtu } from "./model";
 import { DEFAULT_MTU } from "./mtu";
-import { MtuPicker } from "./MtuPicker";
+import { MtuSection } from "./MtuSection";
 
 /** One GRE tunnel on this server; the other end is set up on its server. */
 export function GreCreateDialog({
@@ -40,7 +43,7 @@ export function GreCreateDialog({
   const local = inventory.host.addresses.find((ip) => !ip.includes(":")) || "";
   const [gre, setGRE] = useState({
     id: freeIds(inventory.resources, 1)[0] ?? 1,
-    role: "kharej",
+    role: "kharej" as GreRole,
     remote: "",
     bind: local,
     mtu: DEFAULT_MTU,
@@ -74,6 +77,8 @@ export function GreCreateDialog({
       setBusy(false);
     }
   }
+  const usable =
+    addressValid(gre.bind) && addressValid(gre.remote) && innerValid(gre.inner);
   const summary = {
     id: gre.id,
     role: t(gre.role === "kharej" ? "greRoleKharej" : "greRoleIran"),
@@ -85,19 +90,10 @@ export function GreCreateDialog({
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && !busy && requestClose()}>
-        <DialogContent
-          closeLabel={t("close")}
-          scrollLayout="body"
-          className="dialog-shell sm:max-w-2xl"
-        >
+        <DialogContent closeLabel={t("close")} className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{t("greNewTitle")}</DialogTitle>
             <DialogDescription>{t("greHelp")}</DialogDescription>
-            <div className="flex flex-wrap gap-1">
-              {inventory.host.addresses.slice(0, 2).map((ip) => (
-                <Address key={ip}>{ip}</Address>
-              ))}
-            </div>
           </DialogHeader>
           <DialogBody key={review ? "review" : "form"}>
             {error && (
@@ -131,78 +127,76 @@ export function GreCreateDialog({
             ) : (
               <form
                 id="gre-form"
+                className="form-sections"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (!innerValid(gre.inner)) return;
-                  setReview(true);
+                  if (usable) setReview(true);
                 }}
               >
-                <FieldGroup columns>
-                  <TextField
-                    id="gre-id"
-                    label={t("tunnelID")}
-                    type="number"
-                    min={1}
-                    max={250}
-                    value={gre.id}
-                    onChange={(event) =>
-                      setGRE({ ...gre, id: Number(event.target.value) })
-                    }
-                    required
-                  />
-                  <Choice
+                <FormSection
+                  icon={<Waypoints />}
+                  title={t("greSectionEnds")}
+                  description={t("greSectionEndsHelp")}
+                >
+                  <GreRoleCards
                     id="gre-role"
-                    label={t("role")}
                     value={gre.role}
-                    choices={[
-                      { value: "kharej", label: t("greRoleKharej") },
-                      { value: "iran", label: t("greRoleIran") },
-                    ]}
                     onChange={(role) => setGRE({ ...gre, role })}
                   />
-                  <TextField
-                    id="gre-peer"
-                    label={t("peerIP")}
-                    dir="ltr"
-                    value={gre.remote}
-                    onChange={(event) =>
-                      setGRE({ ...gre, remote: event.target.value })
-                    }
-                    required
+                  <GreLinkFields
+                    id="gre"
+                    tunnel={gre.id}
+                    role={gre.role}
+                    bind={gre.bind}
+                    remote={gre.remote}
+                    addresses={inventory.host.addresses}
+                    onBind={(bind) => setGRE({ ...gre, bind })}
+                    onRemote={(remote) => setGRE({ ...gre, remote })}
                   />
-                  <TextField
-                    id="gre-bind"
-                    label={t("bind")}
-                    dir="ltr"
-                    value={gre.bind}
-                    onChange={(event) =>
-                      setGRE({ ...gre, bind: event.target.value })
-                    }
-                    required
-                  />
-                  <MtuPicker
-                    id="gre-mtu"
-                    className="sm:col-span-2"
-                    value={gre.mtu}
-                    max={maxMtu(gre.remote)}
-                    onChange={(mtu) => setGRE({ ...gre, mtu })}
-                  />
-                  <TextField
-                    id="gre-inner"
-                    label={t("greInner")}
-                    help={t("greInnerHelp")}
-                    optional
-                    dir="ltr"
-                    placeholder={`10.0.${gre.id}.0`}
-                    value={gre.inner}
-                    error={
-                      innerValid(gre.inner) ? undefined : t("greInnerInvalid")
-                    }
-                    onChange={(event) =>
-                      setGRE({ ...gre, inner: event.target.value.trim() })
-                    }
-                  />
-                </FieldGroup>
+                </FormSection>
+                <FormSection
+                  icon={<Settings2 />}
+                  title={t("greSectionInside")}
+                  description={t("greSectionInsideHelp")}
+                >
+                  <FieldGroup columns>
+                    <TextField
+                      id="gre-id"
+                      label={t("tunnelID")}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={250}
+                      value={gre.id || ""}
+                      onChange={(event) =>
+                        setGRE({ ...gre, id: Number(event.target.value) })
+                      }
+                      required
+                    />
+                    <TextField
+                      id="gre-inner"
+                      label={t("greInner")}
+                      help={t("greInnerHelp")}
+                      optional
+                      dir="ltr"
+                      placeholder={`10.0.${gre.id}.0`}
+                      value={gre.inner}
+                      error={
+                        innerValid(gre.inner) ? undefined : t("greInnerInvalid")
+                      }
+                      onChange={(event) =>
+                        setGRE({ ...gre, inner: event.target.value.trim() })
+                      }
+                    />
+                  </FieldGroup>
+                </FormSection>
+                <MtuSection
+                  description={t("greSectionMtuHelp")}
+                  id="gre-mtu"
+                  value={gre.mtu}
+                  max={maxMtu(gre.remote)}
+                  onChange={(mtu) => setGRE({ ...gre, mtu })}
+                />
               </form>
             )}
           </DialogBody>

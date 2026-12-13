@@ -112,13 +112,15 @@ func (h *Hub) CreateBatch(in BatchRequest) ([]PairView, error) {
 				return nil, e
 			}
 			r := PairRequest{ID: jobID, Kind: kind, Entrance: in.Entrance, Destination: exit.Node, ControlPort: exit.ControlPort, PublicPort: exit.PublicPort, LocalIP: in.LocalIP, LocalPort: in.LocalPort, Protocol: in.Protocol, Transport: in.Transport}
-			entrance, destination, e := reverseEnds(r, "pair-"+jobID[:16], h.now())
+			entrance, destination, e := reverseEnds(r, tunnelName(name, jobID), h.now())
 			if e != nil {
 				return nil, e
 			}
 			p.Steps[0].Spec = control.NodeSpec{Kind: kind, Reverse: entrance}
 			p.Steps[1].Spec = control.NodeSpec{Kind: kind, Reverse: destination}
 		}
+		// Both servers show the tunnel under this name.
+		p.Steps[0].Spec.Name, p.Steps[1].Spec.Name = displayName(exit.Name), displayName(exit.Name)
 		for _, s := range p.Steps {
 			if s.Spec.Validate() != nil {
 				return nil, problem("invalid_request", "Check the addresses, tunnel IDs (1–250) and MTU")
@@ -158,7 +160,7 @@ func (h *Hub) activate(next []pair) bool {
 			}
 		}
 		if code != "" {
-			p.State = "rolled_back"
+			p.State, p.Reason = "rolled_back", code
 			for j := range p.Steps {
 				p.Steps[j].Stage = "rollback"
 				p.Steps[j].Result = &control.NodeResult{ID: p.ID, Stage: "rollback", State: "rolled_back", Code: code}

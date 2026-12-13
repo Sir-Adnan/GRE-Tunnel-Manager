@@ -1,6 +1,6 @@
-# Connection profiles
+# Setup presets
 
-There are three setup presets per engine (21 total). Presets fill a draft; nothing changes until review and save. Existing connections retain their saved settings. Other supported transports, algorithms and limits remain in advanced controls.
+Every engine has three setup presets, and GRE has its MTU presets. Presets fill the form; nothing changes until you save. Existing connections retain their saved settings. Other supported transports, algorithms and limits remain in advanced controls.
 
 New HAProxy connections explicitly use `maxconn=0`, `server_maxconn=0`, `check_mode=off` and `log=off`: automatic sizing, no per-target cap, no active checks and no traffic logs. New Realm connections use `log=off`. The browser and Go API share `model/creation_defaults.json`. Explicit operator values win. Existing records retain saved values and absent-key semantics.
 
@@ -58,7 +58,7 @@ These profiles are verified against the upstream [Realm v2.9.6 configuration](ht
 | `ws_host` | `localhost` | Bounded ASCII WebSocket Host |
 | `ws_path` | `/` | Bounded ASCII WebSocket path |
 
-Use Advanced settings in the Realm form. Both sides must agree on the selected transport. A typical pair has `remote_transport=ws` on the entrance and `listen_transport=ws` on the destination, with matching Host/path. WS is **unencrypted**; use a trusted path or a separately configured secure transport. This milestone does not expose Realm's native TLS/WSS strings, insecure verification flags, raw transport directives or automatic peer setup.
+Use **Advanced settings** in the Realm form. Both sides must agree on the selected transport. A typical pair has `remote_transport=ws` on the entrance and `listen_transport=ws` on the destination, with matching Host/path. WS is **unencrypted**; use a trusted path or a separately configured secure transport. The adapter does not expose Realm's native TLS/WSS strings, insecure verification flags, raw transport directives or automatic peer setup.
 
 Extended profiles require the exact installed version 2.9.6. The official version output is `Realm 2.9.6 [features]`; case and trailing feature flags are handled. WebSocket additionally requires the binary's `[transport]` feature marker, so a slim/custom binary cannot silently ignore the transport option. Baseline installation still accepts existing Realm 2.x without replacing it, but unverified versions cannot use extended profiles.
 

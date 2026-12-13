@@ -27,7 +27,6 @@ export const maintenance = {
     "Start from a template. Every plan can run as a dry run first, so you can see what it would do.",
     "از یک الگو شروع کنید. هر برنامه را می‌توانید اول به‌صورت آزمایشی اجرا کنید تا ببینید چه کاری انجام می‌دهد.",
   ],
-  mxTemplates: ["Templates", "الگوها"],
   mxBlank: ["Blank plan", "برنامهٔ خالی"],
   tpl_nightlyRefresh: ["Nightly soft refresh", "به‌روزرسانی نرم شبانه"],
   tpl_nightlyRefreshHelp: [
@@ -124,7 +123,6 @@ export const maintenance = {
   ],
   mxWindowFrom: ["From", "از"],
   mxWindowTo: ["To", "تا"],
-  mxQuiet: ["Wait for quiet traffic", "انتظار برای ترافیک کم"],
   mxQuietHelp: [
     "Starts only when total server traffic is below this rate. 0 turns it off.",
     "فقط وقتی شروع می‌شود که کل ترافیک سرور کمتر از این مقدار باشد. 0 یعنی خاموش.",
@@ -162,7 +160,6 @@ export const maintenance = {
   ],
   mxEnabled: ["Plan enabled", "برنامه فعال"],
   mxSavePlan: ["Save plan", "ذخیرهٔ برنامه"],
-  mxSummary: ["Summary", "خلاصه"],
   summaryInterval: ["Every {n} h", "هر {n} ساعت"],
   summaryDaily: ["Every day at {times}", "هر روز ساعت {times}"],
   summaryWeekly: ["{days} at {times}", "{days} ساعت {times}"],
@@ -210,10 +207,6 @@ export const maintenance = {
     "This plan will reboot the server automatically. Save it?",
     "این برنامه سرور را خودکار ریبوت می‌کند. ذخیره شود؟",
   ],
-  mxQueued: [
-    "Queued; it starts within a few seconds.",
-    "در صف قرار گرفت؛ ظرف چند ثانیه شروع می‌شود.",
-  ],
   mxPendingNotice: ["{name} starts in {d}", "{name} تا {d} دیگر شروع می‌شود"],
   mxPendingQuiet: [
     "{name} is waiting for quiet traffic until {t}",
@@ -230,12 +223,7 @@ export const maintenance = {
     "برنامه‌های ری‌استارت برای nftables/iptables برای پاک کردن اتصال‌های ردیابی‌شده به ابزار conntrack (بستهٔ conntrack) نیاز دارند.",
   ],
   mxHistoryEmpty: ["No runs yet.", "هنوز اجرایی ثبت نشده است."],
-  mxPlan: ["Plan", "برنامه"],
-  mxTarget: ["Target", "هدف"],
   mxTrigger: ["Trigger", "عامل"],
-  mxResult: ["Result", "نتیجه"],
-  mxDetails: ["Details", "جزئیات"],
-  mxWhenCol: ["Time", "زمان"],
   reason_schedule: ["Schedule", "زمان‌بندی"],
   reason_manual: ["Manual", "دستی"],
   reason_health: ["Health", "سلامت"],

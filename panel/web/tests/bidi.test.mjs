@@ -33,6 +33,11 @@ test("placeholders are isolated; symbols and Persian text stay as they are", () 
     isolateRuns("سرور {name} آماده است"),
     `سرور ${first("{name}")} آماده است`,
   );
+  // A bracket that opens Persian text belongs to it, not to the Latin run before.
+  assert.equal(
+    isolateRuns("پورت UDP (روی هر دو سرور)"),
+    `پورت ${wrap("UDP")} (روی هر دو سرور)`,
+  );
   for (const text of ["خاموش · بعد از ریبوت", "می‌شود", "Plain English text."])
     assert.equal(
       isolateRuns(text),

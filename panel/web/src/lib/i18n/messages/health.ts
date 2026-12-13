@@ -50,7 +50,6 @@ export const health = {
   healthDegraded: ["Degraded", "کند یا ناقص"],
   healthDown: ["Down", "قطع"],
   healthUnknown: ["Not checked yet", "هنوز بررسی نشده"],
-  healthUptime24hDetail: ["Last 24 h: {v}", "24 ساعت اخیر: {v}"],
   healthLatency: ["Average latency", "میانگین تأخیر"],
   healthStatusTab: ["Status", "وضعیت"],
   healthOutagesTab: ["Outages", "قطعی‌ها"],
@@ -146,7 +145,6 @@ export const health = {
     "Kernel forwards (nftables/iptables) keep one entry per client connection. A full or slow table causes high ping and jitter that a reboot temporarily hides.",
     "فورواردهای هسته (nftables/iptables) برای هر اتصال کلاینت یک رکورد نگه می‌دارند. جدول پر یا کند باعث پینگ و جیتر بالا می‌شود که ریبوت فقط موقتاً پنهانش می‌کند.",
   ],
-  healthEntries: ["Entries", "رکوردها"],
   healthBuckets: ["Hash buckets", "سطل‌های هش"],
   healthEstablished: ["Idle TCP kept for", "نگهداری TCP بی‌ترافیک"],
   healthCpu: ["Server load", "فشار سرور"],
@@ -203,10 +201,6 @@ export const health = {
   healthFailoverExcluded: [
     "Destination {list} gets no new connections until it recovers.",
     "مقصد {list} تا زمان برگشت، اتصال جدید نمی‌گیرد.",
-  ],
-  healthFailoverRestored: [
-    "Every destination gets new connections again.",
-    "همهٔ مقصدها دوباره اتصال جدید می‌گیرند.",
   ],
   healthFailoverError: [
     "Failover could not change the rules: {e}",
@@ -290,6 +284,14 @@ export const health = {
   ],
 
   heroAllUp: ["All {n} paths are healthy", "هر {n} مسیر سالم است"],
+  hero_line_gateway: [
+    "This server's own line loses packets",
+    "خط خود این سرور بسته گم می‌کند",
+  ],
+  hero_line_network: [
+    "Every path from this server loses packets",
+    "همهٔ مسیرهای این سرور بسته گم می‌کنند",
+  ],
   heroWaiting: ["Waiting for the first checks", "در انتظار نخستین بررسی‌ها"],
   heroOneDown: [
     "{up} of {n} healthy; {name} is down",
@@ -316,6 +318,64 @@ export const health = {
   axisNow: ["now", "الان"],
 
   problemsTitle: ["Fix these first", "اول این‌ها را درست کنید"],
+  lineTitle: ["This server's line", "خط این سرور"],
+  lineGateway: [
+    "It loses packets before they leave the datacenter",
+    "بسته‌ها پیش از خروج از دیتاسنتر گم می‌شوند",
+  ],
+  lineGatewayHelp: [
+    "The first step, to the provider's gateway, already loses packets. The far servers are not the cause, so changing a tunnel or a destination does not help.",
+    "بسته‌ها در همان قدم اول، تا دروازهٔ دیتاسنتر، گم می‌شوند. مقصدها مقصر نیستند؛ پس عوض کردن تونل یا مقصد کمکی نمی‌کند.",
+  ],
+  lineNetwork: [
+    "Every path loses packets at the same time",
+    "همهٔ مسیرها هم‌زمان بسته گم می‌کنند",
+  ],
+  lineNetworkHelp: [
+    "Servers in different places lose packets together. What they share is this server and its provider's network, so look there first.",
+    "سرورهایی در جاهای مختلف با هم افت دارند. نقطهٔ مشترکشان همین سرور و شبکهٔ دیتاسنتر آن است؛ پس اول آنجا را ببینید.",
+  ],
+  lineHint_gateway: [
+    "This server's line loses packets before they leave the datacenter. The Status tab lists what you can do.",
+    "خط این سرور پیش از خروج از دیتاسنتر بسته گم می‌کند. کارهایی که می‌شود کرد در تب وضعیت آمده است.",
+  ],
+  lineHint_network: [
+    "Every path from this server loses packets. The Status tab lists what you can do.",
+    "همهٔ مسیرهای این سرور بسته گم می‌کنند. کارهایی که می‌شود کرد در تب وضعیت آمده است.",
+  ],
+  lineWhat: ["What can I do?", "چه کار کنم؟"],
+  lineAffected: ["Affected:", "روی این‌ها اثر دارد:"],
+  linePathLoss: ["Loss on the paths", "افت بسته در مسیرها"],
+  lineGatewayLoss: ["Loss to the gateway", "افت بسته تا دروازه"],
+  lineGatewayPing: ["Ping to the gateway", "پینگ تا دروازه"],
+  lineGatewayAddress: ["Gateway", "دروازه"],
+  linePeak: ["Highest speed in one direction", "بیشترین سرعت در یک جهت"],
+  lineAverage: ["Average speed", "میانگین سرعت"],
+  lineSilent: ["It does not answer pings", "به پینگ پاسخ نمی‌دهد"],
+  lineHelp: [
+    "The last hour between this server and its provider's gateway, the first step of every path. Loss here shows on all connections.",
+    "یک ساعت گذشتهٔ مسیر این سرور تا دروازهٔ دیتاسنتر؛ قدم اول همهٔ مسیرها. افت در اینجا روی همهٔ اتصال‌ها دیده می‌شود.",
+  ],
+  lineAdvice_port: [
+    "The busiest moments reach about {port}, so the server's port is probably full. Ask the provider for a faster port.",
+    "اوج سرعت به حدود {port} می‌رسد، پس پورت سرور احتمالاً پر شده است. از دیتاسنتر پورت سریع‌تر بخواهید.",
+  ],
+  lineAdvice_steal: [
+    "The provider's host takes processor time from this server (CPU steal). Ask to move the server to a quieter host.",
+    "میزبان دیتاسنتر بخشی از زمان پردازندهٔ این سرور را می‌گیرد (CPU steal). بخواهید سرور را به میزبان خلوت‌تری ببرند.",
+  ],
+  lineAdvice_queue: [
+    "The virtual network card has one queue, so one processor takes every packet. Ask the provider to turn on multiqueue.",
+    "کارت شبکهٔ مجازی فقط یک صف دارد و همهٔ بسته‌ها از یک هستهٔ پردازنده می‌گذرند. از دیتاسنتر بخواهید multiqueue را روشن کند.",
+  ],
+  lineAdvice_split: [
+    "Move some of the connections to a second server. Less traffic here means less loss for everyone.",
+    "بخشی از اتصال‌ها را به سرور دوم ببرید. ترافیک کمتر در اینجا یعنی افت کمتر برای همه.",
+  ],
+  lineAdvice_provider: [
+    "Send these figures to the provider: they come from inside its own network.",
+    "این عددها را برای دیتاسنتر بفرستید؛ مشکل در شبکهٔ خودشان دیده می‌شود.",
+  ],
   cause_engineMissing: ["Its engine is not installed", "موتور آن نصب نیست"],
   cause_engineMissingHelp: [
     "The service cannot start without it. Install the engine, then it starts by itself.",

@@ -117,6 +117,35 @@ gtm_guard_emit() {
     return 0
 }
 
+# Caller holds the lock. New connections split off SOURCE get its access list
+# and firewall opening before they start, so a restricted port never opens to
+# everyone. Also in the saved copy an unconfirmed change reverts to.
+gtm_guard_inherit() {
+    local source=$1 file line id
+    local -a rules=()
+    shift
+    gtm_guard_paths
+    for file in "$GTM_GUARD_FILE" "$GTM_GUARD_PREV"; do
+        [[ -f $file && ! -L $file ]] || continue
+        mapfile -t rules < <(grep -E "^(access|ufw)"$'\t'"$source"$'(\t|$)' "$file")
+        for line in ${rules[@]+"${rules[@]}"}; do
+            for id in "$@"; do printf '%s\n' "${line/$'\t'$source/$'\t'$id}" >> "$file" || return 1; done
+        done
+    done
+}
+
+# Undoes gtm_guard_inherit after a failed change.
+gtm_guard_forget() {
+    local file tmp pattern
+    pattern=$(IFS='|'; printf '%s' "$*")
+    gtm_guard_paths
+    for file in "$GTM_GUARD_FILE" "$GTM_GUARD_PREV"; do
+        [[ -f $file && ! -L $file ]] || continue
+        tmp=$(mktemp "$file.XXXXXX") && chmod 600 "$tmp" || return 1
+        awk -v ids="^($pattern)$" -F '\t' '!(($1 == "access" || $1 == "ufw") && $2 ~ ids)' "$file" > "$tmp" && mv "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+    done
+}
+
 # Interfaces of the default routes (the uplinks abuse protection watches).
 gtm_guard_uplinks() {
     command -v ip >/dev/null 2>&1 || return 0

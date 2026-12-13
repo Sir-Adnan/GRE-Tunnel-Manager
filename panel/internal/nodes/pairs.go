@@ -142,6 +142,7 @@ func (h *Hub) CreatePair(in PairRequest) (PairView, error) {
 	if e != nil || existing != nil {
 		return deref(existing), e
 	}
+	shown := displayName(in.Name)
 	if in.Name == "" {
 		in.Name = in.Kind + "-" + in.ID[:8]
 	}
@@ -165,7 +166,7 @@ func (h *Hub) CreatePair(in PairRequest) (PairView, error) {
 		if e := h.reverseAgents(in.Kind, in.Entrance, in.Destination); e != nil {
 			return PairView{}, e
 		}
-		entrance, destination, e := reverseEnds(in, "pair-"+in.ID[:16], h.now())
+		entrance, destination, e := reverseEnds(in, tunnelName(in.Name, in.ID), h.now())
 		if e != nil {
 			return PairView{}, e
 		}
@@ -174,6 +175,7 @@ func (h *Hub) CreatePair(in PairRequest) (PairView, error) {
 	} else {
 		return PairView{}, problem("unsupported_kind", "Choose GRE, Backhaul, GOST, rathole or FRP")
 	}
+	p.Steps[0].Spec.Name, p.Steps[1].Spec.Name = shown, shown
 	return h.queue(p)
 }
 
@@ -195,6 +197,21 @@ func (h *Hub) Pairs() []PairView {
 	return out
 }
 func setStage(p *pair, i int, stage string) { p.Steps[i].Stage = stage; p.Steps[i].Result = nil }
+
+// blame records the first result that stopped the job, before the steps turn
+// to undoing it; a job that only ran out of time has no such result.
+func (p *pair) blame() {
+	if p.Reason != "" {
+		return
+	}
+	p.Reason = "expired"
+	for _, s := range p.Steps {
+		if s.Result != nil && one(s.Result.State, "failed", "unknown", "rolled_back") && s.Result.Code != "" {
+			p.Reason, p.ReasonNode = s.Result.Code, s.Node
+			return
+		}
+	}
+}
 func (h *Hub) advance(p *pair) {
 	if terminal(*p) {
 		return
@@ -211,6 +228,7 @@ func (h *Hub) advance(p *pair) {
 			}
 		}
 		if fail {
+			p.blame()
 			p.State = "rolling_back"
 			p.RecoveryUntil = now.Add(2 * time.Minute)
 			for i, s := range p.Steps {
@@ -317,13 +335,18 @@ type workRequest struct {
 	Result *control.NodeResult `json:"result,omitempty"`
 	// Lab is the Agent's Tunnel Lab responder state (v1.8.0+).
 	Lab *LabResponderState `json:"lab,omitempty"`
+	// Measured is the result of a lab measurement on this entrance (v1.8.1+),
+	// sent only after the Controller asked for one.
+	Measured *LabMeasurement `json:"measured,omitempty"`
 }
 type workReply struct {
 	Task *control.NodeTask `json:"task,omitempty"`
 	// Lab asks the Agent to start a responder; NextSeconds asks it to poll
 	// again sooner while a job or a trial is under way. Older Agents ignore both.
-	Lab         *LabOffer `json:"lab,omitempty"`
-	NextSeconds int       `json:"next_seconds,omitempty"`
+	Lab *LabOffer `json:"lab,omitempty"`
+	// Measure asks an entrance's Agent to measure a lab trial.
+	Measure     *LabMeasure `json:"measure,omitempty"`
+	NextSeconds int         `json:"next_seconds,omitempty"`
 }
 
 // Work is called only after mTLS authorization (or by the local worker). Each

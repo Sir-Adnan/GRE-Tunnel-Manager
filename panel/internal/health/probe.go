@@ -1,6 +1,7 @@
 package health
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
@@ -25,6 +26,8 @@ type Prober interface {
 type NetProber struct {
 	Timeout time.Duration
 	Burst   int
+	// Spacing separates the echoes of a burst; unset means burstSpacing.
+	Spacing time.Duration
 }
 
 // BurstPings is how many pings a monitoring round sends to one address;
@@ -55,7 +58,7 @@ func (p NetProber) Probe(ctx context.Context, t Target) Result {
 		}
 		return tcpProbe(ctx, netip.AddrPortFrom(address.Unmap(), uint16(t.Port)))
 	case KindICMP:
-		return icmpProbe(ctx, address.Unmap(), max(1, p.Burst), burstSpacing)
+		return icmpProbe(ctx, address.Unmap(), max(1, p.Burst), cmp.Or(p.Spacing, burstSpacing))
 	}
 	return Result{Error: "unsupported probe"}
 }
@@ -66,9 +69,26 @@ func tcpProbe(ctx context.Context, address netip.AddrPort) Result {
 	if e != nil {
 		return Result{Error: classify(e)}
 	}
-	rtt := time.Since(start)
+	elapsed := float64(time.Since(start).Microseconds()) / 1000
+	resent, measured := handshake(conn)
 	_ = conn.Close()
-	return Result{OK: true, RTT: float64(rtt.Microseconds()) / 1000}
+	return dialed(elapsed, resent, measured)
+}
+
+// dialed turns one handshake into a result. Every opening packet sent again is
+// a lost packet, not a slow path, so the waiting between tries is left out.
+func dialed(elapsed float64, resent int, measured float64) Result {
+	r := Result{OK: true, RTT: elapsed, Sent: 1 + max(0, resent), Lost: max(0, resent)}
+	if r.Lost == 0 {
+		return r
+	}
+	if measured > 0 {
+		r.RTT = min(elapsed, measured)
+	} else {
+		// No figure from the kernel: what is left of the last whole second.
+		r.RTT = math.Mod(elapsed, 1000)
+	}
+	return r
 }
 
 // classify maps network errors to short stable reasons for the interface.

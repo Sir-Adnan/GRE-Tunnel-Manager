@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Segmented } from "@/components/Segmented";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { hubExits } from "@/features/nodes/hub-model";
-import { HubConnectDialog } from "@/features/nodes/HubConnectDialog";
+import { ConnectDialog } from "@/features/nodes/connect/ConnectDialog";
 import type { Node } from "@/features/nodes/types";
 import { LabSetup } from "./LabSetup";
 import { LabRoute } from "./LabRoute";
@@ -21,7 +21,6 @@ import { LabLegend } from "./LabLegend";
 import {
   LAB_GOALS,
   labCovered,
-  labPairParam,
   labReady,
   labSecondsLeft,
   labSettled,
@@ -33,12 +32,11 @@ import {
 
 /**
  * The Tunnel Lab page: choose exits and methods, watch the trials, then build
- * the best one through the hub or take it to the two-server form.
+ * the best one with the New tunnel form.
  */
 export function TunnelLab({ nodes }: { nodes: Node[] }) {
   const t = useT();
   const { updateParams } = usePanelRoute();
-  const exits = useMemo(() => hubExits(nodes), [nodes]);
   const names = useMemo(
     () => new Map(nodes.map((n) => [n.id, n.name])),
     [nodes],
@@ -56,6 +54,8 @@ export function TunnelLab({ nodes }: { nodes: Node[] }) {
     nodes: string[];
   }>();
   const running = lab?.state === "running";
+  // Two servers that both know the lab can try methods between them.
+  const possible = hubExits(nodes).some(labReady);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -100,16 +100,10 @@ export function TunnelLab({ nodes }: { nodes: Node[] }) {
   const left = lab ? labSecondsLeft(lab) : 0;
   const build = (result: LabResult, on: string[]) =>
     setBuilding({ result, nodes: on });
-  const manual = (result: LabResult) =>
-    updateParams({
-      tab: "pairs",
-      pair: labPairParam(result, lab!.control_port),
-    });
-
   return (
     <div className="lab">
       <header className="lab-intro">
-        <span className="hub-center-icon" aria-hidden>
+        <span className="lab-intro-icon" aria-hidden>
           <FlaskConical />
         </span>
         <div className="min-w-0 flex-1">
@@ -129,10 +123,9 @@ export function TunnelLab({ nodes }: { nodes: Node[] }) {
         </Alert>
       )}
       {asking &&
-        (exits.some(labReady) ? (
+        (possible ? (
           <LabSetup
             nodes={nodes}
-            exits={exits}
             onStarted={(started) => {
               setLab(started);
               setSetup(false);
@@ -149,8 +142,8 @@ export function TunnelLab({ nodes }: { nodes: Node[] }) {
               <p>{t("labEmptyHelp")}</p>
             </div>
             <div>
-              <Button onClick={() => updateParams({ tab: "hub" })}>
-                {t("labGoHub")}
+              <Button onClick={() => updateParams({ tab: "" })}>
+                {t("labGoServers")}
               </Button>
             </div>
           </section>
@@ -161,7 +154,7 @@ export function TunnelLab({ nodes }: { nodes: Node[] }) {
             <LabRoute
               lab={lab}
               goal={goal}
-              entrance={nodes.find((n) => n.local)?.name || "—"}
+              entrance={names.get(lab.entrance) || "—"}
               names={names}
             />
             {running ? (
@@ -253,7 +246,6 @@ export function TunnelLab({ nodes }: { nodes: Node[] }) {
             nodes={covered}
             goal={goal}
             onBuild={build}
-            onManual={manual}
           />
           <LabLegend />
           {shown ? (
@@ -264,7 +256,6 @@ export function TunnelLab({ nodes }: { nodes: Node[] }) {
               open={open}
               onOpen={setOpen}
               onBuild={build}
-              onManual={manual}
             />
           ) : (
             <LabMatrix
@@ -281,14 +272,15 @@ export function TunnelLab({ nodes }: { nodes: Node[] }) {
         </>
       )}
       {building && (
-        <HubConnectDialog
+        <ConnectDialog
           nodes={nodes}
-          exits={exits.filter((e) => building.nodes.includes(e.node.id))}
+          entrance={lab!.entrance}
+          exits={building.nodes}
           start={labStart(building.result, lab!.control_port)}
           onStarted={(count) => {
             setBuilding(undefined);
             toast.success(t("hubBatchStarted").replace("{n}", String(count)));
-            updateParams({ tab: "hub" });
+            updateParams({ tab: "links" });
           }}
           onClose={() => setBuilding(undefined)}
         />

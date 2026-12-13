@@ -18,7 +18,7 @@
 | [Web panel](WEB-PANEL.md) | What each part of the panel does: security, updates, connections, health, notifications |
 | [HTTPS and certificates](HTTPS.md) | Built-in Let's Encrypt for a domain or IP (port 80 or Cloudflare DNS), automatic renewal, Certbot/acme.sh hooks, self-signed |
 | [Nodes and Agents](NODES.md) | Local-only operation, Controller setup and enrollment |
-| [Connect two servers](PAIRED-CONNECTIONS.md) | Coordinated GRE and reverse-tunnel setup (Backhaul, GOST, rathole, FRP) and failure recovery |
+| [Tunnels between servers](PAIRED-CONNECTIONS.md) | Making, editing and removing GRE and reverse tunnels (Backhaul, GOST, rathole, FRP) on two servers at once, the Lab and failure recovery |
 | [Operations](OPERATIONS.md) | Validation, backups, restoration and deployment checks |
 | [Backup and restore](BACKUP-RESTORE.md) | Encrypted portable recovery, fresh-server migration and optional accounting |
 | [Removal](REMOVAL.md) | Reference: what panel removal checks, removes and keeps (the short version is in [Install](INSTALL.md#remove)), and retiring v13.x forwards, Simple GRE and old tuning files |

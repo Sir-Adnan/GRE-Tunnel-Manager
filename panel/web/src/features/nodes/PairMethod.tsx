@@ -25,11 +25,14 @@ import type { Node } from "./types";
 export function PairMethodCards({
   name,
   value,
+  kinds = PAIR_KINDS,
   servers,
   onChange,
 }: {
   name: string;
   value: PairKind;
+  /** The methods offered; all of them by default. */
+  kinds?: PairKind[];
   servers: (Node | undefined)[];
   onChange: (kind: PairKind) => void;
 }) {
@@ -39,8 +42,8 @@ export function PairMethodCards({
       name={name}
       label={t("pairMethod")}
       value={value}
-      columns={3}
-      options={PAIR_KINDS.map((kind) => {
+      columns={kinds.length > 4 ? 3 : 4}
+      options={kinds.map((kind) => {
         const old = outdatedFor(kind, servers);
         const absent = missingOn(kind, servers);
         return {

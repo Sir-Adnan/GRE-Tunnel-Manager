@@ -98,7 +98,7 @@ func stageOf(w workReply) string {
 }
 
 func TestLabTriesEachMethodAndRemovesIt(t *testing.T) {
-	f, in := reversePairFixture(t, "1.8.0", "rathole", "noise", "tcp")
+	f, in := reversePairFixture(t, LabVersion, "rathole", "noise", "tcp")
 	measured := []string{}
 	f.h.labSimulate = func(r LabResult) (LabMetrics, error) {
 		measured = append(measured, r.Candidate)
@@ -119,7 +119,7 @@ func TestLabTriesEachMethodAndRemovesIt(t *testing.T) {
 	for _, bad := range []func(*LabRequest){
 		func(r *LabRequest) { r.Candidates = []string{"ssh"} },
 		func(r *LabRequest) { r.GREID = 0 },
-		func(r *LabRequest) { r.Entrance = in.Destination },
+		func(r *LabRequest) { r.Entrance = in.Destination }, // the only exit too
 		func(r *LabRequest) { r.ControlPort = 0 },
 		func(r *LabRequest) { r.Candidates = []string{"gre", "gre"} },
 	} {
@@ -170,12 +170,12 @@ func TestLabTriesEachMethodAndRemovesIt(t *testing.T) {
 }
 
 func TestLabCancelRollsBackAndNeedsCurrentAgents(t *testing.T) {
-	f, in := reversePairFixture(t, "1.7.1", "rathole", "noise", "tcp")
+	f, in := reversePairFixture(t, "1.8.0", "rathole", "noise", "tcp")
 	req := LabRequest{ID: strings.Repeat("d", 32), Entrance: in.Entrance, Destinations: []NodeChoice{in.Destination}, Candidates: []string{"rathole:plain"}, ControlPort: 443}
 	if _, e := f.h.StartLab(req); e == nil || problemCode(e) != "agent_outdated" {
 		t.Fatal(e)
 	}
-	f, in = reversePairFixture(t, "1.8.0", "rathole", "noise", "tcp")
+	f, in = reversePairFixture(t, LabVersion, "rathole", "noise", "tcp")
 	req.Destinations = []NodeChoice{in.Destination}
 	req.Candidates = []string{"rathole:plain", "frp:tcp"}
 	if _, e := f.h.StartLab(req); e != nil {
@@ -209,12 +209,12 @@ func TestLabOfferRidesOnWork(t *testing.T) {
 	offer := LabOffer{ID: strings.Repeat("a", 32), Address: "127.0.0.1", Port: 30000, Token: strings.Repeat("b", 64)}
 	h.labOffers["n"] = &labOffer{offer: offer}
 	out := workReply{}
-	h.labAckLocked("n", nil, &out)
+	h.labAckLocked("n", workRequest{}, &out)
 	if out.Lab == nil || out.NextSeconds != 1 {
 		t.Fatal(out)
 	}
 	out = workReply{}
-	h.labAckLocked("n", &LabResponderState{ID: offer.ID, State: "listening"}, &out)
+	h.labAckLocked("n", workRequest{Lab: &LabResponderState{ID: offer.ID, State: "listening"}}, &out)
 	if out.Lab != nil || h.labOffers["n"].state.State != "listening" {
 		t.Fatal("offer sent twice or state lost")
 	}

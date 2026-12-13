@@ -159,6 +159,7 @@ gtm_reverse_readdress() {
         [[ -n $bin ]] && "$bin" verify -c "$file.tmp" >/dev/null || { rm -f "$file.tmp"; gtm_error "$id: the new configuration did not verify."; return 1; }
     fi
     systemctl is-active --quiet "$id" && active=1
+    [[ ! -f $GTM_SERVICE_DIR/$id.service ]] || gtm_reverse_snapshot "$id" readdress || { rm -f "$file.tmp"; gtm_error "$id could not be saved for restore; nothing was changed."; return 1; }
     mv "$file.tmp" "$file" || { rm -f "$file.tmp"; return 1; }
     if ((active == 0)); then return 0; fi
     if systemctl restart "$id"; then

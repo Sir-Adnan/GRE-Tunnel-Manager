@@ -21,7 +21,7 @@ The `.gtm-backup` file contains managed configuration data, not an operating-sys
 | Connection allocation | The monotonic connection counter |
 | Domain DNS policies | Refresh interval and all/first mode for referenced names, including disabled connections; addresses resolve again on activation |
 | On/off state | Which forwards were enabled and which tunnels ran or were set to start at boot, so a restore can turn the same ones on |
-| Panel settings | Health monitoring, alert channels with their tokens, maintenance plans, the snapshot schedule and the order of the connections list |
+| Panel settings | Health monitoring, alert channels with their tokens, maintenance plans, the snapshot schedule, the order of every list and the dashboard layout |
 | Optional accounting | Saved totals, cycle baselines, labels, quotas and bounded histories |
 
 Export stops when it encounters unsupported custom GRE commands or reverse configuration. It also rejects drift between enabled relay records and existing generated files. Resolve that drift or retain a separate manual copy; an incomplete backup must not be presented as complete. The backup captures the last saved traffic sample, not bytes still in live kernel counters.
@@ -54,7 +54,7 @@ Peer and destination addresses are under their own heading, because they change 
 | GRE tunnels, then reverse tunnels | Started and enabled at boot; each must still be running two seconds later |
 | Forwards | Enabled together; if that fails, one by one, so one bad forward does not hold back the rest |
 | Traffic collection | Continues from the saved totals if it was on |
-| Monitoring and plans | Health checks, alerts, maintenance plans, snapshot schedule and list order |
+| Monitoring and plans | Health checks, alerts, maintenance plans, snapshot schedule, list order and dashboard layout |
 
 Progress is live and continues on the server if the page is closed; reopening the Restore tab shows it again. Items that were off in the backup stay off. A failed item keeps its reason and never stops the others; **Try failed items again** repeats only what is not running. With *Turn everything on* switched off, all items stay off and **Turn everything on** appears in the report. This report is kept until the panel service restarts; afterwards, use each item's own page.
 

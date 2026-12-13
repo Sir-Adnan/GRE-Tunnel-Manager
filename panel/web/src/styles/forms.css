@@ -1,9 +1,5 @@
 /* Dialogs and the connection editor. Touch sizes follow the 44 px minimum on phones. */
 @layer components {
-  .dialog-shell {
-    @apply flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden;
-    box-shadow: var(--elevation-3);
-  }
   .connection-editor {
     gap: 1rem;
   }
@@ -78,10 +74,6 @@
   [data-button][data-size="icon"] {
     min-width: 44px;
   }
-  .dialog-shell {
-    max-width: calc(100% - 1rem);
-    max-height: calc(100dvh - 1rem);
-  }
   .review-grid {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.5rem;
@@ -106,7 +98,9 @@
   .form-step-button {
     @apply flex items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default;
   }
-  .form-steps li[data-state="done"] .form-step-button {
+  .form-steps
+    li:is([data-state="done"], [data-state="open"])
+    .form-step-button {
     @apply cursor-pointer hover:text-foreground;
   }
   .connection-editor-grid {
@@ -230,10 +224,6 @@
   }
   .form-sections {
     @apply flex min-w-0 flex-col gap-4;
-  }
-  /* The short form shows several steps, each with its own stack. */
-  .form-sections + .form-sections {
-    @apply mt-4;
   }
   .form-section .review-block {
     @apply border-0 bg-transparent p-0;
@@ -614,6 +604,8 @@
   }
   .form-step-index {
     flex-shrink: 0;
+  }
+  .form-steps li:not([data-state="current"]) .form-step-index {
     background: var(--background);
   }
   .form-step-label {
@@ -626,11 +618,6 @@
   }
   .connection-editor-footer > :first-child > p {
     display: none;
-  }
-  .dialog-shell {
-    max-height: calc(
-      100dvh - max(1rem, env(safe-area-inset-top)) - env(safe-area-inset-bottom)
-    );
   }
   .dns-textarea,
   textarea {
@@ -817,7 +804,17 @@
   /* The GRE MTU field (features/gre/MtuPicker): measured presets, a custom
      value, a scale with the best measured band and a note. */
   .mtu-picker {
-    @apply gap-2.5;
+    @apply gap-3;
+    container-type: inline-size;
+  }
+  /* The exact value beside its scale; one above the other where it is narrow. */
+  .mtu-tune {
+    @apply grid items-center gap-x-6 gap-y-3 rounded-xl border bg-background px-4 py-3;
+  }
+  @container (min-width: 34rem) {
+    .mtu-tune {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
   }
   /* The shared card picker (components/OptionCards): MTU presets, engines,
      connection presets, transports and wizard scenarios. */
@@ -1015,6 +1012,13 @@
   .peer-settings-head > .min-w-0 {
     @apply basis-48;
   }
+  /* Short values: name and value stay on one line on phones too. */
+  .peer-settings .review-grid {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .peer-settings .review-grid dd {
+    @apply mb-0;
+  }
   .peer-settings-notes {
     @apply flex list-disc flex-col gap-1 ps-5 text-xs leading-relaxed text-muted-foreground;
   }
@@ -1028,99 +1032,6 @@
   .guide-why > svg {
     @apply mt-0.5 size-4 shrink-0;
     color: var(--warning-text);
-  }
-}
-
-@layer components {
-  /* The review of a two-server tunnel: entrance, the method on the wire,
-     destination. Left to right in both languages, like the topology. */
-  .pair-review-route {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: 0.75rem;
-  }
-  .pair-review-end {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 0.25rem;
-    border: 1px solid var(--surface-line, var(--border));
-    border-radius: var(--radius-lg, 0.75rem);
-    padding: var(--card-pad-sm, 0.75rem);
-  }
-  .pair-review-wire {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 4.5rem;
-    height: 2.25rem;
-    color: var(--primary);
-  }
-  .pair-review-wire::before {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    top: calc(50% - 1px);
-    height: 2px;
-    background: repeating-linear-gradient(
-      90deg,
-      color-mix(in oklab, var(--primary) 60%, transparent) 0 6px,
-      transparent 6px 12px
-    );
-    background-size: 12px 2px;
-    animation: pair-wire 0.9s linear infinite;
-  }
-  .pair-review-wire > svg {
-    position: relative;
-    z-index: 1;
-    width: 2rem;
-    height: 2rem;
-    padding: 0.4rem;
-    border-radius: 999px;
-    background: var(--background);
-    box-shadow: 0 0 0 1px var(--surface-line, var(--border));
-  }
-  /* The dashes flow from the entrance toward the destination. */
-  @keyframes pair-wire {
-    to {
-      background-position: 12px 0;
-    }
-  }
-  @media (max-width: 30rem) {
-    .pair-review-route {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .pair-review-wire {
-      justify-self: center;
-      width: 2.25rem;
-      height: 3rem;
-    }
-    .pair-review-wire::before {
-      inset-inline: auto;
-      left: calc(50% - 1px);
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      height: auto;
-      background: repeating-linear-gradient(
-        180deg,
-        color-mix(in oklab, var(--primary) 60%, transparent) 0 6px,
-        transparent 6px 12px
-      );
-      background-size: 2px 12px;
-      animation-name: pair-wire-down;
-    }
-  }
-  @keyframes pair-wire-down {
-    to {
-      background-position: 0 12px;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pair-review-wire::before {
-      animation: none;
-    }
   }
 }
 

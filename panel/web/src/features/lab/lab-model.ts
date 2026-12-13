@@ -7,10 +7,16 @@ import {
   transportLabel,
   transportsOf,
 } from "../reverse/engines.ts";
-import { atLeast, type HubExit } from "../nodes/hub-model.ts";
+import {
+  atLeast,
+  freePorts,
+  listeningPorts,
+  type HubExit,
+} from "../nodes/hub-model.ts";
+import type { Node } from "../nodes/types";
 
-/** First Agent release with the lab's responder (nodes.LabVersion). */
-export const LAB_VERSION = "1.8.0";
+/** First Agent release that takes part in the lab (nodes.LabVersion). */
+export const LAB_VERSION = "1.8.1";
 /** Exits one lab can try (nodes.maxLabNodes). */
 export const LAB_NODES_MAX = 4;
 /** A typical trial: set up, measure about 14 seconds, remove. */
@@ -62,6 +68,8 @@ export type Lab = {
   updated: string;
   control_port: number;
   gre_id?: number;
+  /** The server users connect to; every measurement runs there. */
+  entrance: string;
   nodes: string[];
   results: LabResult[];
 };
@@ -126,9 +134,18 @@ export function labTransport(candidate: string): string {
   return transport ? transportLabel(engine, transport) : "";
 }
 
+/** A server's Agent knows the lab; this panel's own server always does. */
+export const labKnows = (node: Node) =>
+  node.local || atLeast(node.version, LAB_VERSION);
+
 /** An exit the lab can use now: online, operable and with a current Agent. */
-export const labReady = (exit: HubExit) =>
-  exit.operable && atLeast(exit.node.version, LAB_VERSION);
+export const labReady = (exit: HubExit) => exit.operable && labKnows(exit.node);
+
+/** Who opens the link: exits dial in, the entrance dials out, or GRE's both. */
+export function labDirection(candidate: string): "in" | "out" | "both" {
+  if (candidate === "direct") return "out";
+  return candidate === "gre" ? "both" : "in";
+}
 
 export const labActive = (r: LabResult) =>
   r.state === "setup" || r.state === "measuring" || r.state === "cleanup";
@@ -400,11 +417,9 @@ export function labDirect(
 }
 
 const LAB_PORTS = [7000, 7443, 8443, 2083, 2096, 9443];
-/** A control port nothing on this server listens on, as far as it reports. */
-export function freeLabPort(resources: { port?: number }[]): number {
-  const used = new Set(resources.map((r) => r.port));
-  return LAB_PORTS.find((p) => !used.has(p)) ?? 17000;
-}
+/** A control port nothing on the entrance listens on, as far as it reports. */
+export const freeLabPort = (entrance?: Node) =>
+  freePorts(listeningPorts(entrance), LAB_PORTS, 1);
 
 /** A lab method as a form start: kind, transport and what it carried. */
 export function labStart(result: LabResult, controlPort: number) {
@@ -416,16 +431,4 @@ export function labStart(result: LabResult, controlPort: number) {
         protocol: result.protocol,
         controlPort,
       };
-}
-
-/** The same start in the address of the two-server form (parseStart). */
-export function labPairParam(result: LabResult, controlPort: number): string {
-  return [
-    result.kind,
-    "",
-    result.protocol,
-    result.transport ?? "",
-    result.node,
-    controlPort,
-  ].join(":");
 }

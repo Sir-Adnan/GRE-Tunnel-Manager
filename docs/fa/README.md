@@ -19,6 +19,6 @@
 
 ## راهنماهای بیشتر (انگلیسی)
 
-[نود و ایجنت](../NODES.md) · [اتصال دو سرور با نودها](../PAIRED-CONNECTIONS.md) · [آی‌پی‌ها](../IP-ADDRESSES.md) · [سلامت و نگهداری](../HEALTH-AND-MAINTENANCE.md) · [پایش و اعلان](../MONITORING.md) · [ثبت ترافیک](../TRAFFIC-ACCOUNTING.md) · [بکاپ و بازیابی](../BACKUP-RESTORE.md) · [بهینه‌سازی](../OPTIMIZATION.md) · [HAProxy](../HAPROXY.md) · [خط فرمان](../COMMAND-LINE.md) · [تغییرات نسخه‌ها](../CHANGELOG.md)
+[نود و ایجنت](../NODES.md) · [تونل‌های بین سرورها](../PAIRED-CONNECTIONS.md) · [آی‌پی‌ها](../IP-ADDRESSES.md) · [سلامت و نگهداری](../HEALTH-AND-MAINTENANCE.md) · [پایش و اعلان](../MONITORING.md) · [ثبت ترافیک](../TRAFFIC-ACCOUNTING.md) · [بکاپ و بازیابی](../BACKUP-RESTORE.md) · [بهینه‌سازی](../OPTIMIZATION.md) · [HAProxy](../HAPROXY.md) · [خط فرمان](../COMMAND-LINE.md) · [تغییرات نسخه‌ها](../CHANGELOG.md)
 
 </div>

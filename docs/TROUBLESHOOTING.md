@@ -61,6 +61,14 @@ Videos keep playing but new requests (comments, messages) hang until the client 
 
 A relay or VPN through a server in Iran connects and download works, but uploads and large requests hang. On routes measured for these guides, TCP connections that the Iran server opened to a foreign server were cut after 40–100 KB of upload, whatever they carried and on port 443 too; connections opened by the foreign server and GRE were not. Use GRE, or a reverse tunnel in which the foreign server is the destination and connects to Iran. See [Scenarios](SCENARIOS.md#upload-from-iran-is-cut-on-direct-tunnels).
 
+## Every connection shows packet loss
+
+When Health shows **This server's line**, packets are lost between this server and its provider, and changing a tunnel, an engine or a destination does not help. Open **What can I do?** on that card. In short:
+
+1. Send the figures to the provider. Ask for a faster port, a quieter host (when CPU steal is high) and multiqueue on the virtual network card.
+2. Less traffic means less loss: move some connections to a second server. **Backup & restore** copies the setup.
+3. Prefer a separate name for each server. Two addresses behind one DNS name have no health check, so users keep reaching a server that is down until the record is changed. A proxied (orange cloud) Cloudflare record carries only web ports.
+
 ## Still stuck
 
 `sudo bash /usr/local/lib/gre-manager/manager.sh --doctor` runs read-only checks. Open an issue with its output and `sudo gtm status --json`. Both contain addresses, so review them before you post.

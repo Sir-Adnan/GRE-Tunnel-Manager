@@ -71,6 +71,10 @@ export type Resource = {
   /** Reverse: the port its two ends meet on, and what carries it. */
   control?: number;
   transport?: string;
+  /** Reverse: the service it ends at, on the end that sets it. */
+  target?: string;
+  /** Reverse destination: the entrance's public port, when it knows it. */
+  public?: number;
   /** Start-at-boot state of the unit. */
   boot?: "enabled" | "disabled";
 };
@@ -177,6 +181,8 @@ export type Metrics = {
   error?: string;
   revision: number;
   policies?: Record<string, TrafficPolicy>;
+  /** The last name of everything counted, also after it was removed. */
+  known?: Record<string, { name: string; engine: string; port?: string }>;
   forecasts?: Record<string, QuotaForecast>;
   history?: Record<
     string,

@@ -1,22 +1,22 @@
-// One connection in a side panel (a bottom sheet on phones), so the list
-// stays in view and the arrows walk through it.
+// One connection in a dialog (a bottom sheet on phones); the arrows in its
+// header walk through the list behind it.
 import { lazy, Suspense, useContext } from "react";
 import { ChevronDown, ChevronUp, Code2, CopyPlus, Pencil } from "lucide-react";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ActionButton, HelpTip } from "@/components/help";
 import { EngineGlyph } from "@/components/shared";
 import { CopyButton } from "@/components/CopyButton";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { focusContainer } from "@/lib/focus";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { engineName } from "@/lib/format";
@@ -65,30 +65,27 @@ export function ConnectionDetails({
 }) {
   const t = useT(),
     locale = useContext(LocaleContext);
-  const mobile = useIsMobile();
   const { params, updateParams, navigate } = usePanelRoute();
   const detail = params.get("detail");
   const tab =
     detail === "destinations" || detail === "check" ? detail : "summary";
   return (
-    <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side={mobile ? "bottom" : locale === "fa" ? "left" : "right"}
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
         closeLabel={t("close")}
-        className="gap-0 data-[side=bottom]:max-h-[92dvh] data-[side=bottom]:rounded-t-2xl data-[side=left]:w-full data-[side=left]:sm:max-w-[30rem] data-[side=right]:w-full data-[side=right]:sm:max-w-[30rem]"
-        dir={locale === "fa" ? "rtl" : "ltr"}
+        className="dialog-steady sm:max-w-3xl"
         onOpenAutoFocus={focusContainer}
       >
-        <SheetHeader className="flex-row items-center gap-3 border-b py-4 ps-5 pe-14">
+        <DialogHeader className="connection-panel-head">
           <StatusChip tone={tone} />
           <div className="min-w-0 flex-1">
-            <SheetTitle className="truncate">
+            <DialogTitle className="truncate">
               <bdi>{row.name}</bdi>
-            </SheetTitle>
-            <SheetDescription className="flex items-center gap-1.5 text-xs">
+            </DialogTitle>
+            <DialogDescription className="flex items-center gap-1.5 text-xs">
               <EngineGlyph engine={row.engine} className="size-3.5" />
               <bdi>{engineName(row.engine)}</bdi> · <bdi>{row.id}</bdi>
-            </SheetDescription>
+            </DialogDescription>
           </div>
           {(onStep.previous || onStep.next) && (
             <div className="connection-panel-steps">
@@ -112,9 +109,9 @@ export function ConnectionDetails({
               </ActionButton>
             </div>
           )}
-        </SheetHeader>
-        <div className="connection-panel-body" key={row.id}>
-          <RouteLine connection={row} tone={tone} health={health} speed />
+        </DialogHeader>
+        <DialogBody className="connection-panel-body" key={row.id}>
+          <RouteLine connection={row} tone={tone} health={health} speed full />
           <Tabs
             value={tab}
             onValueChange={(detail) => updateParams({ detail, saved: "" })}
@@ -175,24 +172,26 @@ export function ConnectionDetails({
               </ul>
             </TabsContent>
           </Tabs>
-        </div>
-        <SheetFooter className="mt-0 flex-row flex-wrap border-t pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <Button onClick={onEdit}>
-            <Pencil data-icon="inline-start" />
-            {t("edit")}
-          </Button>
-          {onDuplicate && (
-            <Button variant="outline" onClick={onDuplicate}>
-              <CopyPlus data-icon="inline-start" />
-              {t("duplicate")}
-            </Button>
-          )}
-          <Button variant="ghost" className="ms-auto" onClick={onConfig}>
+        </DialogBody>
+        <DialogFooter layout="summary">
+          <Button variant="ghost" onClick={onConfig}>
             <Code2 data-icon="inline-start" />
             {t("viewConfig")}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+          <div className="connection-panel-actions">
+            {onDuplicate && (
+              <Button variant="outline" onClick={onDuplicate}>
+                <CopyPlus data-icon="inline-start" />
+                {t("duplicate")}
+              </Button>
+            )}
+            <Button onClick={onEdit}>
+              <Pencil data-icon="inline-start" />
+              {t("edit")}
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

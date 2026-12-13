@@ -1,6 +1,8 @@
-// The hub view: this server in the middle, the Nodes around it as exits, and
-// the GRE tunnel each exit has to it. Framework-free so tests can run it.
+// Servers around an entrance: the Nodes it can reach as exits and the tunnels
+// between them. The entrance is this panel's server unless another one is
+// chosen. Framework-free so tests can run it.
 import type { Connection, Resource } from "../../lib/api";
+import { parseSpans, type Span } from "../../lib/ports.ts";
 import { pairAddress } from "./pair-address.ts";
 import type { Node } from "./types";
 
@@ -28,7 +30,7 @@ export type HubExit = {
   operable: boolean;
   /** The exit's Agent can change an MTU on both ends. */
   mtuReady: boolean;
-  /** Reverse tunnels from this server (entrance) to the exit (destination). */
+  /** Reverse tunnels from the entrance to the exit (destination). */
   reverse: { engine: string; name: string; port?: number }[];
 };
 
@@ -65,12 +67,46 @@ export function atLeast(version: string | undefined, minimum: string): boolean {
   return true;
 }
 
-/** Every remote, not revoked Node as an exit of the local server. */
-export function hubExits(nodes: Node[]): HubExit[] {
+/** A server that can make its end of a tunnel from here. */
+export const operable = (node: Node) =>
+  node.status === "online" && node.capabilities.includes("connections.pair.v1");
+
+/** Roles only an entrance's tunnel ends have, and roles only an exit's have. */
+const entranceRoles = ["iran", "entrance"];
+const exitRoles = ["kharej", "destination"];
+
+/**
+ * The server users connect to: the one whose tunnels already play that part,
+ * so a panel abroad proposes the joined server in Iran. Without any tunnel it
+ * is this panel's server.
+ */
+export function guessEntrance(nodes: Node[]): Node | undefined {
   const local = nodes.find((n) => n.local);
+  let best = local;
+  let most = 0;
+  for (const node of nodes) {
+    if (!operable(node)) continue;
+    const roles = (node.inventory?.resources ?? []).map((r) => r.role);
+    const votes =
+      roles.filter((r) => entranceRoles.includes(r)).length -
+      roles.filter((r) => exitRoles.includes(r)).length;
+    if (votes > most || (votes === most && votes > 0 && node.local)) {
+      best = node;
+      most = votes;
+    }
+  }
+  return best;
+}
+
+/** Every other, not revoked server as an exit of the entrance. */
+export function hubExits(
+  nodes: Node[],
+  entrance = nodes.find((n) => n.local),
+): HubExit[] {
+  const local = entrance;
   const localAddresses = addressesOf(local);
   return nodes
-    .filter((n) => !n.local && n.status !== "revoked")
+    .filter((n) => n.id !== entrance?.id && n.status !== "revoked")
     .map((node) => {
       const theirs = addressesOf(node);
       const tunnel = gres(local).find((r) => r.remote && theirs.has(r.remote));
@@ -90,10 +126,8 @@ export function hubExits(nodes: Node[]): HubExit[] {
         far,
         state,
         mismatch: !!(tunnel?.mtu && far?.mtu && tunnel.mtu !== far.mtu),
-        operable:
-          node.status === "online" &&
-          node.capabilities.includes("connections.pair.v1"),
-        mtuReady: atLeast(node.version, MTU_VERSION),
+        operable: operable(node),
+        mtuReady: node.local || atLeast(node.version, MTU_VERSION),
         // Both ends of a hub-made reverse tunnel carry the same name.
         reverse: (local?.inventory?.resources ?? [])
           .filter(
@@ -112,15 +146,13 @@ export function hubExits(nodes: Node[]): HubExit[] {
     });
 }
 
-/** COUNT tunnel IDs free on this server and on every chosen exit. */
+/** COUNT tunnel IDs free on every one of these servers. */
 export function freeHubIds(
-  nodes: Node[],
-  exits: Node[],
+  servers: (Node | undefined)[],
   count: number,
 ): number[] {
   const used = new Set<number>();
-  for (const node of [nodes.find((n) => n.local), ...exits])
-    for (const r of gres(node)) used.add(tunnelId(r));
+  for (const node of servers) for (const r of gres(node)) used.add(tunnelId(r));
   const out: number[] = [];
   for (let id = 1; id <= 250 && out.length < count; id++)
     if (!used.has(id)) out.push(id);
@@ -190,4 +222,34 @@ export function hubExitPorts(
     control: control + i,
     public: pub + i,
   }));
+}
+
+/** The ports a server already listens on, as far as its inventory says. */
+export function listeningPorts(node?: Node): Span[] {
+  const kernel = ["nftables", "iptables"];
+  return [
+    ...(node?.inventory?.resources ?? [])
+      .filter((r) => r.role !== "destination")
+      .flatMap((r) => [r.port, r.control])
+      .filter((p): p is number => !!p)
+      .map((p) => ({ first: p, last: p })),
+    ...(node?.inventory?.connections ?? []).flatMap((c) =>
+      c.enabled ? parseSpans(c.ports, kernel.includes(c.engine)).spans : [],
+    ),
+  ];
+}
+
+/** Whether any of COUNT ports from FIRST is taken. */
+export const portsTaken = (used: Span[], first: number, count: number) =>
+  used.some((s) => s.first < first + count && first <= s.last);
+
+/** The first start in CANDIDATES with COUNT free ports after it. */
+export function freePorts(
+  used: Span[],
+  candidates: number[],
+  count: number,
+): number {
+  return (
+    candidates.find((first) => !portsTaken(used, first, count)) ?? candidates[0]
+  );
 }

@@ -1,55 +1,64 @@
-/* GRE tunnels: card details, bulk-create preview, restore points and the
-   forwards that depend on a tunnel. Logical properties keep RTL and LTR alike. */
+/* Tunnels: the GRE forms, bulk-create preview, restore points, details and the
+   connections that depend on a tunnel. Logical properties keep RTL and LTR alike. */
 @layer components {
-  .gre-details {
-    @apply flex min-w-0 flex-col gap-3;
+  /* The create and edit forms: two servers with the link between them
+     (GreLinkFields). The link is a wire across the gap; on a phone it runs
+     down between the two cards. */
+  .gre-link {
+    @apply grid min-w-0 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)];
   }
-  .gre-path {
-    @apply block text-sm font-medium break-words tabular-nums;
+  .gre-end {
+    @apply flex min-w-0 flex-col gap-3 rounded-xl border bg-background p-3.5;
   }
-  .gre-facts {
-    @apply flex flex-wrap justify-between gap-x-4 gap-y-2 text-xs;
+  .gre-end-head {
+    @apply flex min-w-0 items-center gap-2.5;
   }
-  .gre-facts > div {
-    @apply flex min-w-0 flex-col gap-0.5;
+  .gre-end-head strong {
+    @apply block text-sm leading-5 font-semibold;
   }
-  .gre-facts dt {
-    @apply text-muted-foreground;
+  .gre-end-head span > span {
+    @apply block truncate text-xs leading-5 text-muted-foreground;
   }
-  .gre-facts dd {
-    @apply break-words font-medium tabular-nums;
+  .gre-end-icon {
+    @apply grid size-9 shrink-0 place-items-center rounded-lg [&_svg]:size-4;
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
   }
-  /* Link quality from Health checks (GreQuality): latency, a line of recent checks, 24 h uptime and hours. */
-  .gre-quality {
-    @apply mt-4 flex min-w-0 flex-col gap-2 border-t pt-3 text-xs;
+  .gre-link-wire {
+    @apply flex flex-col items-center justify-center sm:flex-row;
   }
-  .gre-quality.is-empty {
-    @apply leading-5 text-muted-foreground;
+  .gre-link-wire::before,
+  .gre-link-wire::after {
+    content: "";
+    @apply h-2.5 w-0 sm:h-0 sm:w-3;
+    border: 1px dashed color-mix(in srgb, var(--primary) 55%, transparent);
   }
-  .gre-quality-head {
-    @apply flex min-w-0 items-center gap-3;
+  .gre-link-wire > span {
+    @apply inline-flex items-center gap-1.5 rounded-full border bg-popover px-2.5 text-xs leading-6 font-medium tabular-nums [&_svg]:size-3;
+    color: var(--primary-text);
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
   }
-  .gre-quality-head .sparkline {
-    @apply min-w-0 flex-1;
+  .address-picks {
+    @apply flex min-w-0 flex-wrap gap-1.5;
   }
-  .gre-quality-figures {
-    @apply ms-auto flex shrink-0 items-center gap-2 font-medium tabular-nums;
+  .address-picks > button {
+    @apply max-w-full cursor-pointer truncate rounded-md border border-dashed px-2 font-mono text-[11px] leading-6 text-muted-foreground transition-colors outline-none hover:border-solid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring;
   }
-  .gre-quality-uptime[data-tone="ok"] {
-    color: var(--success-text, inherit);
-  }
-  .gre-quality-uptime[data-tone="warn"] {
-    color: var(--warning-text, inherit);
-  }
-  .gre-quality-uptime[data-tone="bad"] {
-    color: var(--destructive);
-  }
+  /* Optional features: rows of one frame, each opening its own fields. */
   .gre-options {
-    @apply flex min-w-0 flex-col gap-4 rounded-lg p-4;
-    box-shadow: inset 0 0 0 1px var(--surface-line);
+    @apply flex min-w-0 flex-col divide-y rounded-xl border bg-background;
   }
-  .gre-options > legend {
-    @apply px-1 text-sm font-medium;
+  .gre-option-head {
+    @apply flex min-w-0 items-center gap-3 p-3.5;
+  }
+  .gre-option-title {
+    @apply flex items-center gap-1 text-sm font-medium;
+  }
+  .gre-option-head p {
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+  .gre-option-body {
+    @apply px-3.5 pb-3.5 sm:max-w-72 sm:ps-14;
   }
   .gre-bulk-list,
   .gre-dependents,
@@ -69,6 +78,78 @@
   .gre-dependents > li + li,
   .gre-points > li + li {
     border-block-start: 1px solid var(--surface-line);
+  }
+  /* Details: the tests side by side, the riders as a short list and the
+     settings as an even grid. */
+  .tunnel-tests {
+    @apply grid grid-cols-1 items-start gap-3 md:grid-cols-2;
+  }
+  .tunnel-riders {
+    @apply -mx-1.5 flex max-h-40 flex-col overflow-y-auto;
+  }
+  .tunnel-riders button {
+    @apply flex min-h-9 w-full min-w-0 items-center justify-between gap-3 rounded-md px-1.5 text-start text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .tunnel-riders bdi:last-child {
+    @apply shrink-0 text-xs text-muted-foreground;
+  }
+  .pulse-facts.is-even {
+    @apply grid-cols-2 sm:grid-cols-4 md:gap-x-6;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  }
+  /* A tunnel's far end may be words ("Other server") instead of an address. */
+  .route-address.route-words {
+    @apply font-sans;
+  }
+  /* Where both do not fit, the place gives way to the address. */
+  .tunnel-route .route-scope {
+    @apply flex items-baseline gap-x-1;
+  }
+  .route-place {
+    @apply min-w-0 truncate;
+  }
+  .route-detail {
+    @apply max-w-full min-w-0 shrink-0 truncate font-mono;
+  }
+  /* Two servers are longer than a port and a destination: the ends give way
+     to a wire that is always long enough for the answer time. */
+  .tunnel-route .route-track {
+    @variant route-row {
+      --from: calc(var(--route-from, 11rem) + var(--ends, 2.125rem));
+      --to: calc(var(--route-to, 11rem) + var(--ends, 2.125rem));
+      grid-template-columns:
+        minmax(0, var(--from)) minmax(var(--wire-min, 4.75rem), 1fr)
+        minmax(0, var(--to));
+    }
+  }
+  /* What an edit changes: each setting with its old and new value. */
+  .change-list {
+    @apply flex flex-col overflow-hidden rounded-xl border;
+  }
+  .change-list > li {
+    @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm;
+  }
+  .change-list > li + li {
+    border-block-start: 1px solid var(--surface-line);
+  }
+  .change-list > li > span {
+    @apply text-muted-foreground;
+  }
+  .change-list strong {
+    @apply flex min-w-0 flex-wrap items-center gap-2 font-medium [overflow-wrap:anywhere];
+  }
+  .change-list s {
+    @apply font-normal text-muted-foreground;
+  }
+  .change-list svg {
+    @apply size-3.5 shrink-0;
+    color: var(--primary-text);
+  }
+  .review-note {
+    @apply flex items-start gap-2.5 px-1 text-sm leading-6 text-muted-foreground [&_svg]:mt-1 [&_svg]:size-4 [&_svg]:shrink-0;
+  }
+  .review-note svg {
+    color: var(--primary-text);
   }
   .gre-confirm {
     @apply flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between;

@@ -1,5 +1,91 @@
 # Changelog
 
+## v1.8.1 — Servers on one page, tunnels edited on both ends, a full connection form
+
+Updating: `sudo gtm update` on every server. The Lab with a joined server in Iran, and changing a tunnel on both servers together, need Agent 1.8.1.
+
+### Reverse tunnels are tested and connected from abroad to Iran
+
+- **The Lab measures reverse methods correctly.** Two faults made every Backhaul, GOST, FRP and most rathole trials fail on real servers, so only the direct path and GRE had a result. The entrance connected to the exit's port instead of the tunnel's public port, and an upload ended in a way most engines do not pass on. All 26 reverse methods now measure through their real engine in the test container. A new tunnel also gets 20 seconds to connect before it counts as failed.
+- **Choose which server is in Iran.** The entrance can be this panel's server or a joined one, so a panel abroad tests and builds for the server in Iran. The panel proposes it from the tunnels you already have. Joined servers need Agent 1.8.1 for the Lab.
+- **Quick connect on the Reverse tunnels page** makes both ends at once: the Iran server, one or more servers abroad, the engine, the ports. Progress shows on the page, and a failed tunnel is undone on its own.
+- **A settings code for two separate panels.** The by-hand form gives one line to paste into the other server's panel; that end fills itself with the opposite role.
+- **One form for a tunnel on two servers**, whether you start from the server list, the Lab or Quick connect. It proposes ports that are free on the entrance and marks one that is taken. Tunnels are named after their exit instead of `pair-37e4…`.
+
+### Windows open in the centre, and the GRE forms are redrawn
+
+- **Every window opens in the centre on a computer**: connection details, notifications, firewall access, adding an IP and changing one used to slide in from the side. Phones keep the bottom sheet. Connection details have room for two columns.
+- **Windows move**: they rise into place and their parts follow; more content above or below fades at the edge. Reduced-motion settings turn this off.
+- **Editing a GRE tunnel scrolls again**, on computers and phones. Restore review and change password had the same fault; the cause is gone for all of them.
+- **The GRE forms are in order**: create, edit and add several show the two servers with the tunnel between them, then MTU and options in sections. The server's other addresses are one tap away, each error stands at its own field, and the scrollbar no longer covers the fields.
+- Numbers start at the left in both languages, like ports and addresses. Window buttons share one row on phones.
+- Brackets after a Latin word no longer change sides in Persian text, for example in **UDP port (same on both servers)**.
+
+### One full connection form, known destinations and a changeable engine
+
+- **A saved connection can change its engine**: HAProxy, Realm, nftables and iptables, in any direction, with all its destinations, their ports and shares. Changing the engine of a copy used to keep only the first destination. Name, history, quota and access rules stay too.
+- **A card says what the new engine does differently**: UDP that stops, the nearest balancing method, routing rules or a PROXY header that no longer apply, and who takes a dead destination out. **Undo** brings every setting back. A pool that moves from a relay to nftables or iptables gets automatic failover; one that moves to HAProxy gets its checks.
+- **A port range can move to HAProxy or Realm**: it becomes one connection per port (up to 32) in one change with one restore point. Adding ports to a saved connection works the same way; before, saving it failed. Access rules, the UFW opening and health choices apply to every part.
+- **New connection opens with every setting.** The short form and the templates are gone. A saved connection opens any step directly and can be saved from each.
+- **Quick pick** offers the destinations this server knows: GRE tunnels, joined servers and addresses used before. One tap adds one with its usual port; several make a pool.
+- A mapped range such as `2000-2003` to `3000-3003` works on HAProxy and Realm. Mixed IPv4 and IPv6 destinations, and a range iptables cannot move, are named in the form instead of failing on save.
+- On phones the current step shows its number again.
+
+### GRE and reverse tunnels are lists like Connections, and a reverse tunnel can be edited
+
+- **Both tunnel pages show rows like the Connections page** instead of boxes: the two servers with the wire between them, the answer time and moving packets on it, the live speed, an on/off switch, **Edit** and one menu for the rest. Search, filter by state or engine, sort, reorder; cards with swipe actions on phones. A joined server appears by its name.
+- **A reverse tunnel can be edited**: engine, transport, protocol, addresses, ports, service and token. The review lists only what changes, with the old value beside the new one, and says when the other server needs the same change. Its name and this server's role stay.
+- **A change that does not start undoes itself.** The tunnel's files are copied first; if the new settings fail, the previous tunnel runs again within seconds. A tunnel that was off stays off.
+- **Duplicate** starts a new reverse tunnel from an existing one, with its own name and token.
+- **Restore points for reverse tunnels**, as GRE has them: the newest 60 copies from before an edit, delete, IP change or restore. They bring back a deleted tunnel with its keys.
+- **The other server's settings stay available.** Every tunnel's details have **Other server**: the code for a reverse tunnel (now with the Noise key, which had to be copied by hand) and the matching values for GRE. The code also updates an existing tunnel when pasted into its edit form.
+- **Tunnel details** show speed, health, usage, the connections that ride on a GRE tunnel, and its quality, MTU and fault tests in one window.
+- A tunnel whose own address left this server says so, and so does one that will not start after a reboot.
+- The network map and Health open the tunnel itself instead of the whole list.
+- Broker: `reverse-settings`, `reverse-peer`, `reverse-history` (reads), `reverse-update`, `reverse-restore`. Engine: `reverse-update ID REVISION`, `reverse-restore POINT`; `reverse-delete` and IP changes save a copy first.
+
+### One list for the tunnels between servers, edited on both ends
+
+- **The Hub and Connect two servers are one list now**: *Tunnels between servers*. Every tunnel between this panel's servers is a row with both servers, the wire, the answer time and the live speed, also when it was made by hand or runs between two other servers. Old addresses of both tabs open it.
+- **Edit changes both servers together.** Addresses and MTU of a GRE tunnel; engine, transport, protocol, ports and service of a reverse tunnel; the name both servers show. The review lists only what changes. If one server refuses, or the new settings do not start, both go back to what they were. Until now a change on one server cut the tunnel until the other one was changed by hand.
+- **The switch and Delete reach both servers** too. Each server keeps a copy for its restore points.
+- **A tunnel that only one server has is named**, and **Complete** makes the missing end again. Differing MTUs, an end that is off, a lost address and an offline server are named as well.
+- **Reverse tunnels are made here like GRE**, for one exit or several at once. Servers without a tunnel are offered together.
+- **Servers are rows** with CPU and memory, their tunnels and connections, and what they need: an old Agent, or one that only reports. Search, filter, sort, reorder, **rename**, the Agent's update command, and details with the server's tunnels, connections, checks and traffic. Cut-off servers are hidden unless asked for.
+- **Add server** takes one server or up to 16 with the same command.
+- A failed change says why and on which server; before, the reason disappeared once the change was undone. **Tools → Changes on both servers** keeps the latest ones.
+- A GRE tunnel made for two servers is named after its exit on both, instead of `GRE 7`.
+- Changes need Agent 1.8.1 on both servers; with 1.8.0 only the MTU can be changed from here. API: `POST /api/nodes/link`, `POST /api/nodes/rename`. Engine: `pair-check-link`, `pair-apply-link`, `pair-verify-link`, `pair-undo-link`, `pair-name`.
+
+### A usage list you can arrange, and clear details and settings
+
+- **The usage list works like the Connections page.** **Reorder** is here too and saves the same order. Filter by **On**, **Off** or **Removed** and by kind; group by kind, status, customer, exit server or GRE tunnel, or not at all; sort by your order, name, usage or quota. Every section shows what it moved this cycle. Phones have all of it in one sheet.
+- **On, off and removed look different.** A connection that is off keeps its row in quiet gray with **Off** in place of its speed. Removed connections have a filter of their own, with the time they were last seen. They keep their **name, engine and port**; before, only a technical ID was left. This starts with the first sample after the update, so connections removed earlier still show their ID.
+- **Details & history shows one connection at a time**: a searchable list beside it on wide screens, a selector with previous and next on narrower ones. Usage this cycle stands next to its quota and forecast, the chart splits received and sent over an hour, a day, a week or a month, and finished cycles are listed with their length, daily average and cost.
+- **Traffic collection asks four short questions**: on or off, what is counted, how often and how long, and the price. **Save** and **Discard** appear only when something changed.
+
+### One order for every page and device
+
+- **The order you set is the order everywhere.** The connections' custom order now also applies to the Overview (connections, health and the network map), Health, Traffic usage, the exit-server view, the firewall list and the command palette. Before, only the Connections page used it. A page that is open on another device follows within a minute, or as soon as you return to it.
+- **GRE tunnels, reverse tunnels and Nodes have Reorder too**, with the same numbered list, **Save order** and **Undo**.
+- **The dashboard layout is shared** by all devices instead of kept in one browser. The first browser that opens the Overview after the update hands over the layout it had.
+- **Backups keep all of it**: the order of every list and the dashboard layout come back with **panel settings**, which a restore selects by default.
+- Health no longer moves slow paths to the top of its list, which changed the order all the time; **Fix these first** above it still shows the worst first. The Overview's health card always includes a path with a problem.
+- Traffic usage opens in your order; sorting by a column never changes it.
+
+### Routes line up, and an entrance says where it listens
+
+- **On phones every connection has the same shape**: equal heights, equally wide speed capsules, and one start and end edge for the pencil, the protocol, the ping and the copy icon. A connection that is turned off keeps that shape in quiet gray, and the line about its destinations no longer breaks in two.
+- **Every route has the same columns** on the Overview and in the Connections table, whether the connection is up, weak, down or turned off and whatever the length of its address. Destination addresses no longer break before their port.
+- **An entrance on every address says All IPs** under its port. Before, only `:443` was shown, as if an address was missing. A long list of ports shows the first ones and how many follow; the side panel lists them all.
+
+### Health names the server's own line, and Diagnose counts packets
+
+- **One card instead of one per connection.** When packets are lost between this server and its provider, every connection looked weak and no card said why. Health now pings the provider's gateway in each round and, when that step loses packets, shows **This server's line** with the measured loss and speed, the connections it affects and what to do. **Needs attention** on the Overview has one item for it too. See [This server's line](HEALTH-AND-MAINTENANCE.md#this-servers-line).
+- **Diagnose agrees with Health.** It also counts lost packets to the destinations and to the gateway, and adds the last hour's loss and jitter. Before, one answered check was enough for "everything is fine".
+- **A lost opening packet counts as loss.** TCP checks used to report it as a ping of a second or more, which looked like jitter and could mark a healthy path as slow.
+- Loss is now lost packets divided by sent packets, not the average of each check's percentage.
+
 ## v1.8.0 — One entrance with several exits, GRE options, DNS suggestions and encryption, Health and Traffic by kind
 
 ### Ping colors, a chart behind every speed, a busy-server warning and your own dashboard
@@ -193,169 +279,4 @@ Prepared as v1.7.2, which was not published separately.
 - **Updates reapply forwarding rules with the new engine.** The boot reconciler (`apply.sh`) is a snapshot of the engine that last saved a change, so rule fixes in a release used to wait for the next connection change, and a reboot brought the old rules back. `gtm update` (panel and Agent) now runs the engine's `kernel-refresh` after the new release starts, on hosts that have saved forwards; `kernel-refresh` rewrites the reconciler when its engine version differs (`gtm_runner_current`). A failed refresh is reported and keeps the update; established connections are kept.
 - **Debian 12 servers get their full connection-tracking limit.** The optimizer read memory with `awk printf "%d"`, which mawk 1.3.4-20200120 caps at 2^31-1, so every server with more than 2 GiB was sized as a 2 GiB one (half the flow limit and buckets on a 4 GiB server). It now prints with `%.0f`.
 
-## v1.7.1 — A live dashboard, password change in the panel, layout fixes
-
-- **Dashboard redesign: a live command center.** The header shows the server with its OS, uptime, load and main address (one tap copies; **+n** lists every address with a copy button). Four figures open their pages: **Live traffic** (combined rate with a one-minute line, GRE left out of the total), **Connections** (running of enabled), **Health · 24 h** (uptime, how many are up) and **Needs attention**; a figure whose feature is off says so. Below, in two columns on wide screens: your connections with live speed, the server's live load, **Needs attention** and a new **Tunnel health** card (worst first, 24 hourly bars, uptime). One live poll and one health read serve the page.
-- **Dashboard routes stack like the connection cards.** Each dashboard row is a size container: one row from 40 rem, two below, and the route stacks (listener, arrow, destination) below 26 rem instead of running on one cramped line.
-- **A destination list no longer opens a help tooltip on top of itself.** Opening a connection's destinations focused the list's first control, the weight help, whose tooltip then covered the list; the list now takes focus itself, and the duplicate hover preview is gone.
-- **Change the panel password in the panel.** **Settings → Security → Sign-in → Change password** asks for the current password, the new one twice and, with two-factor sign-in on, a code or recovery code. The new broker action `panel-password` checks them and writes the bcrypt hash to `config.json` atomically; the panel switches without a restart, keeps the browser that made the change signed in and signs out every other session. Five wrong passwords or codes in ten minutes pause changes for that session, and a refused new password never spends a recovery code. `sudo gtm password` stays the recovery path.
-- **Health page.** The Status tab filters by **All**, **Problems** and **Healthy** (with counts), searches once there are more than five rows and always lists problems first. Rows line up: every column but the name and the hour bars has a fixed width, so a shorter latency or "100%" no longer shifts one row's bars against the next.
-- **Compact density works.** The compact values were set on the root element, but every theme scope declared the comfortable values again, so Compact changed nothing. They now reach the page, and table cells and the page frame follow density too.
-- **Nettinx draws charts and status colors.** The imported Nettinx palette has no success, warning or info colors, and charts, live rates, health bars and status words that read them directly rendered blank. Nettinx now adds those status colors (and readable `primary-text`/`destructive-text` shades) beside its exact palette, checked for WCAG AA.
-- **Restore and import file pickers match their forms.** A shared `FileField` replaces the browser's "Choose File / No file chosen": the same label row and height as the password field beside it, a localized button, the chosen name, and drag and drop. Choosing another recovery file no longer clears the password you typed.
-- **Change history is aligned.** A Latin connection name in a Persian row sat at the far side of the row; it now starts beside its icon. Changes sit in a quiet inset list with hairlines instead of a box inside a box, and the connection id is a small chip.
-- **Live speed in the connections table** stacks download above upload, so on wide screens it no longer runs under the on/off switch.
-- **Every copied command uses the current installer form.** The two-server wizard, Nodes guide, **Add server** dialog and Node traffic setup now show `sudo bash -c "$(curl -fsSL …/install.sh)" @ --agent …` (and `sudo gtm controller enable` for the Controller) instead of `curl … | sudo bash` or the `node-install.sh` shim; the Connect-two-servers card shows the `--operations` Agent command when no second server is ready. Old panel texts that still mentioned terminal menus are gone. `docs/NODES.md` no longer pins its commands and package names to v1.3.7.
-
-## v1.7.0 — Live speed per connection, a new Traffic page, phone polish
-
-- **Live speed of every connection.** Usage collection already keeps a kernel counter per connection (nftables named counters, GRE interface statistics). The new read-only broker action `metrics-live` (`GET /api/metrics/live`) turns them into bytes per second on demand: one `nft -j list table` and a few sysfs reads, shared by every viewer for a second. It never writes the ledger or rebuilds the inventory (the GRE interfaces are remembered at the last reconciliation), and a counter that went backwards starts a new reading instead of a spike. Pages ask every 2 seconds while visible and every 30 seconds while collection is off, which answers without touching the kernel. Code: `control/metrics_live.go`, `features/traffic/live.tsx` and `use-live.ts`.
-- **Traffic page redesign.** With collection off, the first tab is one card that explains collection and turns it on for every supported connection with a week of history. With collection on, it opens with **Live throughput** (combined received and sent speed and a one-minute chart), **Busiest now** (the five fastest connections with a bar, a trend line and a link to their details) and this cycle's received, sent, total and top user, with a note when a quota is at 80% or more. The usage list shows each row's live speed and its share of usage. GRE tunnels are listed but never added to a total, because forwards over a tunnel already count the same bytes.
-- **Connection cards and rows show live speed** (down and up) next to the name, and in the table under the status.
-- **Routes never split an address.** An IPv4 address and a port each stay whole; the only break is between them. In a card narrower than 26 rem the route stacks: listener, a short wire pointing down, destination, so the address has the card's full width. Multi-destination routes keep the count and chevron beside the address instead of squeezing it.
-- **Copy instead of select.** A long press on a connection card no longer starts selection mode (**Select** in the toolbar does), so names and addresses can be selected and copied like any text. Tapping a destination copies it; with several, the list copies one or all. Destination rows in the connection form drag only from their handle, so a long press selects their text. `hooks/use-long-press.ts` is gone.
-- **Forms no longer raise the phone keyboard on open.** On touch-first devices dialogs and sheets focus themselves instead of their first field, and fields that had `autoFocus` (the ports field, the two-server wizard) only take focus with a mouse or keyboard. `lib/focus.ts`.
-- **Proportional sizing on small phones.** Below 26 rem (and 22.5 rem) wide, the root size steps down to 15 (14.5) px, so spacing, icons, the header and the bottom bar tighten together. Phones with enlarged system text or display size, which narrows the page, get the same. Small text keeps a floor of 12 and 13.5 px; inputs stay 16 px and touch targets 44 px.
-- **IP addresses page.** Rows have room: the address is larger and copyable, its interface and labels sit on their own line, and its use has an icon line. **Main IP** marks only the server's own main address; before, every address on the main interface was labelled main, including a hand-added extra. Additional IP rows use the same layout.
-- **DNS page.** Each provider shows its name and latency on one line, every server address whole on the next, and **Fastest** and **In use** on their own line, so a tag can no longer cover the latency. The latency meter is a short bar beside the number.
-- The demo starts with usage collection on and two days of sample history, so the Traffic page and live speeds can be tried.
-
-
-## v1.6.1 — Installer progress, temporary IPs, phone layout, bilingual guides
-
-- **The installer no longer stalls before its first screen.** Under `curl … | sudo bash`, sudo's `use_pty` (the default on current Ubuntu and Debian) runs the script on a pseudo-terminal of its own. Because sudo's input is the pipe, it passes no keystrokes to that terminal. v1.6.0 asked this terminal for its background color before printing anything; no answer could come, so it waited with nothing on screen, and the reply could later show up as `^[[?1;2;4c`. A question there could not be answered either.
-  - The terminal is no longer queried. Colors assume a dark background; `GTM_THEME=light` or the `COLORFGBG` hint select the light palette, and `NO_COLOR` still turns colors off.
-  - `install.sh` now finds the terminal sudo was started from (through `/proc`) and runs the setup there, so `curl … | sudo bash` answers questions again. As root, or without `use_pty`, nothing changes.
-- **Realm, FRP and rathole install on Ubuntu and Debian.** Each download was unpacked and its `--version` run under `/run/gre-manager`. These systems mount `/run` noexec, so the check failed. Downloads now stage in the root-only `/usr/local/lib/gre-manager/downloads/`. rathole's `unzip` is installed with apt when it is missing.
-- **Visible progress.** `install.sh` shows its steps and a download progress bar, then hands over with "Starting setup". Long setup steps show a live line with a spinner, the elapsed time, a bar with the step count and the latest line of the command they run (apt, engine downloads, the certificate order). Finished steps stay as checked lines with their duration. Command output appears in full only under a step that fails, as its last 15 lines. In logs and pipes, and with `GTM_ACCESSIBLE=1`, the same steps are plain lines. A command that needs the operator (Agent enrollment, the update hand-over) gets the terminal itself. Package: `internal/tui/progress.go`.
-- **Faster engine installation.** `--engines` (and `--api install` with several engines) refreshes the package lists once and installs iptables, nftables, HAProxy and socat in one `apt-get` run, instead of one refresh per engine. Recommended packages are skipped. Every `apt-get` the installer or the engine runs sets `DEBIAN_FRONTEND=noninteractive` and `NEEDRESTART_MODE=a`, so neither debconf nor Ubuntu's needrestart can wait on an unseen question.
-- **One-line install that keeps the keyboard.** The documented command is now `sudo bash -c "$(curl -fsSL …/install.sh)"`, with options after `@`. Standard input stays the terminal, so sudo does not move the setup into the background. `curl … | sudo bash` still works.
-- **Temporary IPs.** **IP addresses → This server's addresses** marks an IPv4 address on the main interface **Temporary** when nothing re-creates it at boot: not a DHCP lease, not named in netplan, ifupdown, systemd-networkd or NetworkManager configuration, and not kept by a `gtm-addr-N` unit. The usual case is an address added with `ip address add`, which a restart removes along with the connections that use it. **Keep after restart** stores it as the next `gtm-addr-N` unit. New public broker action `address-extra-keep` and engine operation `extra-keep ADDRESS/PREFIX IFACE`, which requires the address to be on that interface with that prefix and not kept already. See [IP addresses](IP-ADDRESSES.md#temporary-addresses).
-- **Phones and narrow screens.**
-  - A connection's route stays on one line: the wire takes only the space that is left, and a destination that does not fit wraps between address and port, never inside an address.
-  - On phones, the connection list is no longer framed inside another card.
-  - The Connections header shows its secondary actions as icons.
-  - The top bar moves Refresh and the language switch into the **More** sheet, so the page title fits.
-  - Destination rows in the editor drop the drag handle and chevron on narrow widths; ordering stays in the row menu.
-  - Form sections use tighter padding.
-  - The Optimization page no longer scrolls sideways.
-  - Checked at 320, 340, 360 and 412 px wide.
-- **Documentation.**
-  - One installation guide, [Install, update and remove](INSTALL.md), with recipes for installing without questions: HTTP with your own port, username and password; HTTPS for a domain; Cloudflare; self-signed.
-  - New [Troubleshooting](TROUBLESHOOTING.md) guide.
-  - A shorter README in both languages.
-  - Persian guides for installation, everyday use, troubleshooting, HTTPS and the firewall in [`docs/fa`](fa/README.md).
-  - Web panel and Command line now link to the installation guide instead of repeating it.
-
-## v1.6.0 — Panel-only management, installer and `gtm`, trusted HTTPS, two-server wizard
-
-- **Tunnel to a foreign server** wizard (Connections → **Two servers**, the command palette, or the first step of the Overview checklist). Three steps on the entrance server: the foreign server's IP (this server's address, the lowest free tunnel ID and MTU 1430 are filled in), the public ports and protocol, then a review with the route and the values to enter on the foreign server, each copyable. Create runs `gre-create` (this server as Side B) and then a kernel forward to the far inner address `10.0.ID.1` with the same port numbers. If the forward fails, the tunnel is kept and **Try again** retries only the forward; the failure is explained in place. Checks before anything runs: address and family, a used tunnel ID, MTU bounds, malformed ports and ports another connection already uses for the same protocol, and the engine's name rule. See [User guide](USER-GUIDE.md#tunnel-to-a-foreign-server).
-- **Latency history** for each monitored connection under Health: average round trip with its peak band and failed checks, for the last hour, 24 hours, 7 days or 30 days, with the range's average, peak, jitter and loss. It reads the data the monitor already keeps (recent checks and hourly rollups); nothing extra is probed or stored. New read action `health-latency` (`GET /api/health/latency?owner=…&range=1h|24h|7d|30d`). See [Health and maintenance](HEALTH-AND-MAINTENANCE.md#latency-history).
-- **Node offline notifications.** The Controller notices when an online Node has not reported for three minutes, and when it reports again, and the notification center records both (`node-offline`, `node-online`) with the silence or outage length; Telegram and webhook deliver them when selected. Fresh installations select both; existing installations keep their saved choice and can turn them on under Notifications. The watcher reads in-memory reports every 30 seconds, adds no network traffic, and stays quiet for a Node that was already down when the panel started. The unprivileged panel reports through a new light broker action, `notifications-node`, that validates the Node ID, name and duration; no browser route reaches it and the read-only Agent broker refuses it. See [Monitoring](MONITORING.md#node-offline-notifications).
-- **Server messages in the interface language.** The panel's own answers (sign-in, two-factor, sessions, certificates, updates, busy or expired requests) are shown in Persian or English through one catalogue (`lib/server-messages.ts`); engine reports stay as they are with their explanation. A test fails when a catalogued sentence no longer exists in the Go sources. About 60 places that showed raw errors use the same translator.
-- **Go 1.27.4:** the build toolchain moves from 1.27.3 to fix GO-2026-6859 in the standard library's `net/http`, which the CI vulnerability check reported for the panel's HTTP server and clients.
-- **Typography and touch.** The document root now carries the interface language and direction, so English pages use the Latin line height and heading spacing (Persian rules applied to both before), screen readers announce the right language and dialogs follow the direction. Addresses, ports, table cells and other live figures use tabular digits. On phones, segmented controls and small buttons get larger touch targets. The sidebar's update notice fits on one line in Persian.
-- **Panel administration in the browser.** See [Web panel](WEB-PANEL.md#certificates-from-the-browser).
-  - **Certificates:** Settings → Security requests a Let's Encrypt certificate over port 80 for a domain or public IP (optional email and staging test), renews a managed one now, or switches to self-signed. An HTTP panel restarts on HTTPS and the page opens the new address. The broker runs fixed `gtm-panel certificate` commands with validated arguments; Cloudflare DNS stays in the terminal so its token never passes through the public process.
-  - **Updates:** a new Settings → Updates tab shows the installed and latest release (from the daily check) with release notes and **Check now**; the sidebar names a newer release. **Update to vX** starts `gtm update` for exactly that version in a transient `gre-manager-panel-update.service`, so the restart it causes cannot cut it off; the page waits and reloads into the new release, or shows why it failed while the previous release keeps running. The result is kept in the root-only `update-run.json`, and `gtm logs update` includes the unit.
-  - **Two-factor sign-in (TOTP)** with any authenticator app: QR code or key, one verified code before it turns on, ten single-use recovery codes shown once, codes not reusable within their window. Turning it off needs the password and a code; `sudo gtm 2fa off` is the recovery path. Settings live in `/etc/gre-manager-panel/two-factor.json`, outside `config.json`, so a rollback to an older release still loads its configuration; damaged settings keep the panel down rather than accept the password alone. `gtm status` shows it.
-  - **Signed-in browsers:** browser, system, address and last activity per session, with sign-out of one or all others.
-  - **Get started** checklist on the Overview until each step is done: trusted HTTPS, two-factor sign-in, a first connection, health monitoring, scheduled backups, alerts. It reads the server's real state and can be hidden.
-  - New dependency: `rsc.io/qr` (BSD) for the QR code; the page draws its modules, no image or markup crosses the API.
-
-- **New installer and the `gtm` command.** `curl -fsSL …/install.sh | sudo bash` downloads the release, verifies its SHA-256 checksum and starts a short setup: address, connection security, port, login and engines, with arrow keys and live validation; Esc cancels before anything changes. Every answer is also an option (`--domain`, `--port`, `--user`, `--password-env`, `--password`, `--https`/`--self-signed`/`--http`, `--email`, `--cloudflare-token-file`, `--engines`, `--yes` …), so a one-liner installs without questions. The default is trusted Let's Encrypt HTTPS for the detected public IP with a self-signed fallback, a random port and a generated password shown once. See [Command line](COMMAND-LINE.md).
-  - `sudo gtm` shows services, address, certificate, Nodes and updates above a menu. Commands: `status [--json]`, `update [--check]`, `https` (issue, renew, self-signed, install), `port`, `password`, `logs`, `agent install|remove`, `controller enable`, `remove`.
-  - `gtm update` downloads and verifies the newer release, then runs its own installer. The current release is copied aside first and restored when the new one does not start. A daily timer (`gre-manager-panel-update-check`) only records whether a newer release exists; nothing installs itself. `--no-update-check` turns it off.
-  - `gtm port` and `gtm password` change the listener or login, restart only the public panel and restore the previous settings if it does not come back.
-  - Agents install with `install.sh --agent` and can now be removed (`gtm agent remove`, refused while a paired operation is pending).
-  - Passwords and Cloudflare tokens come from hidden prompts, environment variables or root-only files; `gtm` never puts them in a command line it runs.
-  - Installation, update, removal and the Agent moved from Bash to tested Go packages (`internal/install`, `internal/gtm`, `internal/tui`, `internal/release`). `panel-install.sh` and `node-install.sh` remain as shims that translate the earlier options (`--quick` keeps its self-signed default). `gre.sh` without arguments opens `gtm`. A recognized old `igre` copy becomes a script that opens `gtm`.
-  - New dependencies (terminal interface only): Charm's Huh, Bubble Tea, Bubbles and Lip Gloss with their MIT/BSD dependencies; licenses ship in `LICENSES/GoDependencies.txt`, generated by `tools/go_licenses.py`.
-- **Trusted HTTPS built in.** `sudo gtm https issue` (or `gtm-panel certificate issue`) gets a Let's Encrypt certificate for the panel's domain or public IP and renews it automatically; new installations request one by default. A failed order never fails the installation or replaces the loaded certificate. See [HTTPS and certificates](HTTPS.md).
-  - IP addresses use Let's Encrypt's six-day `shortlived` profile; domains get the standard 90-day certificate.
-  - Validation over TCP port 80, opened only for the seconds an order takes, or over Cloudflare DNS for domains (token from a root-only file or `CLOUDFLARE_API_TOKEN`, never an argument). Failures name the cause and the next step.
-  - New `gre-manager-panel-certificate.timer` runs `certificate renew` every six hours and renews in the last third of the lifetime (about 30 days before expiry for domains, about two days for IP certificates).
-  - New commands `certificate issue`, `renew [--force]` and `self-signed`; `certificate install` (Certbot, acme.sh) now turns built-in renewal off so two clients never compete; `certificate status` adds the renewal record.
-  - **Settings → Panel connection security** shows the source and next renewal, a notice after a failed renewal, and the issue command first in its guide. Panel-renewed certificates warn about expiry only when renewal is overdue.
-  - New files: `/etc/gre-manager-panel/certificate.json` (public status, no secrets) and the root-only `/etc/gre-manager-panel/acme/` (account key, renewal recipe, DNS token). Panel removal deletes them with the timer.
-  - Uses the ACME client in `golang.org/x/crypto`, already a dependency.
-
-- **Terminal menus removed.** Tunnels, forwards and server settings are managed in the web panel; `gre.sh` is its engine. Run without arguments it opens `gtm` (or installs the panel); earlier installer options such as `--quick` still work. `--api` and the read-only `--validate`, `--plan`, `--doctor`, `--catalog` and `--haproxy-status` stay; `--demo`, `--preview` and `--panel` are gone. Saved state, units and peer contracts are unchanged, so existing tunnels keep running. About 1,500 lines of menu, form and header code were removed. See [Command line](COMMAND-LINE.md).
-  - The engine never prompts: the caller has already reviewed the change, so `gtm_confirm` succeeds and the per-operation overrides are gone.
-  - Retiring a v13.x installation is now two engine operations: `legacy-scan` (read only; one row per item with `ready`, `blocked` and its reason, or `absent`, plus every generated forward group) and `legacy-retire forwards|simple|tuning` or `legacy-retire group TOOL PORT DESTINATION`. See [Retiring old installations](REMOVAL.md#retire-old-installations).
-  - The `igre` shortcut is no longer a menu; the installer replaces a recognized old copy with a script that opens `gtm`.
-  - The [User guide](USER-GUIDE.md) now describes the panel pages; the terminal guide is replaced by [Command line](COMMAND-LINE.md).
-- **IP addresses page (Network → IP addresses):** this server's addresses, uplink first, with the saved settings that use each. See [IP addresses](IP-ADDRESSES.md).
-  - **IP changed** on one screen: whose address changed (this server or another), old → new with the likely new address suggested, a checklist of every GRE end, connection listen address or destination and reverse-tunnel address that uses the old one, and one Apply. Each item is checked and restored if it does not start; the result is shown per item.
-  - When the other end of the GRE tunnels is an online Node with an Agent of v1.6.0 or later, both ends move in one paired job that waits for **Tunnel works — keep** and otherwise returns both sides to the old address. Other peers get the command to run there.
-  - A local address that saved settings use but the server no longer has is listed first under **Needs attention** on the Overview, with a link that opens the fix.
-  - **Additional IPs:** add an address with its prefix on an interface, optionally with its own gateway (a source rule and table for its replies), and see whether it came up. Each lives in an owned `gtm-addr-N.service` and survives reboots. Removal is refused while something still uses the address.
-  - In the command palette: **IP changed** and **Add IP**.
-- Broker: `addresses` (read, `GET /api/addresses`), `address-replace`, `address-extra-add`, `address-extra-delete`. Engine: `address-uses`, `address-replace OLD NEW USE ITEM…|all`, `readdress-check`, `readdress-apply`, `extra-list`, `extra-add`, `extra-delete`. Controller: `POST /api/nodes/readdress`; Node task kind `readdress`, gated by Agent version so older Agents and Controllers stay compatible.
-- Inventory reports both public ends of each GRE tunnel (`bind`, `remote`).
-
-- **Firewall page (Network → Firewall):**
-  - Lists what blocks traffic now, each with a fix: a dropping iptables backend without the owned accept, unloaded rules, closed relay ports under UFW, firewalld.
-  - Shows UFW, both iptables backends with their `FORWARD` policy, other nftables tables, the uplink and SSH ports.
-  - Per connection: **Open in UFW** adds a rule tagged with the connection ID. It follows port changes, closes with the connection, and is never added when another rule already opens the port.
-  - **Access rules** per connection: allow or deny lists of addresses and networks, concurrent connections per source, and new connections per second per source, with drop counters.
-  - **Abuse protection:** drops new uplink traffic to private ranges, with exceptions; the gateway, resolvers and destinations are excepted automatically. A separate switch blocks outgoing port 25.
-  - Changes can revert themselves unless confirmed (60 s–5 min) through a transient systemd timer on the server.
-  - The rules live in the owned table `inet gtm_guard` and settings in `firewall.tsv`, and are reapplied with every kernel apply and at boot. See [Firewall](FIREWALL.md).
-- Broker: `firewall` (read), `firewall-apply`, `firewall-confirm`, `firewall-revert`, `firewall-repair`. Engine: `firewall-status`, `firewall-apply SECONDS`, `firewall-confirm`, `firewall-revert`; runner flag `--firewall-revert`.
-- **Forwards behind UFW on iptables-legacy:** UFW can keep its `FORWARD DROP` in iptables-legacy while `iptables` is the nf_tables variant. Packets pass both, so the v1.5.3 accept (installed in iptables-nft only) did not help. The owned `GTM_FWD` accept now goes into every backend whose `FORWARD` policy drops. Legacy tables are detected through `/proc/net/ip_tables_names`, so probing never loads legacy modules. The other backend receives the filter accept only; NAT and MSS stay in the default backend.
-- **Self-repair after a firewall reload:** `ufw reload` and similar flush `FORWARD`. While a dropping backend exists the refresh timer stays enabled, notices the missing accept and reapplies kernel forwards.
-- **Diagnosis:** the forward-policy check names each dropping backend and whether the owned accept is installed there.
-- **Server DNS on systemd-resolved:** the engine runs with umask 077, so a `/etc/systemd/resolved.conf.d` it created was mode 0700. resolved reads drop-ins unprivileged, ignored the directory and reported global DNS `none`. The directory is now created world-readable. An unreadable one holding only the manager's drop-ins is repaired; any other is reported, not changed. The boot unit for plain `resolv.conf` hosts is written mode 0644.
-- **Phone layout:** the connection editor's step bar stacks each number above its label with a progress line, so no label wraps. Tab lists that may not fit (Traffic, Health, Backups, Maintenance, server details, configuration and advanced connection options) use equal columns on phones, so a tab no longer drops to a second row.
-- **Connection check:** a connection's details have a **Check** tab, and saving an enabled connection opens it at once.
-  - **Live packet path:** clients → firewall → this server → each destination. It reads the owned rule counters for kernel forwards (new connections, packets and bits per second each way, firewall drops) and open sockets for relays.
-  - A verdict names where traffic stops: waiting for traffic, dropped by this server's firewall (with **Fix now**), arriving but not leaving, a destination that does not answer, or only some destinations answering.
-  - The guided checks follow below the path.
-- **Connection badges:** each card and row shows the address the destination sees (server IP or client IP). Firewall effects link to the Firewall page: forward blocked, closed in UFW, allow or block list, limited.
-- **Templates:** a new connection can start from *VPN to a foreign server*, *HTTPS / TLS relay*, *A range of ports*, *Several foreign servers* or, with a GRE tunnel, *Through a GRE tunnel*. They are offered in the editor and in the command palette.
-- **Errors that say what to do:** a failed operation shows a plain cause, what to do and, where a page fixes it, a button to that page. Examples: a port in use, changed settings, server DNS, the firewall, a missing engine, an unresolved name, an entrance IP that left the server, a failed configuration check. The engine's message stays under *Technical details*. A failed save is explained inside the editor instead of in a second dialog.
-- The Connections page loads on demand like the other pages, which keeps the initial bundle below its v1.5.3 size.
-- Broker: `connection-path` (read, `GET /api/connection/path?id=`). Engine: `connection-path ID`, which is read-only.
-- **Design system:**
-  - A five-step type scale (12, 14, 16, 20 and 28 px) with taller Persian line heights and tabular figures where numbers are compared.
-  - Layered surfaces: cards, KPI tiles and list cards share one hairline, soft shadow and, in dark mode, a faint top edge, derived from each preset so preset colors stay exact.
-  - **Density** (Comfortable or Compact) in the appearance menu, Settings and the command palette.
-  - Latin connection names inside Persian pages keep their own direction.
-- **Connection list:** each row starts with a status icon and shows its route on one line (entrance → wire → destinations). The icon and wire share one state: running, needs a look, stopped or blocked, off, or changing. The overview's recent connections use the same row.
-- **Live trends:** the overview's CPU, memory, receive and send readings draw a trend line of about the last minute, kept in memory only.
-- **Phones:**
-  - Dialogs open as bottom sheets with a handle; drag it down or flick to close. The command palette stays at the top so its field is never under the keyboard.
-  - Row menus (connections, GRE and reverse tunnels) become an action sheet with large rows.
-  - Swipe a connection card for **Turn off/on** and **Edit**, or the other way for **More**. Touch only; delete is never a swipe.
-  - The bottom bar's **More** is a sheet with every other page and two quick actions. Overview and Connections show a dot when something needs attention, and the bar slides away while scrolling down.
-  - The on-screen keyboard resizes the page, so focused fields in sheets stay visible.
-- **Command palette:** a saved connection opens its actions: details, check, edit, turn on or off, duplicate, configuration and delete (with the usual confirmation). Backspace or Escape goes back. Configuration and delete dialogs are now part of the page address.
-- **Connections list:**
-  - Cards no longer carry a drag handle or an always-visible checkbox, so the header is the status, name and engine only.
-  - **Select** (or a long press on a card) turns on selection mode: tap cards to select, **Select all** and Esc in the floating bar.
-  - **Reorder** turns the list into compact, numbered rows: drag by the handle, press and hold a row on a touch screen (a short vibration confirms), use the arrow keys on the handle, or the row's ⋯ menu (move to top, up, down, to bottom). Numbers follow the drag live and moved rows are marked. Nothing is saved until **Save order** in the floating bar; **Cancel** puts the list back and the saved toast offers **Undo**. The desktop table lost its handle column.
-  - A sort menu (custom order, name, status, engine) is kept in the address; sorting never changes the saved custom order.
-- Drag and drop is gone from the overview, GRE and reverse tunnels and Servers, which now keep a fixed order.
-- **Connection form:** each step is a few titled cards (Method, Entrance, Name and start; Destinations, Traffic spread, Advanced; Protection, Review). The method is chosen from cards with one line each, templates are one row of chips (a sideways row on phones) with the chosen template explained under it, and an engine with one protocol shows it as fixed instead of a one-button toggle. Fields side by side line up (every label row has one height), **Name** is marked *Optional* in a quieter weight, and **Next** names the next step. A field that fails shows its reason under it; with two or more, a summary at the top links to each. The route map and summary bar say *No port yet* instead of a dash.
-- **Connection form, destinations:** with two or more, each destination is a compact numbered row (address and port, share, domain check) that opens to edit; a row that is not complete stays open. With primary + backup the first row is marked **Primary** and the rest **Backup**. The order changes by the handle or the row's ⋯ menu, which also removes it.
-- Fixed: the reorder list's sticky header covered its first row, so one connection seemed missing; on phones a row's ⋯ button inside the connection form submitted the step.
-- The connection table no longer renders drag-and-drop helper elements inside `<table>` (a React warning in the console).
-- Local evidence:
-  - Python unit suite, including mode checks on ext4, the firewall engine with UFW, nft and systemd stubs, and the packet path parsing nft, iptables-save and `ss` output.
-  - Go race tests, ShellCheck, and web build, lint and tests.
-  - `tests/linux_namespace.sh` in WSL:
-    - a real iptables-legacy `FORWARD DROP` next to iptables-nft;
-    - allow/deny lists and private-range blocking with real TCP traffic through `inet gtm_guard` (nft 1.1);
-    - the packet path reading real nftables, iptables and guard counters after real traffic.
-  - In the demo, in both locales at phone and desktop widths:
-    - the Firewall page;
-    - the Check tab;
-    - templates;
-    - badges;
-    - the explained port-conflict error;
-    - the status icons, route chain, density and live trends in light and dark mode, with no horizontal overflow at 375 px and named controls on every page;
-    - bottom sheets with drag-to-close, the action sheet, card swipes in both directions (RTL and LTR, with synthetic touch input), the More sheet, the hiding bottom bar and the palette's connection step, plus unchanged desktop menus and centred dialogs. Real phones (iOS Safari, Android Chrome) remain to be checked by hand.
-  - Deployment checks still needed: real UFW hosts, `ct count` limits under load, a real systemd-resolved restart, and relay socket counts under real clients.
-
-Releases before v1.6.0 are in [Older releases](CHANGELOG-ARCHIVE.md).
+Releases before v1.8.0 are in [Older releases](CHANGELOG-ARCHIVE.md).

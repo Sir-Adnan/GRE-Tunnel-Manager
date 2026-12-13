@@ -251,7 +251,7 @@ func TestPausedRestoreCanBeTurnedOnLater(t *testing.T) {
 	doc.Traffic = &view
 	healthOn := m.Ops.Health.Settings()
 	healthOn.Enabled = true
-	doc.Settings = &recoverySettings{Health: &healthOn, Maintenance: &recoveryMaintenance{Settings: maintenance.Settings{Timezone: "Asia/Tehran"}, Plans: []maintenance.Plan{}}, Order: map[string][]string{"gre": {"gre-tun-2"}}}
+	doc.Settings = &recoverySettings{Health: &healthOn, Maintenance: &recoveryMaintenance{Settings: maintenance.Settings{Timezone: "Asia/Tehran"}, Plans: []maintenance.Plan{}}, Order: map[string][]string{"gre": {"gre-tun-2"}, "dashboard": {"health", "figures"}, "dashboard-hidden": {"map"}}}
 	in, review := restoreInput(t, m, doc, BackupInput{IncludeTraffic: true, IncludeSettings: true})
 	if !review.Settings {
 		t.Fatal("panel settings not reported")
@@ -276,7 +276,8 @@ func TestPausedRestoreCanBeTurnedOnLater(t *testing.T) {
 	if !m.Ops.Health.Settings().Enabled || !m.Metrics.View().Settings.Enabled || !m.Metrics.View().Policies["gre-tun-2"].StopOnLimit {
 		t.Fatal("monitoring, collection or the automatic pause stayed off")
 	}
-	if order := m.Ops.readOrder()["gre"]; len(order) != 1 || order[0] != "gre-tun-2" {
+	order := m.Ops.readOrder()
+	if len(order["gre"]) != 1 || order["gre"][0] != "gre-tun-2" || len(order["dashboard"]) != 2 || order["dashboard"][0] != "health" || len(order["dashboard-hidden"]) != 1 {
 		t.Fatal(order)
 	}
 }

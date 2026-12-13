@@ -22,6 +22,12 @@ export function quotaUsage(
     reached: Boolean(p?.limit && used >= p.limit),
   };
 }
+/** Pausing at the quota needs the item's counter. */
+export const canAutoPause = (metrics: Metrics | undefined, id: string) =>
+  Boolean(
+    metrics?.settings.enabled &&
+    (!metrics.settings.ids.length || metrics.settings.ids.includes(id)),
+  );
 export type QuotaTone = "ok" | "warn" | "problem";
 /** Warning from 80% on, or when the pace fills the quota within three days. */
 export function quotaTone(

@@ -1,6 +1,6 @@
 // What the two-server form knows: which methods a pair of servers can run,
-// what each server still needs and the request the hub takes. Framework-free
-// (relative imports only), so node tests import it directly.
+// and what each server still needs. Framework-free (relative imports only),
+// so node tests import it directly.
 import {
   REVERSE_ENGINE_ORDER,
   normalTransport,
@@ -52,45 +52,4 @@ export function pairPresets<P extends PresetLike>(
       p.engine === engine &&
       allowed.has(normalTransport(engine, p.transport ?? "")),
   );
-}
-
-export type PairDraft = {
-  id: string;
-  name: string;
-  kind: PairKind;
-  entrance: { id: string; revision: string; address: string };
-  destination: { id: string; revision: string; address: string };
-  greID: number;
-  mtu: number;
-  transport: string;
-  protocol: string;
-  controlPort: number;
-  publicPort: number;
-  localIP: string;
-  localPort: number;
-};
-
-/** The hub request: GRE settings or reverse settings, never both. */
-export function pairRequest(d: PairDraft) {
-  const base = {
-    id: d.id,
-    name: d.name.trim(),
-    kind: d.kind,
-    entrance: { ...d.entrance, address: d.entrance.address.trim() },
-    destination: {
-      ...d.destination,
-      // A reverse destination dials the entrance; its own address is not used.
-      address: d.kind === "gre" ? d.destination.address.trim() : "",
-    },
-  };
-  if (d.kind === "gre") return { ...base, gre_id: d.greID, mtu: d.mtu };
-  return {
-    ...base,
-    control_port: d.controlPort,
-    public_port: d.publicPort,
-    local_ip: d.localIP.trim(),
-    local_port: d.localPort,
-    protocol: d.protocol,
-    transport: normalTransport(d.kind, d.transport),
-  };
 }

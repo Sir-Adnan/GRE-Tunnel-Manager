@@ -48,10 +48,8 @@ export const firewall = {
     "firewalld فعال است. ممکن است قوانین خودش همچنان ترافیک عبوری را رد کنند؛ پورت‌ها را آنجا هم مجاز کنید.",
   ],
   fwRepair: ["Fix now", "رفع"],
-  fwRepairDone: ["Kernel rules reapplied.", "قوانین کرنل دوباره اعمال شدند."],
 
   // Status tiles
-  fwStatus: ["Firewall status", "وضعیت فایروال"],
   fwUFW: ["UFW", "UFW"],
   fwUFW_active: ["Active", "فعال"],
   fwUFW_inactive: ["Inactive", "غیرفعال"],

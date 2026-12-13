@@ -1,11 +1,11 @@
 // One section of a list in route view: a GRE tunnel with the forwards that
-// ride on it, or the direct items (lib/route-groups.ts). Same frame as the
-// kind sections (ListGroup), so the two views read alike.
+// ride on it, or the direct items (lib/route-groups.ts).
 import type { ReactNode } from "react";
-import { useContext, useId } from "react";
+import { useContext } from "react";
 import { number } from "@/lib/format";
 import type { Resource } from "@/lib/api";
 import { LocaleContext, useT } from "@/lib/i18n";
+import { GroupSection } from "./GroupSection";
 import { groupIcons } from "./group-icons";
 
 export function RouteSection({
@@ -23,7 +23,6 @@ export function RouteSection({
 }) {
   const t = useT();
   const locale = useContext(LocaleContext);
-  const id = useId();
   const Icon = groupIcons[tunnel ? "gre" : "forward"];
   const note = !tunnel
     ? t("routeDirectNote")
@@ -31,40 +30,29 @@ export function RouteSection({
       ? t("routeRiders").replace("{n}", number(riders, locale))
       : t("routeNoRiders");
   return (
-    <section
-      className="list-group route-section"
-      data-group={tunnel ? "gre" : "forward"}
-      aria-labelledby={id}
+    <GroupSection
+      className="route-section"
+      icon={<Icon />}
+      tone={tunnel ? "gre" : "forward"}
+      title={tunnel ? <bdi>{tunnel.name}</bdi> : t("routeDirect")}
+      // A tunnel says how many ride on it in its note; direct items get a count.
+      count={tunnel ? undefined : riders}
+      note={
+        <>
+          {tunnel?.remote && (
+            <>
+              <bdi dir="ltr" className="route-section-path">
+                {tunnel.bind ?? "?"} → {tunnel.remote}
+              </bdi>
+              {" · "}
+            </>
+          )}
+          {note}
+        </>
+      }
+      meta={meta}
     >
-      <header className="list-group-head">
-        <span className="list-group-icon" aria-hidden>
-          <Icon />
-        </span>
-        <div className="list-group-text">
-          <h3 id={id}>
-            {tunnel ? <bdi>{tunnel.name}</bdi> : t("routeDirect")}
-            {/* A tunnel says how many ride on it in its note; direct items get a count. */}
-            {!tunnel && (
-              <span className="list-group-count">
-                <bdi dir="ltr">{number(riders, locale)}</bdi>
-              </span>
-            )}
-          </h3>
-          <p>
-            {tunnel?.remote && (
-              <>
-                <bdi dir="ltr" className="route-section-path">
-                  {tunnel.bind ?? "?"} → {tunnel.remote}
-                </bdi>
-                {" · "}
-              </>
-            )}
-            {note}
-          </p>
-        </div>
-        {meta && <div className="list-group-meta">{meta}</div>}
-      </header>
       {children}
-    </section>
+    </GroupSection>
   );
 }

@@ -110,6 +110,7 @@
   }
   .lab-best-head,
   .lab-row-body,
+  .gre-option-body,
   .advanced-block[open] > :not(summary),
   .enroll-manual[open] > :not(summary) {
     animation: panel-reveal var(--motion-base) var(--ease-out) backwards;

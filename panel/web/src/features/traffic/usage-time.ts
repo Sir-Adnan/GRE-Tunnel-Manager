@@ -53,3 +53,17 @@ export function columnLabel(
 
 export const momentLabel = (iso: string, locale: Locale) =>
   format(locale, Date.parse(iso) / 1000, { ...day, ...clock });
+
+/** A day with its year only when that is not this year. */
+export function dayLabel(iso: string, locale: Locale, now = Date.now()) {
+  const at = Date.parse(iso);
+  const year = (ms: number) => format(locale, ms / 1000, { year: "numeric" });
+  return format(locale, at / 1000, {
+    ...day,
+    ...(year(at) !== year(now) && { year: "numeric" as const }),
+  });
+}
+
+/** How long a cycle ran, in days; one without an end still runs. */
+export const cycleDays = (start: string, end: string, now = Date.now()) =>
+  Math.max(0, ((end ? Date.parse(end) : now) - Date.parse(start)) / 86_400_000);

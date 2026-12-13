@@ -66,10 +66,11 @@ type Hub struct {
 	lock    *os.File
 	closed  bool
 	pairs   []pair
-	// Tunnel Lab runs (newest last), pending responder offers per Node and,
-	// in the demo, simulated measurements.
+	// Tunnel Lab runs (newest last), pending responder offers and measuring
+	// orders per Node and, in the demo, simulated measurements.
 	labs        []*Lab
 	labOffers   map[string]*labOffer
+	labOrders   map[string]*labOrder
 	labSimulate func(LabResult) (LabMetrics, error)
 }
 type Invitation struct {
@@ -235,7 +236,7 @@ func Init(dir, address, listen string) error {
 	return writeJSON(filepath.Join(dir, "controller.json"), state{Schema: 1, URL: address, Listen: listen, CA: ca, Key: key, Certificate: crt, ServerKey: serverKey, Nodes: []Node{}, Tickets: []ticket{}}, true)
 }
 func Open(dir string) (*Hub, error) {
-	h := &Hub{path: filepath.Join(dir, "controller.json"), cache: map[string]observation{}, traffic: map[string]trafficObservation{}, probes: map[string]probeObservation{}, labOffers: map[string]*labOffer{}, gate: make(chan struct{}, 8), now: time.Now}
+	h := &Hub{path: filepath.Join(dir, "controller.json"), cache: map[string]observation{}, traffic: map[string]trafficObservation{}, probes: map[string]probeObservation{}, labOffers: map[string]*labOffer{}, labOrders: map[string]*labOrder{}, gate: make(chan struct{}, 8), now: time.Now}
 	f, e := os.OpenFile(filepath.Join(dir, "controller.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if e != nil {
 		return nil, e

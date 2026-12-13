@@ -71,6 +71,10 @@ type Resource struct {
 	// share; on the destination, Remote is the entrance it dials.
 	Control   int    `json:"control,omitempty"`
 	Transport string `json:"transport,omitempty"`
+	// Target is the service a reverse tunnel ends at, on the end that sets it;
+	// Public is the entrance's port as a destination that knows it has it.
+	Target string `json:"target,omitempty"`
+	Public int    `json:"public,omitempty"`
 	// Peer is the far end's inner GRE address, read from the owned unit.
 	Peer string `json:"peer,omitempty"`
 	// Remote is the far end's public GRE address; Bind holds the local one.
@@ -146,6 +150,8 @@ type Request struct {
 	GREPoint        string           `json:"gre_point,omitempty"`
 	GREOptions      GREOptions       `json:"gre_options,omitzero"`
 	Reverse         Reverse          `json:"reverse"`
+	ReverseRevision string           `json:"reverse_revision,omitempty"`
+	ReversePoint    string           `json:"reverse_point,omitempty"`
 	Service         string           `json:"service"`
 	Verb            string           `json:"verb"`
 	Components      []string         `json:"components"`
@@ -275,11 +281,8 @@ func (m *Manager) Inventory(ctx context.Context) (Inventory, error) {
 			}
 			resource.Configured = true
 		} else {
-			parts := strings.SplitN(strings.TrimPrefix(id, "gtm-"), "-", 3)
-			resource.Engine = parts[0]
-			resource.Role = parts[1]
-			resource.Name = parts[2]
-			resource.Configured = true
+			resource = reverseResource(id)
+			resource.Status = "unknown"
 			readReverseListener(m.ConfigDir, &resource)
 			readReverseLink(m.ConfigDir, &resource)
 		}
@@ -468,11 +471,11 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 			if len(rows) != 1 {
 				return nil, errors.New("edit one connection")
 			}
-			next, e := r.Connection.Rows(r.Selected[0].ID)
+			next, e := r.Connection.EditRows(r.Selected[0].ID)
 			if e != nil {
 				return nil, e
 			}
-			rows = append(rows, next[0])
+			rows = append(rows, next...)
 		}
 		return m.call(ctx, r.Action, strings.Join(rows, "\n")+"\n")
 	case "plan", "doctor":
@@ -494,17 +497,8 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 			return nil, errors.New("invalid GRE ID")
 		}
 		return m.call(ctx, "gre-delete", "", strings.TrimPrefix(r.Service, "gre-tun-"))
-	case "reverse-create":
-		input, e := r.Reverse.Input()
-		if e != nil {
-			return nil, e
-		}
-		return m.call(ctx, "reverse-create", input)
-	case "reverse-delete":
-		if !reverseID.MatchString(r.Service) {
-			return nil, errors.New("invalid reverse instance")
-		}
-		return m.call(ctx, "reverse-delete", "", r.Service)
+	case "reverse-create", "reverse-delete", "reverse-settings", "reverse-peer", "reverse-update", "reverse-history", "reverse-restore":
+		return m.reverse(ctx, r)
 	case "service", "logs":
 		if !ServiceOK(r.Service) {
 			return nil, errors.New("unmanaged service")

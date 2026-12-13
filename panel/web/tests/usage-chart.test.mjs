@@ -7,6 +7,7 @@ import {
   seriesSlots,
   usageChart,
   usageCost,
+  usageDirections,
   usageTotals,
 } from "../src/features/traffic/usage-chart.ts";
 import { customers } from "../src/features/traffic/customers.ts";
@@ -117,4 +118,21 @@ test("customers add their connections; unlabelled ones close the list and GRE is
     ],
   );
   assert.equal(list[0].percent, 50);
+});
+
+test("one connection's chart has its two directions as series", () => {
+  const model = usageDirections(view, "A");
+  assert.deepEqual(
+    model.series.map((s) => [s.id, s.slot, s.total]),
+    [
+      ["received", "received", 30],
+      ["sent", "sent", 10],
+    ],
+  );
+  assert.deepEqual(model.columns[1].parts, [20, 5]);
+  assert.equal(model.total, 40);
+  assert.equal(model.series[0].share, 0.75);
+  const empty = usageDirections(view, "gone");
+  assert.equal(empty.total, 0);
+  assert.equal(empty.series[0].share, 0);
 });

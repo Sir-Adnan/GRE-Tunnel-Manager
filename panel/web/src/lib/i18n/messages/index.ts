@@ -7,6 +7,8 @@ import { nodes } from "./nodes";
 import { resources } from "./resources";
 import { gre } from "./gre";
 import { hub } from "./hub";
+import { links } from "./links";
+import { servers } from "./servers";
 import { lab } from "./lab";
 import { backups } from "./backups";
 import { system } from "./system";
@@ -24,7 +26,6 @@ import { firewall } from "./firewall";
 import { addresses } from "./addresses";
 import { check } from "./check";
 import { errorhelp } from "./errorhelp";
-import { templates } from "./templates";
 import { signin } from "./signin";
 import { server } from "./server";
 import { wizard } from "./wizard";
@@ -45,6 +46,8 @@ export const modules = {
   resources,
   gre,
   hub,
+  links,
+  servers,
   lab,
   backups,
   system,
@@ -61,7 +64,6 @@ export const modules = {
   addresses,
   check,
   errorhelp,
-  templates,
   signin,
   server,
   wizard,
@@ -83,6 +85,8 @@ export const messages = {
   ...resources,
   ...gre,
   ...hub,
+  ...links,
+  ...servers,
   ...lab,
   ...backups,
   ...system,
@@ -99,7 +103,6 @@ export const messages = {
   ...addresses,
   ...check,
   ...errorhelp,
-  ...templates,
   ...signin,
   ...server,
   ...wizard,

@@ -1,0 +1,317 @@
+/* Traffic page: states of the usage list, one connection's details and the
+   collection settings. The list's rows are in groups.css, the period chart in
+   usage-chart.css. */
+@layer components {
+  [data-series="received"] {
+    --series: var(--success);
+  }
+  [data-series="sent"] {
+    --series: var(--primary);
+  }
+
+  /* Off and removed: the same row in quiet colors, never faded text. */
+  .usage-actions {
+    @apply flex items-center justify-end;
+  }
+  .usage-cards .usage-actions {
+    @apply -me-2 shrink-0;
+  }
+  [data-usage-state="off"],
+  [data-usage-state="removed"] {
+    & .usage-glyph {
+      @apply bg-transparent;
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+    & .usage-open,
+    & .usage-cycle strong {
+      @apply text-muted-foreground;
+    }
+    & :is(.usage-cycle, .usage-split) [data-dir] {
+      --dir: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+    }
+    & .usage-cycle [data-dir="sent"] {
+      --dir: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+    }
+  }
+  [data-usage-state="removed"] .usage-glyph {
+    box-shadow: none;
+    outline: 1px dashed var(--border);
+    outline-offset: -1px;
+  }
+  .usage-state {
+    @apply flex min-w-0 flex-col items-start gap-0.5 text-xs leading-5 text-muted-foreground;
+  }
+  .usage-state > span,
+  .usage-state-tag {
+    @apply rounded-md border px-1.5 text-xs leading-5 font-medium whitespace-nowrap text-muted-foreground;
+  }
+  .usage-state[data-state="removed"] > span {
+    @apply border-dashed;
+  }
+  .usage-state small {
+    @apply text-[11px] leading-4 tabular-nums;
+  }
+  .usage-cards .usage-state {
+    @apply flex-row flex-wrap items-center justify-end gap-x-2;
+  }
+  .usage-none {
+    @apply flex flex-col items-center gap-3 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground;
+  }
+  .list-group-icon {
+    @apply text-sm font-semibold;
+  }
+
+  /* Details: the picker stays beside the connection on wide screens. */
+  .usage-details {
+    @apply grid min-w-0 items-start gap-5;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .usage-pick-row {
+    @apply flex min-w-0 items-center gap-2;
+  }
+  .usage-picker {
+    @apply hidden min-w-0 flex-col overflow-hidden rounded-xl;
+  }
+  @media (min-width: 80rem) {
+    .usage-details {
+      grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+    }
+    .usage-pick-row {
+      @apply hidden;
+    }
+    .usage-picker {
+      @apply sticky top-20 flex;
+      max-height: calc(100dvh - 7rem);
+    }
+  }
+  .usage-picker > .connection-search {
+    @apply m-3 flex-none basis-auto;
+  }
+  .usage-pick-list {
+    @apply min-h-0 overflow-y-auto border-t pb-2;
+  }
+  .usage-pick-list h3 {
+    @apply px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground;
+  }
+  .usage-pick-list ul {
+    @apply m-0 flex list-none flex-col p-0 px-2;
+  }
+  .usage-pick-list button {
+    @apply grid w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 text-start outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .usage-pick-list button[aria-current] {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+  .usage-dot {
+    @apply size-2 rounded-full;
+    background: var(--success);
+  }
+  [data-usage-state="off"] .usage-dot {
+    background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+  }
+  [data-usage-state="removed"] .usage-dot {
+    @apply border border-dashed border-muted-foreground bg-transparent;
+  }
+  .usage-pick-name {
+    @apply flex min-w-0 flex-col items-start text-sm leading-5 font-medium;
+  }
+  .usage-pick-name > * {
+    @apply max-w-full truncate;
+  }
+  .usage-pick-name small {
+    @apply text-xs leading-5 font-normal text-muted-foreground;
+  }
+  [data-usage-state="off"] .usage-pick-name > bdi,
+  [data-usage-state="removed"] .usage-pick-name > bdi {
+    @apply text-muted-foreground;
+  }
+  .usage-pick-total {
+    @apply text-xs text-muted-foreground tabular-nums;
+  }
+  .usage-pick-list button[aria-current] .usage-pick-total {
+    @apply font-medium text-foreground;
+  }
+  .usage-pick-none {
+    @apply px-4 py-8 text-center text-sm text-muted-foreground;
+  }
+
+  /* One connection: who it is, this cycle beside its quota, then facts. */
+  .usage-one {
+    @apply @container flex min-w-0 flex-col gap-5 rounded-xl p-4 sm:p-5;
+  }
+  .usage-one > header {
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2;
+  }
+  .usage-one h2 {
+    @apply flex min-w-0 flex-wrap items-center gap-2 text-sub font-semibold;
+  }
+  .usage-one h2 > bdi {
+    @apply min-w-0 break-words;
+  }
+  .usage-one header p {
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+  .usage-one h3 {
+    @apply text-xs font-medium text-muted-foreground;
+  }
+  .usage-note.is-start {
+    @apply text-start text-xs;
+  }
+  .usage-one-figures {
+    @apply grid gap-x-8 gap-y-5;
+  }
+  @container (min-width: 40rem) {
+    .usage-one-figures {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    }
+    .usage-one-figures > div + div {
+      @apply border-s ps-8;
+    }
+  }
+  .usage-one .quota {
+    @apply max-w-none;
+  }
+  .usage-facts {
+    @apply m-0 grid grid-cols-2 gap-x-6 gap-y-3 border-t pt-4 text-xs;
+  }
+  @container (min-width: 40rem) {
+    .usage-facts {
+      grid-template-columns: repeat(4, auto);
+      justify-content: space-between;
+    }
+  }
+  .usage-facts dt {
+    @apply text-muted-foreground;
+  }
+  .usage-facts dd {
+    @apply m-0 mt-1 font-medium tabular-nums;
+  }
+  .usage-key {
+    @apply m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-xs text-muted-foreground;
+  }
+  .usage-key li {
+    @apply inline-flex items-center gap-2;
+  }
+  .usage-key i {
+    @apply size-2.5 rounded-[3px];
+    background: var(--series);
+  }
+  .usage-key bdi {
+    @apply font-medium text-foreground tabular-nums;
+  }
+
+  /* Cycles: one line each, bars on one scale. */
+  .usage-cycles {
+    @apply @container min-w-0 overflow-hidden rounded-xl;
+  }
+  .usage-cycles > header {
+    @apply flex items-center gap-1 px-(--card-pad) pt-(--card-pad) pb-2;
+  }
+  .usage-cycles h2 {
+    @apply text-sub font-semibold;
+  }
+  .usage-cycles ul {
+    @apply m-0 flex list-none flex-col divide-y p-0;
+  }
+  .usage-cycles li {
+    @apply grid min-w-0 items-center gap-x-5 gap-y-2.5 px-(--card-pad) py-3.5;
+    grid-template:
+      "when total" auto
+      "bar bar" auto / minmax(0, 1fr) auto;
+  }
+  .usage-cycles .usage-split {
+    grid-area: bar;
+  }
+  .usage-cycles [data-dir] {
+    --dir: color-mix(in srgb, var(--success-text) 55%, transparent);
+  }
+  .usage-cycles [data-dir="sent"] {
+    --dir: color-mix(in srgb, var(--primary-text) 55%, transparent);
+  }
+  .usage-cycles [data-now] [data-dir] {
+    --dir: var(--success-text);
+  }
+  .usage-cycles [data-now] [data-dir="sent"] {
+    --dir: var(--primary-text);
+  }
+  .usage-cycle-when {
+    grid-area: when;
+    @apply flex min-w-0 flex-col text-sm font-medium;
+  }
+  .usage-cycle-total {
+    grid-area: total;
+    @apply flex flex-col items-end text-sm tabular-nums;
+  }
+  .usage-cycles small {
+    @apply text-xs leading-5 font-normal text-muted-foreground;
+  }
+  .usage-cycles-note {
+    @apply border-t px-(--card-pad) py-3 text-xs leading-5 text-muted-foreground;
+  }
+  @container (min-width: 40rem) {
+    .usage-cycles li {
+      grid-template: "when bar total" auto / 13rem minmax(0, 1fr) 11rem;
+    }
+  }
+
+  /* Collection settings */
+  .collection {
+    @apply flex w-full max-w-4xl min-w-0 flex-col gap-4;
+  }
+  .collection-power {
+    @apply flex min-w-0 cursor-pointer items-center gap-3.5 rounded-xl p-4;
+  }
+  .collection-power:has(:focus-visible) {
+    @apply ring-2 ring-ring;
+  }
+  .collection-power-icon {
+    @apply grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground transition-colors [&_svg]:size-5;
+  }
+  .collection-power[data-on] .collection-power-icon {
+    color: var(--success-text);
+    background: color-mix(in srgb, var(--success) 12%, transparent);
+  }
+  .collection-power strong {
+    @apply block text-sub font-semibold;
+  }
+  .collection-power small {
+    @apply block text-xs leading-5 text-muted-foreground;
+  }
+  .collection .form-section {
+    @apply sm:p-5;
+    background: var(--card);
+  }
+  .collection-field {
+    @apply flex min-w-0 flex-col gap-2.5;
+  }
+  .collection-field h4 {
+    @apply flex items-center gap-1 text-sm font-medium;
+  }
+  .collection-pick {
+    @apply flex min-w-0 flex-col gap-4;
+  }
+  .collection-pick fieldset {
+    @apply m-0 min-w-0 overflow-hidden rounded-lg border p-0;
+  }
+  .collection-pick label {
+    @apply flex min-w-0 cursor-pointer items-center gap-3;
+  }
+  .collection-pick-all {
+    @apply border-b bg-muted/40 px-3 py-2.5 text-sm font-medium;
+  }
+  .collection-pick-items {
+    @apply grid gap-x-4 p-1.5;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  }
+  .collection-pick-items label {
+    @apply rounded-md px-1.5 py-2 text-sm leading-5 transition-colors hover:bg-muted/50;
+  }
+  .collection-pick-items small {
+    @apply block truncate text-xs text-muted-foreground;
+  }
+  .collection-warn {
+    @apply text-sm;
+    color: var(--warning-text);
+  }
+}

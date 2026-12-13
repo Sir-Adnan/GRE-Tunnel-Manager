@@ -1,11 +1,18 @@
 import { Check, LoaderCircle, Server, TriangleAlert } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { LabMethodName } from "./LabMethod";
-import { labGrade, labLane, type Lab, type LabGoal } from "./lab-model";
+import {
+  labDirection,
+  labGrade,
+  labLane,
+  type Lab,
+  type LabGoal,
+} from "./lab-model";
 
 /**
- * The lab as a picture: this server on one side, one lane per exit on the
- * other. The lane being tried carries packets; a finished lane shows its best
+ * The lab as a picture: the entrance on one side, one lane per exit on the
+ * other. The lane being tried carries packets, from the side that opens the
+ * link while it is set up and both ways while it is measured; a finished lane shows its best
  * method. Decorative drawing, with the same facts as text in every lane.
  */
 export function LabRoute({
@@ -32,14 +39,14 @@ export function LabRoute({
         >
           <Server />
         </span>
-        <span className="lab-node-role">{t("hubThisServer")}</span>
+        <span className="lab-node-role">{t("connectEntrance")}</span>
         <span className="lab-node-name">
           <bdi>{entrance}</bdi>
         </span>
       </div>
       <div className="lab-wires" aria-hidden>
         <svg viewBox={`0 0 100 ${count * 100}`} preserveAspectRatio="none">
-          {lanes.map(({ node, state }, i) => {
+          {lanes.map(({ node, state, current }, i) => {
             const from = count * 50;
             const to = i * 100 + 50;
             const d = `M0 ${from} C55 ${from} 45 ${to} 100 ${to}`;
@@ -49,7 +56,17 @@ export function LabRoute({
                 {(state === "setup" ||
                   state === "measuring" ||
                   state === "cleanup") && (
-                  <path className="lab-packets" d={d} pathLength={100} />
+                  <path
+                    className="lab-packets"
+                    data-back={
+                      (state !== "measuring" &&
+                        current &&
+                        labDirection(current.candidate) === "in") ||
+                      undefined
+                    }
+                    d={d}
+                    pathLength={100}
+                  />
                 )}
                 {state === "measuring" && (
                   <path
@@ -93,7 +110,8 @@ export function LabRoute({
                 {current ? (
                   <>
                     {t(`labState_${current.state}`)} ·{" "}
-                    <LabMethodName candidate={current.candidate} />
+                    <LabMethodName candidate={current.candidate} /> ·{" "}
+                    {t(`labDir_${labDirection(current.candidate)}`)}
                   </>
                 ) : state === "ok" && best ? (
                   <>
