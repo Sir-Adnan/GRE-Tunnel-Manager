@@ -1,6 +1,7 @@
 // The details dialog's first view: speed, health, usage and protection of one
 // connection, each as a short block that leads to its own page. The speed of
 // now is on the route above; the block here says how the last minute went.
+import { policyLabel } from "./nft-policy";
 import { Shield } from "lucide-react";
 import { CopyButton } from "@/components/CopyButton";
 import { Status } from "@/components/shared";
@@ -66,7 +67,7 @@ export function ConnectionPulse({
         </div>
         <div>
           <dt>{t("strategy")}</dt>
-          <dd>{t(row.strategy)}</dd>
+          <dd>{policyLabel(row, t)}</dd>
         </div>
         <div className="col-span-2 md:col-span-1">
           <dt>{t("listener")}</dt>

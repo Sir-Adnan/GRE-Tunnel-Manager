@@ -8,7 +8,10 @@ import { isHostname } from "../../../lib/ports.ts";
 /** What the person chose, also when the current engine cannot do it. */
 export type Intent = Pick<Connection, "protocol" | "strategy" | "bind">;
 /** Settings only one engine has; they come back when it is chosen again. */
-export type EngineSettings = Pick<Connection, "options" | "routing">;
+export type EngineSettings = Pick<
+  Connection,
+  "options" | "routing" | "snat_pool" | "sticky_seconds" | "sticky_capacity"
+>;
 
 export const intentOf = (c: Connection): Intent => ({
   protocol: c.protocol,
@@ -78,6 +81,22 @@ export function moveToEngine(
     ...current,
     name: renamed(current, cap.id),
     engine: cap.id,
+    ...(cap.source_pool && saved?.snat_pool && current.snat === "masquerade"
+      ? { snat_pool: saved.snat_pool }
+      : current.snat_pool
+        ? { snat_pool: undefined }
+        : {}),
+    ...(cap.nft_policy &&
+    several &&
+    saved?.sticky_seconds &&
+    ["random", "roundrobin"].includes(intent.strategy)
+      ? {
+          sticky_seconds: saved.sticky_seconds,
+          sticky_capacity: saved.sticky_capacity,
+        }
+      : current.sticky_seconds != null
+        ? { sticky_seconds: undefined, sticky_capacity: undefined }
+        : {}),
     protocol: cap.protocols.includes(intent.protocol)
       ? intent.protocol
       : cap.protocols[0],
@@ -122,6 +141,8 @@ export function engineNotes(from: Connection, to: Connection): EngineNote[] {
   ];
   if (from.protocol !== "tcp" && to.protocol === "tcp")
     notes.push({ id: "udpLost", tone: "warning" });
+  if (from.snat_pool && !to.snat_pool)
+    notes.push({ id: "sourceLost", tone: "warning" });
   if (from.routing && !to.routing)
     notes.push({ id: "routingLost", tone: "warning" });
   if (sendsProxy(from) && !sendsProxy(to))

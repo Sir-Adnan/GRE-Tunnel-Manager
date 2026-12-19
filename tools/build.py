@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ('core', 'haproxy_routing', 'haproxy', 'realm_options', 'metadata', 'state', 'resolve', 'portfw', 'firewall', 'components', 'relays', 'transports', 'rathole', 'backhaul', 'gost', 'catalog', 'inspect', 'optimize', 'sysdns', 'guard', 'cleanup', 'links', 'link_edit', 'gre_options', 'reverse_api', 'reverse_edit', 'pair_api', 'pair_links', 'addresses', 'recovery', 'history', 'diagnose', 'api', 'main')
+MODULES = ('core', 'haproxy_routing', 'haproxy', 'realm_options', 'metadata', 'state', 'resolve', 'portfw', 'affinity', 'nft_policy', 'groups', 'snat_pool', 'firewall', 'engine_recovery', 'components', 'relays', 'transports', 'rathole', 'backhaul', 'gost', 'catalog', 'inspect', 'optimize', 'sysdns', 'echo', 'guard', 'cleanup', 'links', 'link_edit', 'gre_options', 'reverse_api', 'reverse_edit', 'pair_api', 'pair_links', 'addresses', 'recovery', 'history', 'diagnose', 'pressure', 'api', 'main')
 
 
 # GTM_VERSION in src/core.sh is the release number. These copies must match it;

@@ -114,6 +114,28 @@ func (c *Center) SetQuiet(owners []string) {
 	c.mu.Unlock()
 }
 
+// Keep panel history complete but avoid resending the same signal during
+// a short oscillation. Failed deliveries remain eligible for a fresh event.
+func (c *Center) duplicateLocked(e Event) bool {
+	switch e.Kind {
+	case KindCT, KindSurge, KindDip, KindPorts, KindUnstable, KindFailover:
+	default:
+		return false
+	}
+	for i := len(c.data.Events) - 1; i >= 0; i-- {
+		prev := c.data.Events[i]
+		age := e.Time.Sub(prev.Time)
+		if age < 0 || age >= 10*time.Minute || prev.Owner != e.Owner || prev.Kind != e.Kind || (prev.Delivery != DeliveryPending && prev.Delivery != DeliverySent) {
+			continue
+		}
+		if (e.Kind == KindUnstable || e.Kind == KindFailover) && e.Detail != prev.Detail {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 func (c *Center) Emit(e Event) Event {
 	if c == nil {
 		return e
@@ -135,7 +157,7 @@ func (c *Center) Emit(e Event) Event {
 		e.Args[k] = clip(v, 200)
 	}
 	c.data.Next++
-	if c.data.Settings.external(e.Kind) && (e.Owner == "" || !c.quiet[e.Owner]) {
+	if c.data.Settings.external(e.Kind) && (e.Owner == "" || !c.quiet[e.Owner]) && !c.duplicateLocked(e) {
 		e.Delivery = DeliveryPending
 		select {
 		case c.queue <- e.ID:

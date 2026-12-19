@@ -75,7 +75,18 @@ export function useConnectionDraft({
     const value = original
       ? editMapping(original)
       : copy
-        ? { ...editMapping(copy), id: "", revision: "", status: undefined }
+        ? {
+            ...editMapping(copy),
+            targets: editMapping(copy).targets.map((t) => ({
+              ...t,
+              return_at: undefined,
+            })),
+            destination_group: undefined,
+            drain_window: undefined,
+            id: "",
+            revision: "",
+            status: undefined,
+          }
         : blank(engine);
     return { value, intent: intentOf(value), saved: {} };
   });
@@ -113,10 +124,17 @@ export function useConnectionDraft({
     if (["options", "protocol", "strategy", "routing"].includes(key))
       setPreset("custom");
     change((current) => {
+      if (key === "snat" && next === "preserve")
+        return { snat: "preserve", snat_pool: undefined };
+      if (key === "sticky_seconds" && next == null)
+        return { sticky_seconds: undefined, sticky_capacity: undefined };
       if (key === "ports" && !modeTouched) {
         const { spans } = parseSpans(String(next), isKernel(current.engine));
         const several = spans.length > 1 || spans.some((s) => s.last > s.first);
-        return { ports: String(next), port_mode: several ? "same" : "" };
+        return {
+          ports: String(next),
+          port_mode: several && !current.destination_group ? "same" : "",
+        };
       }
       if (
         key === "strategy" &&
@@ -126,6 +144,16 @@ export function useConnectionDraft({
         return {
           strategy: "failover",
           options: { ...current.options, check_mode: "tcp" },
+        };
+      if (
+        key === "strategy" &&
+        current.sticky_seconds != null &&
+        !["random", "roundrobin"].includes(String(next))
+      )
+        return {
+          strategy: String(next),
+          sticky_seconds: undefined,
+          sticky_capacity: undefined,
         };
       return { [key]: next };
     });
@@ -140,6 +168,8 @@ export function useConnectionDraft({
       value: {
         ...value,
         targets: next,
+        sticky_capacity: next.length > 1 ? value.sticky_capacity : undefined,
+        sticky_seconds: next.length > 1 ? value.sticky_seconds : undefined,
         strategy: fitStrategy(
           value.strategy === "single" ? intent.strategy : value.strategy,
           next.length,
@@ -176,6 +206,8 @@ export function useConnectionDraft({
             value.targets.length,
             capabilityOf(value.engine),
           ),
+          sticky_seconds: undefined,
+          sticky_capacity: undefined,
           options: { ...creationOptions(value.engine), ...profile.options },
           routing: undefined,
         },
@@ -191,6 +223,8 @@ export function useConnectionDraft({
         intent: { ...intent, strategy },
         value: {
           ...value,
+          sticky_seconds: undefined,
+          sticky_capacity: undefined,
           options: creationOptions(value.engine),
           routing: undefined,
           strategy: fitStrategy(
@@ -209,7 +243,13 @@ export function useConnectionDraft({
     setDraft(({ value, intent, saved }) => {
       const kept = {
         ...saved,
-        [value.engine]: { options: value.options, routing: value.routing },
+        [value.engine]: {
+          options: value.options,
+          routing: value.routing,
+          snat_pool: value.snat_pool,
+          sticky_seconds: value.sticky_seconds,
+          sticky_capacity: value.sticky_capacity,
+        },
       };
       return {
         intent,
@@ -241,6 +281,7 @@ export function useConnectionDraft({
   return {
     value,
     /** The saved or copied connection as it was opened; undefined for a blank one. */
+    original,
     start: original || copy ? start : undefined,
     patch,
     setTargets,
@@ -254,6 +295,10 @@ export function useConnectionDraft({
     advancedTab,
     setAdvancedTab,
     capability,
+    supportsHashKey:
+      inventory.components.some(
+        (c) => c.id === "haproxy" && c.installed && c.version?.startsWith("3."),
+      ) && capability.options.some((o) => o.key === "hash_key"),
     installed,
     // Every address first, then this server's addresses (additional IPs included).
     bindSuggestions: [

@@ -44,6 +44,30 @@ export function mixedFamilies(c: Connection) {
 /** How many connections the ports are saved as: one per range in the kernel, one per port on a relay. */
 export const savedParts = (c: Connection) => local(c).spans.length;
 
+export function singleRemotePorts(c: Connection) {
+  if (!c.port_mode)
+    return !c.targets.some((t) => t.port_last && t.port_last > t.port);
+  return !(c.port_mode === "same" ? c.ports : c.remote_ports || "").includes(
+    "-",
+  );
+}
+
+export function sourceProblem(c: Connection) {
+  const pool = c.snat_pool;
+  if (!pool) return "";
+  if (
+    c.engine !== "nftables" ||
+    c.bind.includes(":") ||
+    c.snat !== "masquerade" ||
+    pool.length < 2 ||
+    pool.length > 16 ||
+    new Set(pool).size !== pool.length ||
+    pool.some((ip) => ip.includes(":"))
+  )
+    return "sourceInvalid";
+  return "";
+}
+
 /** The first problem of the whole form and the step it is on. */
 export function blocker(
   c: Connection,
@@ -52,6 +76,49 @@ export function blocker(
   if (ports) return { step: 0, message: ports };
   if (c.targets.some((t) => !t.ip))
     return { step: 1, message: "targetNoAddress" };
+  if (sourceProblem(c)) return { step: 1, message: "sourceInvalid" };
   if (mixedFamilies(c)) return { step: 1, message: "mixedFamilies" };
+  if (c.strategy === "stable64" && !c.bind.includes(":"))
+    return { step: 1, message: "srvStableIPv6" };
+  if (
+    c.sticky_capacity != null &&
+    (!c.sticky_seconds ||
+      ![8192, 32768, 65536, 131072, 262144].includes(c.sticky_capacity))
+  )
+    return { step: 1, message: "nftPolicyInvalid" };
+  const backup = c.targets.some((t) => t.backup);
+  if (backup || c.sticky_seconds != null) {
+    if (c.engine !== "nftables" || c.targets.length < 2)
+      return { step: 1, message: "nftPolicyInvalid" };
+    if (c.targets.some((t) => isHostname(t.ip)))
+      return { step: 1, message: "nftLiteral" };
+    if (c.targets.every((t) => t.backup))
+      return { step: 1, message: "nftPrimaryRequired" };
+    if (c.sticky_seconds != null) {
+      if (
+        !["random", "roundrobin"].includes(c.strategy) ||
+        !Number.isInteger(c.sticky_seconds) ||
+        c.sticky_seconds < 5 ||
+        c.sticky_seconds > 604800
+      )
+        return { step: 1, message: "nftTTLRange" };
+      if (
+        !singleRemotePorts(c) ||
+        (c.bind.includes(":") &&
+          !c.port_mode &&
+          c.targets.some((t) => t.port !== c.targets[0].port))
+      )
+        return { step: 1, message: "nftPorts" };
+    }
+  }
+  if (c.targets.some((t) => t.maintenance)) {
+    if (c.engine !== "nftables") return { step: 1, message: "srvTargetEngine" };
+    if (c.targets.some((t) => isHostname(t.ip)))
+      return { step: 1, message: "srvTargetLiteral" };
+    if (c.targets.every((t) => t.maintenance))
+      return { step: 1, message: "srvTargetActive" };
+    if (c.targets.some((t) => t.maintenance === "off") && !singleRemotePorts(c))
+      return { step: 1, message: "srvTargetPorts" };
+  }
   return undefined;
 }

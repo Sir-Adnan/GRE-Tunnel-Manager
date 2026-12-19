@@ -52,6 +52,9 @@ func ownAddresses(d recoveryDocument) []string {
 	}
 	for _, c := range d.Connections {
 		add(c.Bind)
+		for _, ip := range c.SNATPool {
+			add(ip)
+		}
 	}
 	out := []string{}
 	for value := range found {

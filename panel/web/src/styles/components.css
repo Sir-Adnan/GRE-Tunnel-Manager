@@ -380,46 +380,6 @@
     margin-inline-start: -0.25rem;
   }
 
-  /* Command palette */
-  .command-palette {
-    @apply gap-0 overflow-hidden p-0;
-    max-width: min(36rem, calc(100% - 1.5rem)) !important;
-    margin-block: 14dvh auto;
-  }
-  .command-input {
-    @apply flex h-12 items-center gap-3 border-b px-4;
-  }
-  .command-input input {
-    @apply min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground;
-  }
-  .command-list {
-    @apply max-h-[min(60dvh,26rem)] overflow-y-auto p-2;
-  }
-  .command-group {
-    @apply px-2 pt-3 pb-1 text-[11px] font-medium text-muted-foreground;
-  }
-  .command-crumb {
-    @apply flex max-w-[45%] shrink-0 items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs font-medium text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring;
-  }
-  .command-item {
-    @apply flex h-9 cursor-pointer items-center gap-3 rounded-md px-2.5 text-sm;
-  }
-  .command-item.is-active {
-    @apply bg-accent text-accent-foreground;
-  }
-  .command-icon {
-    @apply flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4;
-  }
-  .command-hint {
-    @apply shrink-0 text-xs text-muted-foreground;
-  }
-  .command-footer {
-    @apply flex items-center justify-between gap-3 border-t px-4 py-2 text-xs text-muted-foreground;
-  }
-  .command-footer .kbd + .kbd {
-    margin-inline-start: 0.25rem;
-  }
-
   /* Menus and toasts */
   [data-slot="dropdown-menu-item"] {
     @apply min-h-9 gap-2 px-3;

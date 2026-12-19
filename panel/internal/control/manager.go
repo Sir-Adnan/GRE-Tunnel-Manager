@@ -37,6 +37,8 @@ type GRE struct {
 	FOUPort     int  `json:"fou_port,omitempty"`
 }
 type Reverse struct {
+	Wire        string `json:"wire,omitempty"`
+	MetricsPort int    `json:"metrics_port,omitempty"`
 	Engine      string `json:"engine"`
 	Name        string `json:"name"`
 	Role        string `json:"role"`
@@ -137,6 +139,8 @@ type Inventory struct {
 	DNS []DNSName `json:"dns,omitempty"`
 }
 type Request struct {
+	Pool            PoolAction       `json:"pool,omitzero"`
+	Group           GroupChange      `json:"group,omitzero"`
 	EngineRevision  string           `json:"engine_revision,omitempty"`
 	Import          ImportInput      `json:"import,omitzero"`
 	Backup          BackupInput      `json:"backup,omitzero"`
@@ -182,14 +186,17 @@ type Request struct {
 	SafeMinutes int `json:"safe_minutes,omitempty"`
 }
 type Manager struct {
-	telemetry hostSampler
-	releases  releaseCache
-	probes    componentProbe
-	restore   restoreProgress
-	Runner    Runner
-	ConfigDir string
-	UnitDir   string
-	Metrics   *Metrics
+	scan       scanGuard
+	memoryScan scanGuard
+	flowCache  flowCache
+	telemetry  hostSampler
+	releases   releaseCache
+	probes     componentProbe
+	restore    restoreProgress
+	Runner     Runner
+	ConfigDir  string
+	UnitDir    string
+	Metrics    *Metrics
 	// Ops is nil on Agent brokers, which offer no health or maintenance.
 	Ops *Operations
 	// Admin is nil on Agent brokers: no panel certificate, update or sign-in.
@@ -348,6 +355,8 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 		return m.executeGuarded(ctx, r)
 	}
 	switch r.Action {
+	case "group-apply":
+		return m.changeGroup(ctx, r, time.Now())
 	case "health-protect":
 		if len(r.Selected) < 1 || len(r.Selected) > 128 {
 			return nil, errors.New("select 1–128 connections or tunnels")
@@ -365,6 +374,19 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 			return nil, errors.New("health and maintenance are unavailable on this broker")
 		}
 		return m.Ops.execute(time.Now().UTC(), r, m.Metrics)
+	case "health-snat":
+		return m.portPressure(ctx, r.Health.Owner)
+	case "health-events":
+		return m.conntrackEvents(ctx), nil
+	case "health-active", "health-memory":
+		return m.destinationScan(ctx, r.Action, r.Configuration)
+	case "pool-action":
+		return m.poolAction(ctx, r)
+	case "memory-clear":
+		if len(r.Selected) != 1 || !validScan(r.Selected[0].ID, r.Selected[0].Revision) {
+			return nil, errCounters
+		}
+		return m.call(ctx, "memory-clear", "", r.Selected[0].ID, r.Selected[0].Revision)
 	case "health-flows":
 		return m.flowCounts(ctx, r.Health.Owner)
 	case "health-mtu":
@@ -397,6 +419,16 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 		return m.notifications(ctx, r)
 	case "engine-releases":
 		return m.engineReleases(ctx), nil
+	case "engine-rollback":
+		if len(r.Components) != 1 || !digestValid(r.EngineRevision) {
+			return nil, errors.New("invalid recovery request")
+		}
+		if _, ok := pinnedEngines[r.Components[0]]; !ok {
+			return nil, errors.New("unsupported engine recovery")
+		}
+		out, err := m.call(ctx, "component-rollback", "", r.Components[0], r.EngineRevision)
+		m.clearComponentCaches()
+		return out, err
 	case "engine-update":
 		return m.updateEngine(ctx, r)
 	case "configuration-import-review", "configuration-import-apply":
@@ -485,11 +517,13 @@ func (m *Manager) Execute(ctx context.Context, r Request) (any, error) {
 			return nil, errors.New("select components")
 		}
 		for _, component := range r.Components {
-			if !oneOf(component, "iptables", "nftables", "haproxy", "realm", "frp", "rathole", "backhaul", "gost") {
+			if !oneOf(component, "iptables", "nftables", "conntrack", "haproxy", "realm", "frp", "rathole", "backhaul", "gost") {
 				return nil, errors.New("unknown component")
 			}
 		}
-		return m.call(ctx, "install", "", r.Components...)
+		out, err := m.call(ctx, "install", "", r.Components...)
+		m.clearComponentCaches()
+		return out, err
 	case "gre-create", "gre-update", "gre-create-many", "gre-history", "gre-restore", "gre-options":
 		return m.gre(ctx, r)
 	case "gre-delete":
@@ -649,6 +683,20 @@ func (r Reverse) Input() (string, error) {
 			return "", errors.New("unsupported GOST transport")
 		}
 		r.Mux, r.Group, r.Key, r.Certificate, r.Internal = false, "", "", "", 0
+	}
+	if r.Wire != "" || r.MetricsPort != 0 {
+		if r.Engine != "frp" || !oneOf(r.Wire, "", "v1", "v2") || (r.Wire != "" && r.Role != "destination") || r.MetricsPort < 0 || r.MetricsPort > 65535 ||
+			(r.MetricsPort != 0 && (r.MetricsPort < 1024 || r.MetricsPort == r.Control || r.MetricsPort == r.Public || r.MetricsPort == r.LocalPort || r.MetricsPort == r.Internal)) {
+			return "", errors.New("invalid FRP wire protocol or metrics port")
+		}
+		// The key slot is unused by FRP. Keep the legacy row for default settings.
+		wire := r.Wire
+		if wire == "" {
+			wire = "auto"
+		}
+		r.Key = wire + ":" + strconv.Itoa(r.MetricsPort)
+	} else if r.Engine == "frp" {
+		r.Key = ""
 	}
 	fields := []string{r.Engine, r.Name, r.Role, r.Host, strconv.Itoa(r.Control), strconv.Itoa(r.Public), r.LocalIP, strconv.Itoa(r.LocalPort), r.Protocol, r.Transport, strconv.FormatBool(r.Mux), r.Token, r.Group, r.Key, r.Certificate, strconv.Itoa(r.Internal)}
 	for i, value := range fields {

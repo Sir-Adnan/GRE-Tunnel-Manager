@@ -1,5 +1,7 @@
 // One connection in a dialog (a bottom sheet on phones); the arrows in its
 // header walk through the list behind it.
+import { policyLabel } from "./nft-policy";
+import { MaintenanceLabel } from "./MaintenanceLabel";
 import { lazy, Suspense, useContext } from "react";
 import { ChevronDown, ChevronUp, Code2, CopyPlus, Pencil } from "lucide-react";
 import {
@@ -26,11 +28,19 @@ import type { Tone } from "@/lib/connection-tone";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import type { FirewallStatus } from "@/features/firewall/model";
 import type { HealthView } from "@/features/operations/types";
+import { ScenarioPanel } from "./pool/ScenarioPanel";
 import { ConnectionPulse } from "./ConnectionPulse";
 import { RouteLine } from "./RouteLine";
 import { StatusChip } from "./StatusChip";
 
-// Loaded when the Check tab opens (it polls the live packet path).
+// Keep destination diagnostics and the live packet path off the initial page.
+const PoolView = lazy(() => import("./pool/PoolView"));
+const PortPressure = lazy(() =>
+  import("../health/PortPressure").then(({ PortPressure }) => ({
+    default: PortPressure,
+  })),
+);
+
 const ConnectionCheck = lazy(() =>
   import("@/features/check/ConnectionCheck").then((m) => ({
     default: m.ConnectionCheck,
@@ -111,6 +121,14 @@ export function ConnectionDetails({
           )}
         </DialogHeader>
         <DialogBody className="connection-panel-body" key={row.id}>
+          {row.destination_group && (
+            <p className="text-xs text-muted-foreground">
+              {t("dgTitle")} ·{" "}
+              <bdi className="font-medium text-foreground">
+                {row.destination_group}
+              </bdi>
+            </p>
+          )}
           <RouteLine connection={row} tone={tone} health={health} speed full />
           <Tabs
             value={tab}
@@ -146,30 +164,57 @@ export function ConnectionDetails({
                 />
               </Suspense>
             </TabsContent>
-            <TabsContent value="destinations">
-              <div className="mb-3 flex items-center gap-1 text-sm">
-                <span>{t(row.strategy)}</span>
-                <HelpTip>{t("weightHelp")}</HelpTip>
-              </div>
-              <ul className="divide-y divide-border">
-                {row.targets.map((target, i) => (
-                  <li
-                    key={i}
-                    className="flex flex-wrap items-center justify-between gap-2 py-3"
-                  >
-                    <CopyButton
-                      variant="ghost"
-                      className="h-auto max-w-full min-w-0 text-start [overflow-wrap:anywhere] whitespace-normal"
-                      dir="ltr"
-                      text={endpoint(target.ip, target.port)}
-                      label={endpoint(target.ip, target.port)}
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      {t("weight")}: <bdi>{target.weight}</bdi>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+            <TabsContent value="destinations" className="grid min-w-0 gap-4">
+              <ScenarioPanel
+                key={row.id + row.revision}
+                row={row}
+                health={health}
+              />
+              <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+                {row.enabled && row.engine === "nftables" && (
+                  <PoolView
+                    key={row.id + row.revision}
+                    row={row}
+                    health={health}
+                    run={run}
+                  />
+                )}
+                {row.enabled &&
+                  row.snat === "masquerade" &&
+                  ["nftables", "iptables"].includes(row.engine) && (
+                    <PortPressure key={row.id + row.revision} row={row} />
+                  )}
+              </Suspense>
+              {(!row.enabled ||
+                row.engine !== "nftables" ||
+                !!row.resolved?.length) && (
+                <div>
+                  <div className="mb-3 flex items-center gap-1 text-sm">
+                    <span>{policyLabel(row, t)}</span>
+                    <HelpTip>{t("weightHelp")}</HelpTip>
+                  </div>
+                  <ul className="divide-y divide-border">
+                    {row.targets.map((target, i) => (
+                      <li
+                        key={i}
+                        className="flex flex-wrap items-center justify-between gap-2 py-3"
+                      >
+                        <CopyButton
+                          variant="ghost"
+                          className="h-auto max-w-full min-w-0 text-start [overflow-wrap:anywhere] whitespace-normal"
+                          dir="ltr"
+                          text={endpoint(target.ip, target.port)}
+                          label={endpoint(target.ip, target.port)}
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          <MaintenanceLabel target={target} separator />
+                          {t("weight")}: <bdi>{target.weight}</bdi>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </TabsContent>
           </Tabs>
         </DialogBody>

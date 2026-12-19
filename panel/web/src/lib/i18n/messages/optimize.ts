@@ -1,11 +1,11 @@
 // Server optimization: opt-in sysctl groups, previews, undo and reset.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const optimize = {
   optimize: ["Optimization", "بهینه‌سازی"],
   optimizeIntro: [
-    "Server-wide kernel settings for tunnel and forwarding servers: choose a profile, then review and apply four opt-in groups. Nothing changes until you apply a group. Every change can be undone step by step, and Reset returns each setting to its original value and removes the panel's files.",
-    "تنظیمات سراسری هسته برای سرورهای تونل و فوروارد: یک حالت انتخاب کنید، بعد چهار گروه اختیاری را بررسی و اعمال کنید. تا گروهی را اعمال نکنید هیچ چیزی تغییر نمی‌کند. هر تغییر مرحله‌به‌مرحله قابل برگشت است و «بازنشانی کامل» همهٔ مقدارها را به حالت اول برمی‌گرداند و فایل‌های پنل را پاک می‌کند.",
+    "Review server-wide settings by profile. Only the groups you apply change.",
+    "تنظیمات سراسری سرور را بررسی کنید. فقط گروه‌هایی که اعمال می‌کنید تغییر می‌کنند.",
   ],
   optMemory: ["Memory", "حافظه"],
   optFlows: ["Tracked connections", "اتصال‌های ردیابی‌شده"],

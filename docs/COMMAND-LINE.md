@@ -78,9 +78,11 @@ None of these change the server or contact the network.
 | Addresses | `address-uses`, `address-replace`, `readdress-check`, `readdress-apply`, `extra-list`, `extra-add`, `extra-keep`, `extra-delete` |
 | DNS | `dns-resolve`, `dns-cache`, `dns-policy`, `dns-refresh`, `dns-status`, `dns-apply`, `dns-restore` |
 | Firewall | `firewall-status`, `firewall-apply`, `firewall-confirm`, `firewall-revert` |
-| Maintenance | `kernel-refresh`, `flows-reset`, `forward-exclude`, `doctor`, `portfw-rules` |
+| Shared destinations | `group-apply` accepts up to 128 exact old/new nftables row pairs on stdin. The broker prepares the complete affected set. One locked commit covers the group. |
+| Diagnostics | `forward-counters F000001`, `snat-pressure F000001`, `conntrack-events` (read-only, panel initiated) |
+| Maintenance | `kernel-refresh`, `flows-reset`, `forward-exclude`, `forward-exclude-checked` (broker supplies the ordered resolved targets), `doctor`, `portfw-rules` |
 | Optimization | `optimize-status`, `optimize-plan`, `optimize-apply`, `optimize-undo`, `optimize-remove` |
-| Engines | `install`, `component-policy`, `component-update` |
+| Engines | `install` (including standalone `conntrack` repair), `component-policy`, `component-update` |
 | Old installations | `legacy-scan`, `legacy-retire` |
 
 There are no prompts: the caller has already reviewed the change (the panel shows a preview first), so the request itself is the confirmation. Prefer the panel; run an operation by hand only for recovery or on a server without the panel, for example the command the **IP addresses** page shows for a peer after an IP change:

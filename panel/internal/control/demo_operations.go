@@ -70,7 +70,7 @@ func demoResults(targets []health.Target, at time.Time) map[string]health.Result
 				r.Lost = 1
 			}
 		}
-		if t.Engine == "haproxy" {
+		if t.Engine == "haproxy" && t.Method == "" {
 			// HAProxy destinations report the relay's own check.
 			sessions := 40 + int(120*seed)
 			r.Via, r.Sessions, r.RTT = "haproxy", &sessions, math.Round(r.RTT*0.9*10)/10
@@ -84,7 +84,8 @@ func demoHost(at time.Time) *health.HostSnapshot {
 	count, maximum, buckets, timeout := uint64(23517), uint64(262144), uint64(65536), uint64(3600)
 	percent := math.Round(1000*float64(count)/float64(maximum)) / 10
 	cpu, steal, softirq, iowait, memory, disk := 14.2, 0.8, 3.1, 0.2, 41.6, 37.5
-	return &health.HostSnapshot{Time: at, ConntrackCount: &count, ConntrackMax: &maximum, ConntrackPercent: &percent, Hashsize: &buckets, EstablishedTimeout: &timeout, CPU: &cpu, Steal: &steal, SoftIRQ: &softirq, IOWait: &iowait, Memory: &memory, Disk: &disk, ConntrackCLI: true, Hints: []string{}}
+	core, peak, drop, squeeze := 2, 11.7, uint64(0), uint64(3)
+	return &health.HostSnapshot{Network: &health.NetworkPressure{Core: &core, Peak: &peak, Dropped: &drop, Squeezed: &squeeze}, Time: at, ConntrackCount: &count, ConntrackMax: &maximum, ConntrackPercent: &percent, Hashsize: &buckets, EstablishedTimeout: &timeout, CPU: &cpu, Steal: &steal, SoftIRQ: &softirq, IOWait: &iowait, Memory: &memory, Disk: &disk, ConntrackCLI: true, ConntrackDeltasReady: true, Hints: []string{}}
 }
 
 // demoLine is a calm line: the gateway answers every ping.
@@ -106,13 +107,16 @@ func newDemoOps(inventory Inventory) *demoOps {
 	_ = h.Configure(now, settings, 0)
 	_ = s.Configure(maintenance.Settings{Enabled: true, Timezone: "Asia/Tehran"}, 0)
 	inventory = demoResources(inventory)
-	targets := healthTargets(inventory)
+	targets := monitoredTargets(inventory, settings)
 	for at := now.Add(-8 * 24 * time.Hour); at.Before(now); at = at.Add(10 * time.Minute) {
 		h.Record(at, targets, demoResults(targets, at), demoHost(at))
 	}
-	h.Record(now, targets, demoResults(targets, now), demoHost(now))
-	for at := now.Add(-time.Hour); at.Before(now); at = at.Add(time.Minute) {
+	for at := now.Add(-time.Hour); at.Before(now.Add(-9 * time.Minute)); at = at.Add(time.Minute) {
 		h.RecordLine(demoLine(at))
+	}
+	for at := now.Add(-9 * time.Minute); !at.After(now); at = at.Add(30 * time.Second) {
+		h.RecordLine(demoLine(at))
+		h.Record(at, targets, demoResults(targets, at), demoHost(at))
 	}
 	plans := []maintenance.Plan{
 		{Name: "Nightly flow reset", Enabled: true, Action: maintenance.ActionRestart, Scope: []string{"F000002"}, Trigger: maintenance.Trigger{Kind: maintenance.TriggerDaily, Times: []string{"04:30"}}, Guards: maintenance.Guards{QuietMbps: 20, QuietWait: 60, QuietTimeout: "skip", Cooldown: 360, MaxPerDay: 1, Stagger: 5}},
@@ -139,7 +143,8 @@ func newDemoOps(inventory Inventory) *demoOps {
 
 // demoFailover runs the real exclusion logic with a simulated kernel step.
 func (o *Operations) demoFailover(now time.Time, inventory Inventory) {
-	want := desiredExclusions(o.Health.Settings(), inventory, o.Health.Statuses())
+	settings, states := o.Health.RoutingStates()
+	want := desiredExclusions(settings, inventory, states)
 	o.failover.reconcile(context.Background(), now, "", want, connectionsOf(inventory), func(_ context.Context, id, list string) (string, error) {
 		if list == "-" {
 			return "Demo: all destinations of " + id + " receive new flows again; nothing was changed.", nil
@@ -157,11 +162,22 @@ func demoFlows(inventory Inventory, id string) (FlowCounts, error) {
 		if c.Engine != "nftables" {
 			return FlowCounts{}, errors.New("flow counts are available for enabled nftables forwards")
 		}
-		out := FlowCounts{Owner: id, Destinations: make([]uint64, len(c.Targets)), Time: time.Now().UTC().Format(time.RFC3339)}
+		out := newFlowCounts(id, c.Targets)
+		out.Revision = c.Revision
+		tick := uint64(time.Now().Unix() % 86400)
 		for i := range c.Targets {
 			n := uint64(4200 + 900*demoSeed(c.ID+strconv.Itoa(i)))
 			if c.ID == "F000004" && i == 1 {
 				n = 380
+			}
+			if c.Targets[i].Maintenance != "" {
+				n = 0
+			}
+			if c.Targets[i].Maintenance != "off" {
+				factor := uint64(i + 1)
+				outBytes, backBytes := (n+20)*148380+(tick*7+tick%5)*factor*182201, (n+15)*833221+(tick*10+tick%7)*factor*612372
+				out.Traffic[i].Out = &outBytes
+				out.Traffic[i].Back = &backBytes
 			}
 			out.Destinations[i] = n
 			out.Total += n
@@ -219,12 +235,33 @@ func (d *Demo) operations(r Request) (json.RawMessage, error) {
 	o := d.ops.ops
 	now := time.Now().UTC()
 	if s := o.Health.Settings(); s.Enabled && now.Sub(d.ops.last) >= time.Duration(s.Interval)*time.Second {
-		targets := healthTargets(inventory)
-		o.Health.Record(now, targets, demoResults(targets, now), demoHost(now))
+		targets := monitoredTargets(inventory, s)
 		o.Health.RecordLine(demoLine(now))
+		o.Health.Record(now, targets, demoResults(targets, now), demoHost(now))
 		d.ops.last = now
 	}
 	switch r.Action {
+	case "health-events":
+		return json.Marshal(eventReport{Time: now, Available: true, Drops: 21, Early: 3, Failed: 6})
+	case "health-snat":
+		for _, c := range inventory.Connections {
+			if c.ID != r.Health.Owner || !c.Enabled || c.SNAT != "masquerade" || !oneOf(c.Engine, "nftables", "iptables") {
+				continue
+			}
+			v := portReport{Status: "ok", Time: now, Reference: highPorts, Groups: len(c.Targets), Peaks: []portGroup{}}
+			for i, target := range c.Targets {
+				if i >= 12 {
+					break
+				}
+				proto := c.Protocol
+				if proto == "both" {
+					proto = "tcp"
+				}
+				v.Peaks = append(v.Peaks, portGroup{proto, target.Endpoint(), "203.0.113.10", 55810 / (i + 1)})
+			}
+			return json.Marshal(v)
+		}
+		return nil, errors.New("connection not found")
 	case "health-flows":
 		return marshal(demoFlows(d.inventory, r.Health.Owner))
 	case "health-mtu":
@@ -256,6 +293,22 @@ func (d *Demo) operations(r Request) (json.RawMessage, error) {
 		if r.Action == "maintenance-run" {
 			result = o.maintenanceView(now)
 		}
+	}
+	if v, ok := result.(HealthView); ok && v.Settings.Enabled && v.Settings.SNATWatch != "" {
+		id := v.Settings.SNATWatch
+		v.Ports = &portObservation{Owner: id, Time: d.ops.last, Status: "unavailable"}
+		for _, c := range inventory.Connections {
+			if c.ID == id && c.Enabled && c.SNAT != "preserve" && oneOf(c.Engine, "nftables", "iptables") && len(c.Targets) > 0 {
+				proto := c.Protocol
+				if proto == "both" {
+					proto = "tcp"
+				}
+				v.Ports.Status = "ok"
+				v.Ports.High = true
+				v.Ports.Peak = &portGroup{proto, c.Targets[0].Endpoint(), "203.0.113.10", 55810}
+			}
+		}
+		result = v
 	}
 	return json.Marshal(result)
 }

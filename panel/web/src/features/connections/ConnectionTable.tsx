@@ -1,5 +1,7 @@
 import {
   Fragment,
+  lazy,
+  Suspense,
   useContext,
   useEffect,
   useRef,
@@ -62,6 +64,9 @@ import { useHealthView, useLoaded } from "@/features/operations/hooks";
 import type { Listing } from "@/features/nodes/types";
 import { ExitHeading } from "./ExitHeading";
 
+import { PoolActions } from "./pool/actions";
+import type { Choice } from "./pool/plan";
+const PoolDialog = lazy(() => import("./pool/PoolDialog"));
 const pageSize = 20;
 
 const sortLabels = {
@@ -109,6 +114,7 @@ export function ConnectionTable({
     updateParams({ connection: "", detail: "", saved: "" });
   const [selected, setSelected] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
+  const [choice, choose] = useState<Choice>();
   const [busy, setBusy] = useState(false);
   const [menuFor, setMenuFor] = useState<string>();
   // Phone cards show checkboxes only in selection mode (long press or
@@ -224,7 +230,8 @@ export function ConnectionTable({
       setBusy(false);
     }
   }
-  return (
+  const canManage = inventory?.capabilities.some((c) => c.pool_actions);
+  const table = (
     <div
       className="@container flex min-w-0 flex-col gap-4"
       style={columns as CSSProperties}
@@ -649,5 +656,19 @@ export function ConnectionTable({
         </DialogContent>
       </Dialog>
     </div>
+  );
+  return (
+    <PoolActions.Provider value={canManage && !busy ? choose : undefined}>
+      {table}
+      {choice && (
+        <Suspense fallback={null}>
+          <PoolDialog
+            choice={choice}
+            run={run}
+            onClose={() => choose(undefined)}
+          />
+        </Suspense>
+      )}
+    </PoolActions.Provider>
   );
 }

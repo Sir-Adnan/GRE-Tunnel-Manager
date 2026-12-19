@@ -1,6 +1,16 @@
 # FRP transport is separate from the service's TCP/UDP protocol.
 # TCPMUX here means FRP stream multiplexing (tcpMux), NOT HTTP CONNECT tcpmux proxies.
 gtm_frp_validate() {
+    P_WIRE=auto; P_METRICS=0
+    if [[ ${P_OPTIONS:--} != - ]]; then
+        [[ $P_OPTIONS =~ ^(auto|v1|v2):(0|[1-9][0-9]{0,4})$ ]] || return 1
+        P_WIRE=${BASH_REMATCH[1]}; P_METRICS=${BASH_REMATCH[2]}
+        [[ $P_WIRE == auto || $P_ROLE == destination ]] || return 1
+        if ((P_METRICS)); then
+            ((P_METRICS>=1024 && P_METRICS<=65535)) || return 1
+            [[ $P_METRICS != "$P_CONTROL" && $P_METRICS != "$P_PUBLIC" && $P_METRICS != "$P_LOCAL_PORT" && $P_METRICS != "${P_INTERNAL:-0}" ]] || return 1
+        fi
+    fi
     [[ $P_ROLE == entrance || $P_ROLE == destination ]] && gtm_name "$P_NAME" && gtm_ip "$P_HOST" && gtm_ip "$P_LOCAL_IP" || return 1
     gtm_port "$P_CONTROL" && gtm_port "$P_PUBLIC" && gtm_port "$P_LOCAL_PORT" || return 1
     (( 10#$P_CONTROL != 10#$P_PUBLIC )) || return 1
@@ -17,6 +27,8 @@ gtm_frp_validate() {
 gtm_frp_render() {
     gtm_frp_validate || return 1
     printf 'log.to = "console"\n'
+    [[ $P_WIRE == auto ]] || printf 'transport.wireProtocol = "%s"\n' "$P_WIRE"
+    ((P_METRICS==0)) || printf 'metricsServer.addr = "127.0.0.1"\nmetricsServer.port = %d\nmetricsServer.pprofEnable = false\n' "$P_METRICS"
     if [[ $P_ROLE == entrance ]]; then
         if [[ $P_TRANSPORT == wss ]]; then printf 'bindAddr = "127.0.0.1"\nbindPort = %d\n' "$((10#${P_INTERNAL:-7001}))"
         else printf 'bindAddr = "%s"\nbindPort = %d\n' "$P_HOST" "$((10#$P_CONTROL))"; fi

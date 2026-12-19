@@ -10,7 +10,7 @@ gtm_api_rows() {
     local line id result=1 count=0 expected=${1:-} actual
     local -a incoming=()
     while IFS= read -r line || [[ -n $line ]]; do
-        ((count+=1)); ((count<=32)) && gtm_record_validate "$line" && [[ $R_ID == F000000 ]] || return 1
+        ((count+=1)); ((count<=32)) && gtm_record_validate "$line" && [[ $R_ID == F000000 && -z $R_GROUP ]] || return 1
         incoming+=("$line")
     done
     ((count>0)) && gtm_prepare && gtm_lock || return 1
@@ -42,13 +42,19 @@ gtm_api_change() {
     while IFS= read -r line || [[ -n $line ]]; do
         gtm_record_validate "$line" || return 1
         if [[ $R_ID == F000000 ]]; then
-            [[ $operation == update ]] && ((${#originals[@]}==2 && ${#extra[@]}<31)) || return 1
+            [[ $operation == update && -z $R_GROUP ]] && ((${#originals[@]}==2 && ${#extra[@]}<31)) || return 1
             extra+=("$line"); continue
         fi
         originals+=("$line"); ((${#originals[@]}<=128)) || return 1
     done
     if [[ $operation == update ]]; then
         ((${#originals[@]}==2)) && [[ ${originals[0]%%$'\t'*} == "${originals[1]%%$'\t'*}" ]] || return 1
+        gtm_record_validate "${originals[0]}" && gtm_group_signature || return 1
+        local signature=$GTM_GROUP_SIG previous_group=$R_GROUP
+        gtm_record_validate "${originals[1]}" && gtm_group_signature || return 1
+        if [[ -n $previous_group || -n $R_GROUP ]]; then
+            [[ $signature == "$GTM_GROUP_SIG" && $previous_group == "$R_GROUP" && ${#extra[@]} == 0 ]] || { gtm_error 'Edit shared destinations through Destination groups.'; return 1; }
+        fi
         replacement=${originals[1]}; originals=("${originals[0]}")
     fi
     ((${#originals[@]}>0)) && gtm_prepare && gtm_lock || return 1
@@ -59,6 +65,12 @@ gtm_api_change() {
         for line in "${GTM_RECORDS[@]}"; do [[ $line != "$expected" ]] || found=1; done
         ((found)) || { gtm_error 'Connection changed; refresh and try again.'; gtm_unlock; return 1; }
     done
+    # Verify even a no-op under lock. It has no backup or safe-apply receipt.
+    if [[ $operation == update && $replacement == "${originals[0]}" && ${#extra[@]} == 0 ]]; then
+        gtm_unlock
+        printf 'unchanged\n'
+        return 0
+    fi
     for line in "${GTM_RECORDS[@]}"; do
         found=0
         for expected in "${originals[@]}"; do [[ $line != "$expected" ]] || found=1; done
@@ -103,6 +115,9 @@ gtm_api() {
     local operation=${1:-} component
     shift || return 2
     case $operation in
+        component-probe) (($#==1)) && gtm_component_probe "$1";;
+        component-history) (($#==0)) && gtm_component_history;;
+        component-rollback) (($#==2)) && gtm_component_rollback "$@";;
         component-policy) gtm_component_policy "$@";;
         component-update) { (($#==2)) || { (($#==3)) && [[ $1 == frp ]]; }; } && gtm_component_update "$@";;
         recovery-revision) (($#==0)) && gtm_recovery_revision;;
@@ -117,6 +132,10 @@ gtm_api() {
         pair-check-link|pair-apply-link|pair-verify-link|pair-undo-link) gtm_pair_link_api "$operation" "$@";;
         pair-name) (($#==1)) && gtm_pair_name "$1";;
         state) (($#==0)) && gtm_load_records && { ((${#GTM_RECORDS[@]}==0)) || printf '%s\n' "${GTM_RECORDS[@]}"; };;
+        group-apply) (($#==0)) && gtm_prepare && gtm_lock || return 2
+            local status
+            gtm_group_commit; status=$?
+            gtm_unlock; return "$status";;
         create) (($#==0)) && gtm_api_rows;;
         create-reviewed) (($#==0)) || return 2
             local expected
@@ -127,6 +146,13 @@ gtm_api() {
         history) (($#<=1)) && gtm_history "$@";;
         history-restore) (($#==2)) && gtm_history_restore "$1" "$2";;
         diagnose) (($#==1)) && gtm_diagnose "$1";;
+        forward-counters) (($#==1)) && gtm_forward_counters "$1";;
+        forward-active) (($#==2)) && gtm_snat_pressure "$1" active "$2";;
+        memory-info) (($#==2)) && gtm_memory_operation info "$@";;
+        memory-clear) (($#==2)) && gtm_prepare && gtm_lock || return 2
+            gtm_memory_operation clear "$@"; local result=$?; gtm_unlock; return "$result";;
+        snat-pressure) (($#==1)) && gtm_snat_pressure "$1";;
+        conntrack-events) (($#==0)) && gtm_conntrack_events;;
         connection-path) (($#==1)) && gtm_connection_path "$1";;
         dns-resolve) (($#==2)) && [[ $2 == 4 || $2 == 6 ]] && gtm_dns_lookup "$1" "$2";;
         dns-cache) (($#==0)) && gtm_dns_view;;
@@ -136,6 +162,8 @@ gtm_api() {
             gtm_dns_refresh --force;;
         dns-refresh) (($#==0)) && gtm_dns_refresh --force;;
         dns-status|dns-apply|dns-restore) gtm_sysdns_api "$operation" "$@";;
+        health-activity) (($#==0)) || return 2
+            nft -n list chain inet gre_manager forward;;
         firewall-status|firewall-apply|firewall-confirm|firewall-revert) gtm_guard_api "$operation" "$@";;
         # IP change and additional addresses; see src/addresses.sh.
         address-uses|address-replace|readdress-check|readdress-apply|extra-list|extra-add|extra-keep|extra-delete) gtm_address_api "$operation" "$@";;
@@ -150,9 +178,13 @@ gtm_api() {
             gtm_kernel_apply; local result=$?; gtm_unlock
             ((result)) || printf 'Owned kernel rules reapplied; established flows kept.\n'
             return "$result";;
+        pool-reset) (($#==4)) && gtm_prepare && gtm_lock || return 2
+            gtm_pool_reset "$@"; local result=$?; gtm_unlock; return "$result";;
         flows-reset) (($#==1)) && gtm_prepare || return 2
             gtm_flows_reset "$1";;
         # Health failover: runtime-only destination exclusions for one kernel forward.
+        forward-exclude-checked) (($#==3)) && [[ -n $3 ]] && gtm_prepare && gtm_lock || return 2
+            gtm_forward_exclude "$1" "$2" "$3"; local result=$?; gtm_unlock; return "$result";;
         forward-exclude) (($#==2)) && gtm_prepare && gtm_lock || return 2
             gtm_forward_exclude "$1" "$2"; local result=$?; gtm_unlock; return "$result";;
         # Server optimization. Status and plan only read; the others lock.
@@ -191,11 +223,14 @@ gtm_api() {
         install)
             (($#>0 && $#<=8)) && gtm_prepare || return 2
             for component in "$@"; do
-                case $component in iptables|nftables|haproxy|realm|frp|rathole|backhaul|gost) ;; *) return 2;; esac
+                case $component in iptables|nftables|conntrack|haproxy|realm|frp|rathole|backhaul|gost) ;; *) return 2;; esac
             done
             # Explicit --api install authorizes these specific packages. No service
             # is enabled by this boundary; engine units are created only on apply.
-            gtm_install_components "$@";;
+            gtm_lock || return 1
+            local installed=0
+            gtm_install_components "$@" || installed=$?
+            gtm_unlock; return "$installed";;
         gre-create) (($#==5 || $#==6)) && gtm_prepare && gtm_lock || return 2
             gtm_link_create "$@"; local result=$?; gtm_unlock; return "$result";;
         # GRE edits, bulk create and before-change snapshots; see src/link_edit.sh.

@@ -35,6 +35,8 @@ export function NewReview({
   if (holdsPublicPort(value.engine, value.role))
     rows.push(["publicPort", value.public]);
   rows.push(["controlPort", value.control]);
+  if (value.wire) rows.push(["frpWire", value.wire]);
+  if (value.metrics_port) rows.push(["frpMetrics", value.metrics_port]);
   if (targetOn(value.engine) === value.role)
     rows.push(["localIP", value.local_ip], ["localPort", value.local_port]);
   return (

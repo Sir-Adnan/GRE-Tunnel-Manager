@@ -56,6 +56,10 @@ func firstPort(ports string) int {
 // destinations (TCP connect, or ICMP for UDP-only services), managed service
 // units, GRE peers over the tunnel and the live link of reverse tunnels.
 func healthTargets(inventory Inventory) []health.Target {
+	return monitoredTargets(inventory, health.Settings{})
+}
+
+func monitoredTargets(inventory Inventory, settings health.Settings) []health.Target {
 	out := []health.Target{}
 	add := func(t health.Target) {
 		if len(out) < health.MaxTargets {
@@ -72,8 +76,15 @@ func healthTargets(inventory Inventory) []health.Target {
 		}
 		// One probe per distinct endpoint; it stands for every position
 		// (1-based, as the Bash state numbers them) with that endpoint.
+		check := settings.Checks[c.ID]
+		if check.Method == "auto" || (c.Engine != "nftables" && (check.Method == health.KindPassive || check.Method == health.Hybrid)) {
+			check = health.Check{}
+		}
 		seen := map[string]int{}
 		for i, t := range effectiveTargets(c) {
+			if t.Maintenance != "" {
+				continue
+			}
 			address, e := netip.ParseAddr(t.IP)
 			if e != nil || address.Zone() != "" {
 				continue
@@ -86,9 +97,28 @@ func healthTargets(inventory Inventory) []health.Target {
 			if c.Protocol == "udp" {
 				kind, port = health.KindICMP, 0
 			}
+			if check.Method != "" && check.Method != health.Hybrid {
+				kind = check.Method
+				port = t.Port
+				if port == 0 {
+					port = firstPort(c.Ports)
+				}
+				if check.Port > 0 {
+					port = check.Port
+				}
+				if kind == health.KindICMP {
+					port = 0
+				}
+			}
 			key := c.ID + "|" + kind + "|" + address.String()
 			if port > 0 {
 				key += "|" + strconv.Itoa(port)
+			}
+			if check.Name != "" {
+				key += "|" + check.Name
+			}
+			if c.Engine == "haproxy" && check.Method == health.KindTCP {
+				key += "|direct"
 			}
 			if at, ok := seen[key]; ok {
 				out[at].Indexes = append(out[at].Indexes, i+1)
@@ -98,14 +128,19 @@ func healthTargets(inventory Inventory) []health.Target {
 				continue
 			}
 			seen[key] = len(out)
-			add(health.Target{Key: key, Owner: c.ID, Name: name, Engine: c.Engine, Kind: kind, Address: address.String(), Port: port, Indexes: []int{i + 1}})
+			add(health.Target{Key: key, Owner: c.ID, Name: name, Engine: c.Engine, Kind: kind, Method: check.Method, ServerName: check.Name, Address: address.String(), Port: port, Indexes: []int{i + 1}})
 		}
 	}
 	for _, r := range inventory.Resources {
 		name := displayName(r.Name, r.ID)
 		add(health.Target{Key: r.ID + "|service", Owner: r.ID, Name: name, Engine: r.Engine, Kind: health.KindService, Unit: r.ID})
 		if r.Engine == "gre" && r.Peer != "" {
-			add(health.Target{Key: r.ID + "|icmp|" + r.Peer, Owner: r.ID, Name: name, Engine: r.Engine, Kind: health.KindICMP, Address: r.Peer})
+			peer := health.Target{Key: r.ID + "|icmp|" + r.Peer, Owner: r.ID, Name: name, Engine: r.Engine, Kind: health.KindICMP, Address: r.Peer}
+			if c := settings.Checks[r.ID]; c.Method == health.KindTCP && c.Port > 0 {
+				peer.Kind, peer.Port = health.KindTCP, c.Port
+				peer.Key = r.ID + "|tcp|" + r.Peer + "|" + strconv.Itoa(c.Port)
+			}
+			add(peer)
 		}
 		if linkMeasurable(r) {
 			add(health.Target{Key: linkKey(r.ID), Owner: r.ID, Name: name, Engine: r.Engine, Kind: health.KindLink, Address: r.Remote, Port: r.Control})

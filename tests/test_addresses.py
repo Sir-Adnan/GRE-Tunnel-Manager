@@ -56,6 +56,13 @@ class AddressTests(unittest.TestCase):
         self.assertIn('remote\t203.0.113.9\tconnection\tF000001\t-\t1', lines)
         self.assertIn('remote\t198.51.100.2\treverse\tgtm-frp-destination-web\t-\t1', lines)
 
+    def test_pool_use_and_replacement_leave_wildcard_intact(self):
+        row = record(bind='0.0.0.0', snat='pool:192.0.2.7,192.0.2.9')
+        self.assertIn('local\t192.0.2.7\tconnection\tF000001\t1\t1', self.run_engine('gtm_address_uses', [row]).stdout)
+        result = self.run_engine('gtm_address_api address-replace 192.0.2.7 203.0.113.25 local all', [row])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.path/'committed').read_text().strip(), row.replace('192.0.2.7', '203.0.113.25'))
+
     def test_local_replace_rewrites_unit_and_bind(self):
         self.gre()
         before = (self.path / 'gre-tun-3.service').read_text()

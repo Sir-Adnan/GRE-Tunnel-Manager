@@ -1,4 +1,4 @@
-# Versioned records: v1 has 12 fields, v2 appends validated HAProxy options.
+# v1 base, v2 HAProxy options, v3 Realm, v4 HAProxy routing, v5 nftables maintenance, v6 nftables policy, v7 named groups.
 # id name engine protocol bind port strategy enabled snat interface targets version
 gtm_record_validate() {
     local line=$1 fields target count=0 family=4 key bind_key
@@ -7,20 +7,33 @@ gtm_record_validate() {
     fields=${line//[^$'\t']/}
     (( ${#fields} == 11 || ${#fields} == 12 || ${#fields} == 13 )) || return 1
     IFS=$'\t' read -r R_ID R_NAME R_ENGINE R_PROTO R_BIND R_PORT R_STRATEGY R_ENABLED R_SNAT R_IFACE R_TARGETS R_VERSION R_OPTIONS R_ROUTING <<< "$line"
+    R_HASH_SEED=0 R_HASH_SWAP=0 R_RESUME='' R_GROUP='' R_DRAIN='' R_STATES='' R_ROLES='' R_STICKY=0 R_CAPACITY=131072
     gtm_haproxy_defaults; gtm_realm_defaults; gtm_routing_defaults
     if (( ${#fields} == 11 )); then [[ $R_VERSION == 1 ]] || return 1
+    elif (( ${#fields} == 13 )) && [[ $R_VERSION == 7 && $R_ENGINE == nftables ]]; then
+        gtm_group_validate || return 1
     elif (( ${#fields} == 13 )) && [[ $R_VERSION == 4 && $R_ENGINE == haproxy ]]; then
         gtm_haproxy_options_validate "$R_OPTIONS" && gtm_routing_validate "$R_ROUTING" || return 1
     elif (( ${#fields} == 12 )) && [[ $R_VERSION == 2 && $R_ENGINE == haproxy ]]; then gtm_haproxy_options_validate "$R_OPTIONS" || return 1
     elif (( ${#fields} == 12 )) && [[ $R_VERSION == 3 && $R_ENGINE == realm ]]; then gtm_realm_options_validate "$R_OPTIONS" || return 1
+    elif (( ${#fields} == 12 )) && [[ $R_VERSION == 5 && $R_ENGINE == nftables && $R_OPTIONS =~ ^states=([ado]{2,32})$ ]]; then
+        R_STATES=${BASH_REMATCH[1]}
+        [[ $R_STATES == *a* && $R_STATES == *[do]* ]] || return 1
+    elif (( ${#fields} == 12 )) && [[ $R_VERSION == 6 && $R_ENGINE == nftables ]]; then
+        gtm_nft_policy_validate "$R_OPTIONS" || return 1
     else return 1; fi
     gtm_id "$R_ID" && gtm_name "$R_NAME" && gtm_ip "$R_BIND" && gtm_port_span "$R_PORT" && gtm_iface "$R_IFACE" || return 1
     R_FIRST=$PS_FIRST R_LAST=$PS_LAST
-    [[ $R_ENABLED =~ ^[01]$ && $R_SNAT =~ ^(masquerade|preserve)$ ]] || return 1
+    [[ $R_ENABLED =~ ^[01]$ ]] || return 1
+    case $R_SNAT in
+        masquerade|preserve) ;;
+        pool:*) gtm_pool_validate || return 1 ;;
+        *) return 1 ;;
+    esac
     [[ $R_ENGINE =~ ^(iptables|nftables|realm|haproxy)$ && $R_PROTO =~ ^(tcp|udp|both)$ ]] || return 1
     # Port ranges are one kernel rule; relays keep one record per port.
     (( R_FIRST == R_LAST )) || [[ $R_ENGINE == iptables || $R_ENGINE == nftables ]] || return 1
-    [[ $R_STRATEGY =~ ^(single|random|roundrobin|leastconn|source|failover)$ ]] || return 1
+    [[ $R_STRATEGY =~ ^(single|random|roundrobin|leastconn|source|stable|stable64|failover)$ ]] || return 1
     [[ $R_ENGINE != haproxy || $R_STRATEGY != failover || $H_CHECK_MODE != off ]] || return 1
     [[ $R_TARGETS != ,* && $R_TARGETS != *, && $R_TARGETS != *,,* ]] || return 1
     [[ $R_BIND == *:* ]] && family=6
@@ -29,20 +42,29 @@ gtm_record_validate() {
     local -a targets
     IFS=, read -r -a targets <<< "$R_TARGETS"
     (( ${#targets[@]} >= 1 && ${#targets[@]} <= 32 )) || return 1
+    local sticky_port=''
     for target in "${targets[@]}"; do
         gtm_target "$target" || return 1
+        if [[ -n $R_GROUP ]]; then
+            (( ! EP_HOST && EP_LAST == EP_PORT )) || return 1
+        fi
+        if (( R_STICKY && family == 6 )); then
+            [[ -z $sticky_port || $sticky_port == "$EP_PORT" ]] || return 1
+            sticky_port=$EP_PORT
+        fi
         if [[ $R_ENGINE == haproxy && $H_CHECK_MODE == http ]] && ((10#$EP_PORT == 10#$H_CHECK_PORT)); then
             gtm_error 'HTTP readiness needs a port different from every traffic destination port.'; return 1
         fi
         # A range maps one-to-one (same length) or every port to one remote port.
         if (( EP_LAST != EP_PORT )); then
+            [[ $R_STATES != *o* && $R_STICKY == 0 ]] || return 1
             (( R_LAST > R_FIRST && EP_LAST - EP_PORT == R_LAST - R_FIRST )) || return 1
             # iptables keeps the original port only; shifted ranges need nftables.
             [[ $R_ENGINE != iptables ]] || (( EP_PORT == R_FIRST )) || return 1
         fi
         if ((EP_HOST)); then
             # Routing rules name destinations by position; names expand to many.
-            [[ $R_VERSION != 4 ]] || return 1
+            [[ $R_VERSION != 4 && $R_VERSION != 5 && $R_VERSION != 6 ]] || return 1
             key="$EP_IP:$EP_PORT"
         else
             gtm_key_of "$EP_IP" || return 1
@@ -58,10 +80,24 @@ gtm_record_validate() {
         seen_targets[$key]=1
         ((count+=1))
     done
+    if [[ -n $R_GROUP ]]; then
+        ((count>=2)) || return 1
+        if [[ -n $R_DRAIN ]]; then
+            local remaining=${R_STATES:0:R_DRAIN}${R_STATES:R_DRAIN+1}
+            ((R_DRAIN<count)) && [[ ${R_STATES:R_DRAIN:1} != o && ( -z $R_STATES || $remaining == *a* ) ]] || return 1
+        fi
+    fi
     [[ $R_STRATEGY != single || $count == 1 ]] || return 1
+    [[ -z $R_STATES || ${#R_STATES} == "$count" ]] || return 1
+    if [[ -n $R_RESUME ]]; then
+        [[ -z $R_GROUP && $R_PROTO != udp && ${R_STATES:R_RESUME:1} == d ]] || return 1
+        gtm_target "${targets[R_RESUME]}" && (( EP_PORT == EP_LAST )) || return 1
+    fi
+    [[ -z $R_ROLES || ${#R_ROLES} == "$count" ]] || return 1
+    [[ $R_STRATEGY != stable64 || $family == 6 ]] || return 1
     case $R_ENGINE in
         iptables) [[ $R_STRATEGY == single || $R_STRATEGY == random ]] || return 1 ;;
-        nftables) [[ $R_STRATEGY =~ ^(single|random|roundrobin|source)$ ]] || return 1 ;;
+        nftables) [[ $R_STRATEGY =~ ^(single|random|roundrobin|source|stable|stable64)$ ]] || return 1 ;;
         realm) [[ $R_STRATEGY == single || $R_STRATEGY == roundrobin || $R_STRATEGY == source ]] && gtm_realm_profile_validate || return 1 ;;
         haproxy) [[ $R_PROTO == tcp && $R_STRATEGY =~ ^(single|roundrobin|leastconn|source|failover)$ ]] || return 1 ;;
     esac
@@ -74,7 +110,7 @@ gtm_load_records() {
     # unreadable file, directory or dangling link as an empty desired state.
     if [[ ! -e $source && ! -L $source && $# == 0 ]]; then return 0; fi
     [[ -f $source && -r $source ]] || { gtm_error "State file is missing, unreadable or not a regular file: $source"; return 1; }
-    local -A ids=() listeners=()
+    local -A ids=() listeners=() groups=() members=()
     local -a spans=()
     local port iface id bind_key entry span first last
     while IFS= read -r line || [[ -n $line ]]; do
@@ -82,6 +118,13 @@ gtm_load_records() {
         gtm_record_validate "$line" || { gtm_error "Invalid connection record in $source"; return 1; }
         id=$R_ID; iface=$R_IFACE; first=$R_FIRST; last=$R_LAST
         [[ ! ${ids[$id]+set} ]] || { gtm_error "Duplicate ID: $id"; return 1; }; ids[$id]=1
+        if [[ -n $R_GROUP ]]; then
+            gtm_group_signature
+            [[ ! ${groups[$R_GROUP]+set} || ${groups[$R_GROUP]} == "$GTM_GROUP_SIG" ]] || { gtm_error 'Edit shared destinations through Destination groups.'; return 1; }
+            groups[$R_GROUP]=$GTM_GROUP_SIG
+            members[$R_GROUP]=$(( ${members[$R_GROUP]:-0}+1 ))
+            (( members[$R_GROUP] <= 128 )) || return 1
+        fi
         GTM_RECORDS+=("$line")
         [[ $R_ENABLED == 1 ]] || continue
         gtm_key_of "$R_BIND" || return 1
@@ -136,13 +179,13 @@ gtm_new_id() {
 
 gtm_write_records() {
     local dest=$1
-    { printf '# Traffic Manager records v1/v2/v3/v4\n'; printf '%s\n' "${GTM_RECORDS[@]}"; } > "$dest"
+    { printf '# Traffic Manager records v1/v2/v3/v4/v5/v6/v7\n'; printf '%s\n' "${GTM_RECORDS[@]}"; } > "$dest"
 }
 
 gtm_record_emit() {
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$R_ID" "$R_NAME" "$R_ENGINE" "$R_PROTO" "$R_BIND" "$R_PORT" "$R_STRATEGY" "$R_ENABLED" "$R_SNAT" "$R_IFACE" "$R_TARGETS" "$R_VERSION"
     [[ $R_VERSION == 1 ]] || printf '\t%s' "$R_OPTIONS"
-    [[ $R_VERSION != 4 ]] || printf '\t%s' "$R_ROUTING"
+    [[ $R_VERSION != 4 && $R_VERSION != 7 ]] || printf '\t%s' "$R_ROUTING"
     return 0
 }
 
@@ -222,7 +265,7 @@ gtm_commit() {
         cp "$GTM_STATE" "$backup" || { rm -f "$candidate"; return 1; }
     else printf '# Traffic Manager state v1\n' > "$backup" || { rm -f "$candidate"; return 1; }; fi
     chmod 600 "$candidate" "$backup" && mv "$candidate" "$GTM_STATE" || { rm -f "$candidate"; return 1; }
-    if gtm_install_runner && gtm_kernel_apply && gtm_relays_apply; then
+    if gtm_install_runner && gtm_kernel_apply strict && gtm_relays_apply; then
         gtm_dns_timer_sync || printf 'Warning: the domain refresh timer could not be updated.\n' >&2
         printf 'Saved and applied. Restore point: %s\n' "${backup##*/}"
         if [[ ${GTM_COMMIT_RECEIPT:-0} == 1 ]]; then

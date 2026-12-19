@@ -237,26 +237,28 @@ export function ConnectDialog({
               onEntrance={chooseEntrance}
               onChosen={setChosen}
             />
-            <FormSection
-              icon={<Sparkles />}
-              title={t("pairMethod")}
-              description={t(
-                kinds && !kinds.includes("gre")
-                  ? "reverseEngineDesc"
-                  : "pairMethodDesc",
-              )}
-            >
-              <PairMethodCards
-                name="connect-kind"
-                value={mode.kind}
-                kinds={kinds}
-                servers={servers}
-                onChange={(kind) => {
-                  setError("");
-                  chooseKind(kind);
-                }}
-              />
-            </FormSection>
+            {kinds?.length !== 1 && (
+              <FormSection
+                icon={<Sparkles />}
+                title={t("pairMethod")}
+                description={t(
+                  kinds && !kinds.includes("gre")
+                    ? "reverseEngineDesc"
+                    : "pairMethodDesc",
+                )}
+              >
+                <PairMethodCards
+                  name="connect-kind"
+                  value={mode.kind}
+                  kinds={kinds}
+                  servers={servers}
+                  onChange={(kind) => {
+                    setError("");
+                    chooseKind(kind);
+                  }}
+                />
+              </FormSection>
+            )}
             {reverse && (
               <FormSection
                 icon={<Gauge />}

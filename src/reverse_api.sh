@@ -38,7 +38,7 @@ gtm_reverse_make() {
         frp)
             P_NAME=$name; P_ROLE=$role; P_HOST=$host; P_CONTROL=$control; P_PUBLIC=$public
             P_LOCAL_IP=$local_ip; P_LOCAL_PORT=$local_port; P_PROTO=$proto; P_TRANSPORT=$transport
-            P_MUX=$mux; P_TOKEN=$token; P_GROUP=$group; P_INTERNAL=$internal
+            P_MUX=$mux; P_TOKEN=$token; P_GROUP=$group; P_INTERNAL=$internal; P_OPTIONS=$key
             P_GATEWAY_CERT=$cert; P_TLS_CA=$cert
             gtm_frp_create; result=$?;;
         rathole)
@@ -82,6 +82,7 @@ gtm_pair_frp_parse() {
     P_NAME=$name; P_ROLE=$role; P_HOST=$host; P_CONTROL=$control; P_PUBLIC=$public
     P_LOCAL_IP=$local_ip; P_LOCAL_PORT=$local_port; P_PROTO=$proto; P_TRANSPORT=$transport
     P_MUX=$mux; P_TOKEN=$token; P_GROUP=$group
+    P_OPTIONS=-
     gtm_frp_validate
 }
 
@@ -99,6 +100,7 @@ gtm_frp_create() {
         bin=$(command -v frps) || return 1
     else bin=$(command -v frpc) || return 1; fi
     gateway="gtm-gateway-$P_NAME"; gateway_config="$GTM_CONFIG_DIR/$gateway.conf"
+    if ((P_METRICS>0)); then gtm_port_available tcp 127.0.0.1 "$P_METRICS" || return 1; fi
     gtm_frp_render > "$file.tmp" && "$bin" verify -c "$file.tmp" || { rm -f "$file.tmp"; return 1; }
     if [[ $P_TRANSPORT == wss && $P_ROLE == entrance ]]; then
         [[ ! -e $GTM_SERVICE_DIR/$gateway.service && ! -e $gateway_config ]] || { rm -f "$file.tmp"; return 1; }

@@ -12,6 +12,8 @@ Everything about getting the panel onto a server, in one place. Feature guides s
 
 ## Install in one line
 
+For independent servers, install just the panel. For optional two-ended setup, open **Nodes** after installation. Enable one [Controller](NODES.md) and use **Add server** to enroll an outbound Agent on each peer. Keep tunnel operations enabled for Quick connect or clear the option for reporting only. The panel host needs no Agent. An extra web panel on the peer is optional.
+
 ```bash
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Sir-Adnan/GRE-Tunnel-Manager/main/install.sh)"
 ```
@@ -23,6 +25,8 @@ The installer shows each step as it runs: download with a progress bar, checksum
 3. **Port:** empty picks a free random port.
 4. **Login name and password:** a strong password can be generated and is shown once at the end.
 5. **Engines:** install iptables, nftables, HAProxy, Realm, FRP, rathole, Backhaul and GOST now, or later from the panel.
+
+An explicit nftables or iptables installation includes the `conntrack` command if missing. On an existing server, open **Health → Server → Install conntrack** to add just that package. If monitoring is off, the same action appears on Health. No package is installed by a health check.
 
 The panel starts and the summary prints its address and login. Then open the panel's TCP port in the server and provider firewall, and sign in. Esc cancels the setup before anything changes.
 
@@ -99,6 +103,16 @@ sudo gtm update
 ```
 
 The new release is verified before anything stops. If it does not start, the previous one is restored. Tunnels keep running during an update. Once the new release runs, saved forwards are reapplied with its rules (established connections are kept); if that step fails the previous rules stay and the update still completes. Running the installer again also repairs an installation and keeps its settings.
+
+### Upgrading to v1.9.0
+
+1. Save a [backup](BACKUP-RESTORE.md) before upgrading. Keep the previous package and a copy of its configuration together.
+2. Update the panel and any Agents, then reload the browser. Check the active destinations and Health. Controller enrollment and new monitoring methods remain optional.
+3. If you tried stable affinity in a development build, the first rebuild can change the exit for new flows. The rule now chooses an IP before a healthy port on that IP. Ordinary source affinity keeps its existing algorithm.
+
+Older builds cannot read all new nftables policies, including shared groups and redistribution settings. For a planned downgrade after using them, restore a matching pre-upgrade snapshot with the older software. A binary downgrade alone can leave rules unreadable. Changes made since that snapshot need separate review.
+
+If the package version check cannot run, verify the CPU architecture and temporary directory policy. On a host with a `noexec` temporary mount, use an administrator-approved executable directory for `TMPDIR` during installation or a CLI update. Keep the mount policy in place.
 
 ## Remove
 

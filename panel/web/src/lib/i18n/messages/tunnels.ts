@@ -1,5 +1,5 @@
 // Tunnel tests: GRE quality, far-side checks from Nodes and speed tests.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const tunnels = {
   healthQuality: ["Quality test", "تست کیفیت"],
@@ -57,18 +57,46 @@ export const tunnels = {
     "تست سرعت در هر جهت 5 ثانیه دادهٔ TCP از داخل تونل می‌فرستد. Node فقط بعد از گزارش بعدی خود (تا یک دقیقه) یک پورت یک‌بارمصرف روی آدرس تونل باز می‌کند، یک اتصال می‌پذیرد و می‌بندد.",
   ],
 
-  // Reverse page: both ends in one go.
+  // GRE and Reverse pages: both ends in one go.
   quickConnect: ["Quick connect", "اتصال سریع"],
+  quickChoice: ["Quick or manual setup?", "اتصال سریع یا ساخت دستی؟"],
+  quickGreChoice: [
+    "Quick connect creates both GRE ends. Manual setup creates this end only. Match the peer settings on the other server, then add a connection if you need to forward ports.",
+    "اتصال سریع هر دو سمت GRE را می‌سازد. در ساخت دستی فقط این سمت را می‌سازید. سمت دیگر را با تنظیمات همتا هماهنگ کنید و برای هدایت پورت، اتصال جداگانه بسازید.",
+  ],
+  quickReverseChoice: [
+    "Quick connect configures both ends and shows any missing engines before you confirm. For manual setup, use the peer code on the other panel and keep it private.",
+    "اتصال سریع هر دو سمت را تنظیم می‌کند و پیش از تأیید نشان می‌دهد کدام موتور باید نصب شود. در ساخت دستی کد همتا را در پنل دیگر وارد کنید و آن را محرمانه نگه دارید.",
+  ],
+  quickGreHelp: [
+    "Select servers to configure both ends of GRE.",
+    "برای تنظیم دو سمت GRE، سرورها را انتخاب کنید.",
+  ],
+  quickController: [
+    "In Nodes, enable the Controller and join a peer. Manual setup stays available.",
+    "در «سرورها» کنترلر را فعال و همتا را اضافه کنید. ساخت دستی هم در دسترس است.",
+  ],
+  quickOffline: [
+    "Two online servers are required. Check the Agent and its latest report in Nodes before creating another invitation.",
+    "دو سرور آنلاین لازم است. قبل از ساخت دعوت‌نامهٔ تازه، در «سرورها» وضعیت ایجنت و آخرین گزارش را بررسی کنید.",
+  ],
+  quickPermission: [
+    "Two servers must allow tunnel operations. In Nodes, open the reporting Agent’s settings and enable --operations on that server.",
+    "دو سرور باید اجازهٔ ساخت تونل بدهند. در «سرورها» راهنمای ایجنتِ «فقط گزارش» را باز کنید و روی همان سرور --operations را فعال کنید.",
+  ],
+  quickUnavailable: [
+    "Could not read the server list. Check Nodes or use manual setup.",
+    "فهرست سرورها دریافت نشد. بخش «سرورها» را بررسی کنید یا ساخت دستی را انتخاب کنید.",
+  ],
   quickConnectHelp: [
-    "Pick the Iran server and the servers abroad. Both ends are made from here, and the server abroad dials into Iran.",
-    "سرور ایران و سرورهای خارج را انتخاب کنید. هر دو سمت از همین‌جا ساخته می‌شود و سرور خارج به ایران وصل می‌شود.",
+    "Select servers to connect each exit back to the entrance.",
+    "سرورها را انتخاب کنید تا هر مقصد به ورودی وصل شود.",
   ],
   quickConnectNoServer: [
-    "Join the other server to this panel once, then both ends are made from here in one step. Or set up this end by hand and copy the code to the other panel.",
-    "سرور دیگر را یک بار به این پنل اضافه کنید تا هر دو سمت با هم ساخته شوند. یا این سمت را دستی بسازید و کدش را در پنل دیگر بچسبانید.",
+    "In Nodes, invite the other server and install its Agent with tunnel operations enabled. You can then create both ends here.",
+    "در «سرورها» برای سرور دیگر دعوت‌نامه بسازید و ایجنت را با اجازهٔ ساخت تونل نصب کنید. سپس هر دو سمت را از اینجا بسازید.",
   ],
   quickConnectStart: ["Connect servers", "وصل کردن سرورها"],
-  quickConnectAdd: ["Add a server", "افزودن سرور"],
   quickConnectManual: ["Set up by hand", "ساخت دستی"],
 
   // The GRE and Reverse lists and a tunnel's details (features/tunnels).
@@ -131,8 +159,8 @@ export const tunnels = {
     "تونل GRE این سرور را به یک سرور دیگر وصل می‌کند و اتصال‌ها از آن عبور می‌کنند.",
   ],
   reverseEmptyHelp: [
-    "The server abroad dials into this one, so nothing has to reach it from here. Use Quick connect above, or set up this end by hand.",
-    "در تونل معکوس سرور خارج به ورودی وصل می‌شود. از «اتصال سریع» بالا استفاده کنید یا این سمت را دستی بسازید.",
+    "Each destination dials the entrance. Use Quick connect above, or set up this end by hand.",
+    "در تونل معکوس هر مقصد به ورودی وصل می‌شود. از «اتصال سریع» بالا استفاده کنید یا این سمت را دستی بسازید.",
   ],
   grePeerHelp: [
     "Create the same tunnel on the other server with these values.",

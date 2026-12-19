@@ -1,5 +1,6 @@
 // One destination of the form: its fields alone, or with several destinations
 // a numbered row that opens to edit and moves by its handle or its ⋯ menu.
+import { MaintenanceLabel } from "../MaintenanceLabel";
 import { useContext } from "react";
 import {
   ChevronDown,
@@ -18,6 +19,7 @@ import { LocaleContext, useT } from "@/lib/i18n";
 import { number } from "@/lib/format";
 import { isHostname, targetPorts } from "@/lib/ports";
 import type { Target } from "@/lib/api";
+import { useMaintenanceActions } from "./use-maintenance-actions";
 import { TargetNote } from "./PreflightNotes";
 import type { TestTarget } from "./preflight";
 import type { TargetAnswer } from "./use-preflight";
@@ -42,10 +44,14 @@ function LookupIcon({ resolved }: { resolved: Lookup }) {
 }
 
 export function TargetRow({
+  literalOnly = false,
   id,
   index,
   target,
   count,
+  roles,
+  canMaintain,
+  canPause,
   failover,
   open,
   onOpenChange,
@@ -59,10 +65,14 @@ export function TargetRow({
   onBlurPort,
   answers,
 }: {
+  literalOnly?: boolean;
   id: string;
   index: number;
   target: Target;
   count: number;
+  roles: boolean;
+  canMaintain: boolean;
+  canPause: boolean;
   /** Primary + backup: the order is the failover priority. */
   failover: boolean;
   open: boolean;
@@ -82,7 +92,14 @@ export function TargetRow({
     locale = useContext(LocaleContext);
   const { setNodeRef, style, dragging, handle } = useSortableItem(id);
   const moveBy = useMoveBy();
-  const host = isHostname(target.ip);
+  const actions = useMaintenanceActions(
+    target,
+    onChange,
+    canMaintain,
+    canPause,
+    roles,
+  );
+  const host = !literalOnly && isHostname(target.ip);
   const several = count > 1;
   const name = `${t("destination")} ${number(index + 1, locale)}`;
   const address = !target.ip
@@ -104,7 +121,11 @@ export function TargetRow({
           <TextField
             id={`ip-${index}`}
             label={`${t("remoteAddress")}${several ? ` ${index + 1}` : ""}`}
-            placeholder="198.51.100.20 · backend.example.com"
+            placeholder={
+              literalOnly
+                ? "198.51.100.20"
+                : "198.51.100.20 · backend.example.com"
+            }
             dir="ltr"
             value={target.ip}
             autoCapitalize="none"
@@ -250,10 +271,16 @@ export function TargetRow({
                   <LookupIcon resolved={resolved} />
                 </span>
               )}
-              {t("weight")}{" "}
-              <bdi dir="ltr" className="font-mono">
-                {target.weight}
-              </bdi>
+              {target.maintenance || target.backup ? (
+                <MaintenanceLabel target={target} />
+              ) : (
+                <>
+                  {t("weight")}{" "}
+                  <bdi dir="ltr" className="font-mono">
+                    {target.weight}
+                  </bdi>
+                </>
+              )}
             </span>
           </span>
           <ChevronDown className="target-chevron" aria-hidden />
@@ -262,6 +289,7 @@ export function TargetRow({
           label={`${t("destinationActions")}: ${target.ip || name}`}
           title={target.ip || name}
           groups={[
+            actions,
             moveActions(t, (delta) => moveBy?.(id, delta), index, count),
             [
               {

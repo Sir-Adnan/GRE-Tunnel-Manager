@@ -27,6 +27,12 @@ export function eventTarget(e: NotifyEvent): {
     case "node-offline":
     case "node-online":
       return { page: "nodes" };
+    case "snat-high":
+    case "conntrack-high":
+    case "target-unstable":
+    case "traffic-surge":
+    case "traffic-dip":
+      return { page: "health", params: { tab: "insights" } };
     case "server-busy":
     case "server-calm":
       return { page: "health", params: { tab: "server" } };

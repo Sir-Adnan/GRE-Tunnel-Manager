@@ -117,9 +117,9 @@ func parseHistory(out string) (historyData, error) {
 func targetsText(c model.Connection) string {
 	parts := make([]string, len(c.Targets))
 	for i, t := range c.Targets {
-		parts[i] = fmt.Sprintf("%s@%d", t.Endpoint(), t.Weight)
+		parts[i] = fmt.Sprintf("%s@%d/%t/%s/%d", t.Endpoint(), t.Weight, t.Backup, t.Maintenance, t.ReturnAt)
 	}
-	return strings.Join(parts, ",")
+	return fmt.Sprint(c.Group, c.Window, strings.Join(parts, ","))
 }
 
 func optionsText(c model.Connection) string {
@@ -158,8 +158,8 @@ func diffConnections(before, after []model.Connection) []HistoryChange {
 		check("listen", p.Bind+" "+p.Ports, c.Bind+" "+c.Ports)
 		check("protocol", p.Protocol, c.Protocol)
 		check("destinations", targetsText(p), targetsText(c))
-		check("strategy", p.Strategy, c.Strategy)
-		check("routing", p.SNAT+" "+p.Interface, c.SNAT+" "+c.Interface)
+		check("strategy", fmt.Sprint(p.Strategy, "/", p.HashSeed, "/", p.HashSwap), fmt.Sprint(c.Strategy, "/", c.HashSeed, "/", c.HashSwap))
+		check("routing", p.SNAT+strings.Join(p.SNATPool, ",")+" "+p.Interface, c.SNAT+strings.Join(c.SNATPool, ",")+" "+c.Interface)
 		check("options", optionsText(p), optionsText(c))
 		if len(fields) > 0 {
 			out = append(out, HistoryChange{ID: c.ID, Name: c.Name, Engine: c.Engine, Kind: "changed", Fields: fields})

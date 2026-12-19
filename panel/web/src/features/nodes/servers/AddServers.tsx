@@ -73,6 +73,9 @@ export function AddServers({ onClose }: { onClose: () => void }) {
               }}
             >
               <FieldGroup>
+                <p className="text-body leading-relaxed text-muted-foreground">
+                  {t("nodeSetupRoles")}
+                </p>
                 <FieldGroup columns>
                   <TextField
                     id="server-add-name"

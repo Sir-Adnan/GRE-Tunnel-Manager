@@ -1,7 +1,8 @@
 // GRE tunnels of this server: the list, one or several new ones, edits and the
 // copies made before each change.
 import { useState } from "react";
-import { ListPlus, Plus } from "lucide-react";
+import { ListPlus } from "lucide-react";
+import { QuickConnect } from "@/features/tunnels/QuickConnect";
 import { PageTitle } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { useLoaded } from "@/features/operations/hooks";
@@ -58,9 +59,11 @@ function GreHistory({
 export function GrePage({
   inventory,
   run,
+  onRefresh,
 }: {
   inventory: Inventory;
   run: (request: unknown) => Promise<void>;
+  onRefresh: () => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState<"new" | "many" | "history">();
@@ -83,12 +86,13 @@ export function GrePage({
               <ListPlus data-icon="inline-start" />
               <span className="max-sm:sr-only">{t("greAddMany")}</span>
             </Button>
-            <Button onClick={() => setOpen("new")}>
-              <Plus data-icon="inline-start" />
-              {t("add")}
-            </Button>
           </div>
         }
+      />
+      <QuickConnect
+        kind="gre"
+        onManual={() => setOpen("new")}
+        onChanged={onRefresh}
       />
       <TunnelWorkspace
         kind="gre"

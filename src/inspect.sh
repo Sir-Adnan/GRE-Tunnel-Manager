@@ -70,6 +70,7 @@ gtm_relay_loop_check() {
 # Called before replacing desired state. Temporary files contain no executable input.
 gtm_preflight_checks() {
     local file=$1 line family table tool has4=0 has6=0 hasnft=0
+    local -a GTM_RECORDS=("${GTM_RECORDS[@]}")
     gtm_kernel_dependencies && gtm_dns_ensure || return 1
     for line in "${GTM_RECORDS[@]}"; do
         gtm_record_validate "$line" || return 1
@@ -97,7 +98,7 @@ gtm_preflight_checks() {
     # Check the same return-route marks that apply will install.
     GTM_RT_ADDRS=(); GTM_RT_RULES=()
     declare -gA GTM_SNAT_SRC=()
-    if ((has4 || has6 || hasnft)); then gtm_return_routes_detect && gtm_snat_detect || return 1; fi
+    if ((has4 || has6 || hasnft)); then gtm_return_routes_detect && gtm_snat_detect "${2:-strict}" || return 1; fi
     for family in 4 6; do
         tool=iptables; [[ $family == 4 ]] || tool=ip6tables
         if { [[ $family == 4 ]] && ((has4)); } || { [[ $family == 6 ]] && ((has6)); } || gtm_iptables_wanted "$family"; then
@@ -107,8 +108,8 @@ gtm_preflight_checks() {
             done
         fi
     done
-    if ((hasnft)) || { command -v nft >/dev/null && nft list table inet gre_manager >/dev/null 2>&1; }; then
-        gtm_nft_render > "$file" && nft -c -f "$file" || return 1
+    if ((hasnft)) || { command -v nft >/dev/null && nft -t list table inet gre_manager >/dev/null 2>&1; }; then
+        gtm_nft_render live > "$file" && nft -c -f "$file" || return 1
     fi
     return 0
 }
@@ -116,7 +117,7 @@ gtm_preflight_checks() {
 gtm_preflight() {
     local file result
     file=$(mktemp "$GTM_RUN_DIR/preflight.XXXXXX") || return 1
-    gtm_preflight_checks "$file"; result=$?
+    gtm_preflight_checks "$file" "${1:-strict}"; result=$?
     rm -f "$file"
     (( result == 0 )) || gtm_error 'Preflight failed. The saved configuration and live services were kept.'
     return "$result"
@@ -126,7 +127,7 @@ gtm_inspect_state() {
     local file=${1:-$GTM_STATE}
     [[ -f $file && -r $file ]] || { gtm_error "State file is missing or unreadable: $file"; return 1; }
     gtm_load_records "$file" || return 1
-    printf 'Valid state: %d connection(s), supported record versions v1/v2/v3/v4.\n' "${#GTM_RECORDS[@]}"
+    printf 'Valid state: %d connection(s), supported record versions v1/v2/v3/v4/v5.\n' "${#GTM_RECORDS[@]}"
 }
 
 # Offline deterministic preview: no root, package installs, temp files or probes.
@@ -217,10 +218,11 @@ gtm_doctor() {
     printf 'No packets are sent and no settings are changed.\n\n'
     if [[ -e $GTM_STATE || -L $GTM_STATE ]]; then gtm_inspect_state || errors=1
     else GTM_RECORDS=(); printf 'No managed forwarding state yet.\n'; fi
-    for tool in ip ss iptables nft realm haproxy socat frpc frps rathole backhaul gost systemctl; do
+    for tool in ip ss iptables nft conntrack realm haproxy socat frpc frps rathole backhaul gost systemctl; do
         if command -v "$tool" >/dev/null 2>&1; then printf '  %-12s %s\n' "$tool" "$(command -v "$tool")"
         else printf '  %-12s unavailable (may be optional)\n' "$tool"; fi
     done
+    command -v conntrack >/dev/null 2>&1 || printf 'Warning: conntrack missing. Kernel failover still redirects new connections but cannot clear stale mappings. Install conntrack in Health > Server.\n'
     if [[ $(uname -s) != Linux ]]; then printf '\nLive host checks require Linux.\n'; return "$errors"; fi
     if command -v sysctl >/dev/null; then
         printf '\nIPv4 forwarding: '; sysctl -n net.ipv4.ip_forward 2>/dev/null || printf 'unavailable\n'

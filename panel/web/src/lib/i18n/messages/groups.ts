@@ -1,6 +1,6 @@
 // Connection kinds as list sections (Health, Traffic): forwards, GRE tunnels,
 // reverse tunnels and removed items kept for their usage.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const groups = {
   groupAll: ["All", "همه"],

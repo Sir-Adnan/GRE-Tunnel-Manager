@@ -1,4 +1,4 @@
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 /** The two-server setup wizard (GRE tunnel plus a forward through it). */
 export const wizard = {

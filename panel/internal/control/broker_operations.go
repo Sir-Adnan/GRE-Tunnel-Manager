@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/maintenance"
@@ -16,6 +17,10 @@ import (
 // it only reads one in-memory setting per second; turning it off restores
 // every excluded destination.
 func (b *Broker) monitorHealth(ctx context.Context, done <-chan struct{}) {
+	var wg sync.WaitGroup
+	ctx, cancelScans := context.WithCancel(ctx)
+	defer wg.Wait()
+	defer cancelScans()
 	ops := b.Manager.Ops
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -63,6 +68,7 @@ func (b *Broker) monitorHealth(ctx context.Context, done <-chan struct{}) {
 			ops.runFailover(ctx, b.Manager, inventory, &b.mu)
 			if runFull {
 				ops.checkWatch(ctx, b.Manager, &b.mu)
+				ops.watchPorts(ctx, &wg, b.Manager, time.Now().UTC(), inventory)
 			}
 		}
 	}
@@ -83,6 +89,7 @@ func (b *Broker) runMaintenance(ctx context.Context, done <-chan struct{}) {
 		case <-ticker.C:
 		}
 		env := opsEnv{ctx: ctx, o: ops, m: b.Manager}
+		b.runDrainWindow(ctx, time.Now())
 		for _, run := range ops.Maintenance.Evaluate(time.Now().UTC(), env) {
 			b.executeRun(ctx, run)
 		}

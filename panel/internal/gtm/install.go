@@ -76,7 +76,7 @@ func (a *App) installFlags(p *plan) (*flag.FlagSet, func() error) {
 	fs.StringVar(&p.restore.file, "restore", "", "Restore this .gtm-backup file once the panel runs, and turn on what was on")
 	fs.StringVar(&p.restore.passwordEnv, "backup-password-env", "", "Read the backup password from this environment variable")
 	fs.BoolVar(&p.agent, "agent", false, "Install an outbound Agent instead of the panel")
-	fs.BoolVar(&p.agentOpts.Operations, "operations", false, "Agent: allow leased GRE/FRP creation")
+	fs.BoolVar(&p.agentOpts.Operations, "operations", false, "Agent: allow paired GRE and reverse tunnel operations")
 	fs.BoolVar(&p.agentOpts.Traffic, "traffic", false, "Agent: allow read-only traffic summaries")
 	finish := func() error {
 		modes := 0
@@ -481,6 +481,9 @@ func (a *App) panelSummary(ctx context.Context, r install.PanelResult, p plan, f
 	}
 	notes = append(notes, "Allow TCP "+port+" in the server and provider firewall.", "Manage later with: sudo gtm")
 	title := "Panel ready"
+	if fresh {
+		notes = append(notes, "Optional: open Nodes in the panel to set up GRE or reverse tunnels on both ends.")
+	}
 	if !fresh {
 		title = "Panel updated to v" + a.Version
 	}

@@ -1,5 +1,5 @@
 // Sign-in page.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const login = {
   loginTitle: ["Sign in to the panel", "ورود به پنل مدیریت"],

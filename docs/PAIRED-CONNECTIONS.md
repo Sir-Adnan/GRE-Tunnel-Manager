@@ -44,7 +44,7 @@ A note says what needs attention: one server lacks its end (**Missing on …**),
 
 ## New tunnel
 
-One form makes every tunnel between servers. It opens from **New tunnel**, from a server's row, from the Lab's **Build**, and from **Quick connect** on the Reverse tunnels page (which offers the reverse engines only). The **New tunnel guide** offers **Set up both servers** when two or more servers are online and opens it with the suggested method, preset and protocol chosen. Servers without any tunnel are offered together above the list.
+One form makes every tunnel between servers. It opens from **New tunnel**, a server's row, the Lab's **Build**, or **Quick connect** on the GRE and Reverse pages. Each shortcut offers only its own methods. It requires two online servers with operation permissions. The **New tunnel guide** can open the form with the suggested method, preset and protocol chosen. Servers without a tunnel are offered together above the list.
 
 1. Choose the **entrance**, the server users connect to, and one or more **exits**. The entrance may be the panel's own server or a joined one, so a panel abroad can build tunnels for the server in Iran. The form proposes the server whose tunnels already play the entrance's part (GRE role `iran`, reverse role `entrance`).
 2. Choose the method on its card (GRE, Backhaul, GOST, rathole or FRP). GRE needs concrete assigned addresses reachable between peers. A reverse tunnel needs only the entrance's reachable address: each exit dials into it, its service may be on loopback and it needs no public listener. The workflow does not infer NAT mapping or alter provider firewall policy.

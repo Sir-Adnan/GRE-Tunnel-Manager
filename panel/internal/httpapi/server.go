@@ -170,7 +170,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.forward(w, r, control.Request{Action: "health-report", Health: control.HealthInput{Week: week, WeekStart: start}})
 	case r.URL.Path == "/api/health/latency" && r.Method == "GET":
 		q := r.URL.Query()
-		s.forward(w, r, control.Request{Action: "health-latency", Health: control.HealthInput{Owner: q.Get("owner"), Range: q.Get("range")}})
+		s.forward(w, r, control.Request{Action: "health-latency", Health: control.HealthInput{Owner: q.Get("owner"), Target: q.Get("target"), Range: q.Get("range")}})
+	case r.URL.Path == "/api/health/snat" && r.Method == "GET":
+		s.forward(w, r, control.Request{Action: "health-snat", Health: control.HealthInput{Owner: r.URL.Query().Get("owner")}})
+	case r.URL.Path == "/api/health/events" && r.Method == "GET":
+		s.forward(w, r, control.Request{Action: "health-events"})
+	case (r.URL.Path == "/api/health/active" || r.URL.Path == "/api/health/memory") && r.Method == "GET":
+		action := "health-active"
+		if r.URL.Path == "/api/health/memory" {
+			action = "health-memory"
+		}
+		s.forward(w, r, control.Request{Action: action, Configuration: control.ConfigInput{ID: r.URL.Query().Get("owner"), Revision: r.URL.Query().Get("revision")}})
 	case r.URL.Path == "/api/health/flows" && r.Method == "GET":
 		s.forward(w, r, control.Request{Action: "health-flows", Health: control.HealthInput{Owner: r.URL.Query().Get("owner")}})
 	case r.URL.Path == "/api/health/mtu" && r.Method == "GET":

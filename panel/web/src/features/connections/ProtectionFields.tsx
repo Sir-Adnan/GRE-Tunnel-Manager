@@ -7,15 +7,19 @@ import {
   BellRing,
   Undo2,
   Shuffle,
+  TriangleAlert,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import type { Connection } from "@/lib/api";
+import { CheckMethod } from "./CheckMethod";
 import { Switch } from "@/components/ui/switch";
 import { Choice } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { FormSection } from "@/components/FormSection";
+import { MetricStrip } from "@/components/MetricStrip";
 import { useT } from "@/lib/i18n";
 import type { HealthSettings } from "@/features/operations/types";
-import type { Protection } from "./protection";
+import { failoverSchedule, type Protection } from "./protection";
 
 function Row({
   icon,
@@ -45,7 +49,9 @@ function Row({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
-        <span className="block text-xs text-muted-foreground">{detail}</span>
+        <span className="block text-xs leading-relaxed text-muted-foreground">
+          {detail}
+        </span>
       </span>
       <Switch
         id={id}
@@ -58,7 +64,9 @@ function Row({
 }
 
 export function ProtectionFields({
+  connection,
   settings,
+  conntrackCLI,
   value,
   onChange,
   failoverEligible,
@@ -67,7 +75,9 @@ export function ProtectionFields({
   onSafeMinutes,
   onAdvanced,
 }: {
+  connection?: Connection;
   settings?: HealthSettings;
+  conntrackCLI?: boolean;
   value: Protection;
   onChange: (next: Protection) => void;
   /** Kernel forward with two or more destinations (resolved). */
@@ -79,6 +89,7 @@ export function ProtectionFields({
 }) {
   const t = useT();
   const enabled = Boolean(settings?.enabled) || value.enable_health;
+  const schedule = failoverSchedule(settings, value, failoverEligible);
   const set = (patch: Partial<Protection>) => onChange({ ...value, ...patch });
   return (
     <FormSection
@@ -110,9 +121,7 @@ export function ProtectionFields({
               {t("protectHealthOff")}
             </span>
             <span className="block text-xs text-muted-foreground">
-              {t("protectHealthOffHelp")
-                .replace("{s}", String(settings.interval))
-                .replace("{n}", String(settings.fail_threshold))}
+              {t("protectHealthOffHelp")}
             </span>
           </span>
           <Switch
@@ -128,7 +137,7 @@ export function ProtectionFields({
           icon={<HeartPulse />}
           title={t("protectMonitor")}
           detail={
-            settings
+            settings && !schedule
               ? t("protectMonitorHelp")
                   .replace("{s}", String(settings.interval))
                   .replace("{n}", String(settings.fail_threshold))
@@ -140,6 +149,13 @@ export function ProtectionFields({
             set({ monitor, failover: monitor && value.failover })
           }
         />
+        {connection && value.monitor && (
+          <CheckMethod
+            connection={connection}
+            value={value}
+            onChange={onChange}
+          />
+        )}
         {failoverEligible !== undefined && (
           <Row
             id="protect-failover"
@@ -157,6 +173,42 @@ export function ProtectionFields({
             disabled={!enabled || !value.monitor || !failoverEligible}
             onChange={(failover) => set({ failover })}
           />
+        )}
+        {schedule && (
+          <div className="space-y-2 pb-3" role="status">
+            <MetricStrip
+              label={t("protectFailover")}
+              items={[
+                {
+                  label: t("probeInterval"),
+                  value: t("probeSeconds").replace(
+                    "{s}",
+                    String(schedule.interval),
+                  ),
+                },
+                { label: t("probeFailures"), value: schedule.failures },
+                { label: t("probeSuccesses"), value: schedule.successes },
+              ]}
+            />
+            {settings && settings.failback_delay > 0 && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {t(
+                  settings.flap_guard
+                    ? "healthDelayAdaptive"
+                    : "healthDelayFixed",
+                ).replace("{s}", String(settings.failback_delay))}
+              </p>
+            )}
+            {conntrackCLI === false && (
+              <p className="flex items-start gap-2 text-xs leading-relaxed">
+                <TriangleAlert
+                  aria-hidden
+                  className="mt-0.5 size-4 shrink-0 text-(--warning-text)"
+                />
+                {t("protectNoConntrack")}
+              </p>
+            )}
+          </div>
         )}
         <Row
           id="protect-notify"

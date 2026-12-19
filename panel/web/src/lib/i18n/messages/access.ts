@@ -1,4 +1,4 @@
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const access = {
   tlsTitle: ["Panel connection security", "امنیت اتصال به پنل"],

@@ -1,6 +1,5 @@
 // How the lab's numbers and codes read. Units stay Latin in both languages,
 // like every other measurement in the panel.
-import { messages } from "@/lib/i18n/messages";
 import { labGrade, type LabGrade, type LabResult } from "./lab-model";
 
 const digits = (value: number) =>
@@ -57,6 +56,6 @@ export function labReason(
   if (code === "unreachable" && r.kind === "direct")
     return t("labCode_unreachable_direct");
   for (const key of [`labCode_${code}`, `pairCode_${code}`])
-    if (Object.hasOwn(messages, key)) return t(key);
+    if (t(key) !== key) return t(key);
   return t("labCode_other").replace("{code}", code || "unknown");
 }

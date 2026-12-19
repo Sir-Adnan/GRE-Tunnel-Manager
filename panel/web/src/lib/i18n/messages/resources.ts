@@ -1,7 +1,28 @@
 // GRE and reverse tunnel resources.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const resources = {
+  frpAdvanced: ["Advanced FRP settings", "تنظیمات پیشرفتهٔ FRP"],
+  frpRequired: [
+    "Use the verified FRP client and server to enable these settings.",
+    "برای فعال شدن گزینه‌ها، نسخهٔ تأییدشدهٔ کلاینت و سرور FRP را نصب کنید.",
+  ],
+  frpDefault: ["Engine default (V1)", "پیش‌فرض موتور (V1)"],
+  frpWire: ["Wire protocol", "پروتکل داخلی"],
+  frpWireHelp: [
+    "V2 can use binary UDP when both peers negotiate it. Match both engine versions first.",
+    "اگر هر دو سمت پشتیبانی کنند، V2 از انتقال باینری UDP استفاده می‌کند. ابتدا نسخهٔ دو سمت را یکسان کنید.",
+  ],
+  frpMetrics: ["Local metrics port", "پورت محلی آمار"],
+  frpMetricsHelp: [
+    "Optional. Opens /metrics on 127.0.0.1 for local processes only. Choose an unused port for each instance. Profiling stays off.",
+    "اختیاری است. مسیر ‎/metrics‎ روی 127.0.0.1 در دسترس برنامه‌های محلی قرار می‌گیرد. برای هر نمونه پورت آزادی انتخاب کنید. پروفایل‌گیری خاموش می‌ماند.",
+  ],
+  frpOff: ["Empty to disable", "خالی برای غیرفعال کردن"],
+  frpConflict: [
+    "Choose a separate metrics port.",
+    "برای آمار پورت جداگانه‌ای انتخاب کنید.",
+  ],
   transportHelp: [
     "TCP is a simple starting point. WS carries the connection over WebSocket; WSS adds a certificate-backed TLS gateway. QUIC and KCP need a working UDP path; KCP may use more bandwidth and is not always faster. KCP is available for local FRP setup; paired Nodes keep their existing TCP/WS/QUIC contract.",
     "حالت TCP شروع ساده‌ای است. حالت WS اتصال را روی WebSocket منتقل می‌کند و WSS یک ورودی TLS با گواهی اضافه می‌کند. برای QUIC و KCP مسیر UDP لازم است؛ KCP ممکن است پهنای باند بیشتری مصرف کند و همیشه سریع‌تر نیست. فعلاً KCP در ساخت محلی FRP در دسترس است؛ اتصال هماهنگ نودها همچنان TCP، WS و QUIC را پشتیبانی می‌کند.",

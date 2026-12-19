@@ -1,11 +1,12 @@
 // The list's tools. On larger screens everything is in one row; on phones the
 // search keeps the row and the rest moves behind two buttons, so the first
 // connection starts near the top of the screen.
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpDown,
   CheckSquare,
   Search,
+  CircleX,
   SlidersHorizontal,
 } from "lucide-react";
 import { ActionMenu, type MenuAction } from "@/components/ActionMenu";
@@ -65,6 +66,7 @@ export function ConnectionToolbar({
 }) {
   const t = useT();
   const mobile = useIsMobile();
+  const field = useRef<HTMLInputElement>(null);
   const search = (
     <div className="connection-search">
       <Search
@@ -76,8 +78,30 @@ export function ConnectionToolbar({
         placeholder={placeholder ?? t("search")}
         value={query}
         onChange={(event) => onQuery(event.target.value)}
-        className="ps-9"
+        ref={field}
+        className="ps-9 pe-10"
+        autoComplete="off"
+        spellCheck={false}
+        onKeyDown={(e) => {
+          if (query && e.key === "Escape" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            onQuery("");
+          }
+        }}
       />
+      {query && (
+        <button
+          type="button"
+          className="absolute end-0 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:size-11"
+          aria-label={t("commandClear")}
+          onClick={() => {
+            field.current?.focus();
+            onQuery("");
+          }}
+        >
+          <CircleX className="size-4" />
+        </button>
+      )}
     </div>
   );
   const select = onSelecting && (

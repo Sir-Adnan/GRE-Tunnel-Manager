@@ -44,6 +44,236 @@ def render(engine, code, **kw):
 
 
 class ManagerTests(unittest.TestCase):
+    def test_pool_policy_and_scoped_reset(self):
+        import hashlib
+        row = record(strategy='source', targets='203.0.113.1:80@1,203.0.113.2:80@1', version='6',
+                     policy='states=da;roles=pp;ttl=0;seed=17;return=0:1800000600')
+        self.assertEqual(load_state(row+'\n').returncode,0)
+        for bad in [row.replace('seed=17','seed=0'),row.replace('seed=17','swap=17'),
+                    row.replace('return=0','return=1'),row.replace('tcp','udp'),row.replace('source','random')]:
+            self.assertNotEqual(load_state(bad+'\n').returncode,0)
+        rev=hashlib.sha256(row.encode()).hexdigest()
+        stub=('gtm_prepare() { :; }; gtm_lock() { :; }; gtm_unlock() { :; }; gtm_need() { :; }\n'
+              'gtm_load_records() { GTM_RECORDS=('+shlex.quote(row)+'); }\n'
+              'conntrack() { [[ $* == "-D -f ipv4 -p tcp --orig-port-dst 443 --reply-src 203.0.113.2 --reply-port-src 80 --orig-dst 192.0.2.10 --dst-nat" ]] || return 1; echo "2 flow entries have been deleted." >&2; }\n')
+        call=stub+'gtm_api pool-reset F000001 '
+        self.assertIn('Cleared 2',bash(call+rev+' 2 tcp').stdout)
+        for args in [rev+' 3 tcp',rev+' 2 both',rev+' 2 udp',rev+' 01 tcp',rev+' 2 tcp extra','0'*64+' 2 tcp']:
+            self.assertNotEqual(bash(call+args).returncode,0)
+
+    def test_atomic_destination_groups(self):
+        a = record(strategy='random', targets='203.0.113.1:80@1,203.0.113.2:80@1', version='7', policy='-', group='DE')
+        b = a.replace('F000001','F000002').replace('\t443\t','\t444\t').replace('\t-\t','\tstates=aa;roles=pp;ttl=1800\t')
+        other = record(id='F000003',port='445')
+        state = '\n'.join([a,b,other])+'\n'
+        self.assertEqual(load_state(state).returncode,0)
+        self.assertNotEqual(load_state(state.replace('80@1','80@2',1)).returncode,0)
+        for bad in ['DE@2:1800000000:1800000600','DE@0:1800000000:1800000001','X;echo','', 'DE@-1:1800000000:1800003600']:
+            self.assertNotEqual(load_state(a.replace('DE',bad)+'\n').returncode,0)
+        with tempfile.TemporaryDirectory(dir=ROOT/'.work') as work:
+            path=Path(work)/'state'
+            path.write_text(state,encoding='utf8',newline='\n')
+            setup='GTM_STATE='+shlex.quote(path.as_posix())+'\n'+"""
+gtm_prepare() { :; }; gtm_lock() { :; }; gtm_unlock() { :; }
+gtm_commit() { echo commit; printf '%s\\n' "${GTM_RECORDS[@]}"; }
+gtm_api """
+            x=a.replace('80@1','80@3')
+            y=b.replace('80@1','80@3')
+            def apply(*rows):
+                return bash(setup+'group-apply','\n'.join(rows)+'\n')
+            ok=apply(b,y,a,x)
+            self.assertEqual(ok.returncode,0,ok.stderr)
+            self.assertEqual(ok.stdout.splitlines(),['commit',x,y,other])
+            self.assertEqual(apply(a,a,b,b).stdout,'unchanged\n')
+            for rows in [(a,x),(a,x,b),(x,x,b,y),(a,x,a,x),(a,x.replace('443','8443'),b,y),(a,x,b,x)]:
+                result=apply(*rows)
+                self.assertNotEqual(result.returncode,0)
+                self.assertNotIn('commit',result.stdout)
+            self.assertNotEqual(bash(setup+'update',a+'\n'+x+'\n').returncode,0)
+
+    def test_snat_pool_closed_format_and_renderer(self):
+        code = 'GTM_RUN_DIR=/dev/null; GTM_RECORDS=("$line"); gtm_nft_render'
+        pool = 'pool:192.0.2.1,192.0.2.9'
+        result = render('nftables', code, snat=pool, protocol='both', interface='tm_in')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count('snat ip to numgen inc mod 2 map { 0 : 192.0.2.1, 1 : 192.0.2.9 }'), 2)
+        self.assertIn('post iifname "tm_in"', result.stdout)
+        self.assertNotEqual(render('iptables', code, snat=pool).returncode, 0)
+        for bad in ['pool:', pool+',', pool+',192.0.2.9', pool+';id', pool+',::1', pool+',127.1.0.1',
+                    pool+',224.0.0.1', 'pool:192.0.2.1', 'pool:'+','.join('192.0.2.'+str(x) for x in range(17))]:
+            self.assertNotEqual(render('nftables', code, snat=bad).returncode, 0, bad)
+
+    def test_nft_roles_priority_and_timed_policy(self):
+        def policy(options, strategy='random', targets='203.0.113.1:80@1,203.0.113.2:443@3,203.0.113.3:53@2', **extra):
+            return render('nftables', 'GTM_RUN_DIR=/dev/null; GTM_RECORDS=("$line"); gtm_nft_render',
+                          protocol='both', strategy=strategy, targets=targets, version='6', options=options, **extra)
+
+        result = policy('states=aaa;roles=ppb;ttl=1800')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count('add map inet gre_manager mem_'), 1)
+        self.assertEqual(result.stdout.count('numgen random mod 4'), 2)
+        self.assertIn('203.0.113.2 . 443', result.stdout)
+        self.assertNotIn('jump b_F000001_tcp_2', result.stdout)
+        drained = policy('states=doa;roles=ppb;ttl=0', 'stable')
+        self.assertEqual(drained.returncode, 0, drained.stderr)
+        self.assertIn('jump b_F000001_tcp_2', drained.stdout)
+        self.assertNotIn('add map', drained.stdout)
+        for bad in ('roles=bbb;ttl=60', 'roles=pb;ttl=60', 'roles=ppp;ttl=0',
+                    'roles=ppb;ttl=604801', 'roles=ppb;ttl=05', 'roles=ppb;ttl=1;ttl=100'):
+            self.assertNotEqual(policy('states=aaa;'+bad).returncode, 0, bad)
+        opts = 'states=aaa;roles=ppb;ttl=60'
+        for bad in ('source', 'stable', 'stable64'):
+            self.assertNotEqual(policy(opts, bad).returncode, 0)
+        for targets in ('a.example:443@1,203.0.113.2:443@1,203.0.113.3:443@1',
+                        '203.0.113.1:80-81@1,203.0.113.2:443@1,203.0.113.3:443@1'):
+            self.assertNotEqual(policy(opts, targets=targets, port='80-81').returncode, 0)
+        self.assertNotEqual(policy(opts, bind='::', targets='[::1]:80@1,[::2]:443@1,[::3]:443@1').returncode, 0)
+
+    def test_pressure_api_aggregates_only_local_translation_and_filters_ranges(self):
+        line = record(strategy='stable', protocol='both', targets='[2001:db8::2]:443-444@1,[2001:db8::3]:80@1',
+                      port='4200-4201', bind='::')
+        sample = """tcp 6 20 ESTABLISHED src=2001:db8:2::7 dst=2001:db8::1 sport=3 dport=443 src=2001:db8::2 dst=2001:db8::1 sport=444 dport=6055
+tcp 6 20 ESTABLISHED src=2001:db8:2::9 dst=2001:db8::1 sport=3 dport=443 src=2001:db8::2 dst=2001:db8::1 sport=444 dport=4097
+tcp 6 20 ESTABLISHED src=2001:db8:2::9 dst=2001:db8::1 sport=3 dport=443 src=2001:db8::2 dst=2001:db8::1 sport=444 dport=1000
+udp 17 20 src=2001:db8:2::7 dst=2001:db8::1 sport=3 dport=443 src=2001:db8::2 dst=2001:db8::1 sport=444 dport=6055
+udp 17 20 src=2001:db8:2::7 dst=2001:db8::1 sport=3 dport=443 src=2001:db8::2 dst=2001:db8:2::7 sport=443 dport=6055
+udp 17 20 src=2001:db8:2::7 dst=2001:db8::1 sport=3 dport=443 src=2001:db8::3 dst=2001:db8::1 sport=444 dport=6055"""
+        stub = ('gtm_load_records() { GTM_RECORDS=('+shlex.quote(line)+'); }\n'
+                'ip() { echo "1: lo inet6 2001:db8::1/64"; }\n'
+                'conntrack() { [[ $* == "-L -f ipv6 --src-nat" ]] || return 1; cat; }\n')
+        result = bash(stub+'gtm_api snat-pressure F000001', sample)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['tcp\t2001:db8::2\t444\t2001:db8::1\t2',
+                                                     'udp\t2001:db8::2\t444\t2001:db8::1\t1','groups\t2'])
+        self.assertNotEqual(bash(stub+'gtm_api snat-pressure F000001', 'udp broken').returncode, 0)
+        for call in ['snat-pressure bad','forward-counters bad','conntrack-events extra','snat-pressure F000001 extra']:
+            self.assertNotEqual(bash(stub+'gtm_api '+call).returncode, 0)
+
+    def test_destination_activity_and_noop(self):
+        import hashlib
+        line = record(protocol='both')
+        rev = hashlib.sha256(line.encode()).hexdigest()
+        stub = ('gtm_load_records() { GTM_RECORDS=('+shlex.quote(line)+'); }\n'
+                'ip() { echo "1: lo inet 192.0.2.10/24"; }\n'
+                'conntrack() { [[ $* == "-L -f ipv4 --dst-nat" ]] || return 1; cat; }\n')
+        tcp = 'tcp 6 110 ESTABLISHED src=192.0.2.1 dst=192.0.2.10 sport=41 dport=443 src=203.0.113.20 dst=192.0.2.10 sport=443 dport=4000'
+        sample = '\n'.join([tcp, tcp.replace('ESTABLISHED','TIME_WAIT'), tcp.replace('tcp 6 110 ESTABLISHED','udp 17 12'),
+                            tcp.replace('dport=443','dport=80'), tcp.replace('dst=192.0.2.10','dst=192.0.2.11')])
+        result = bash(stub+'gtm_api forward-active F000001 '+rev, sample)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout, 'active\t203.0.113.20\t443\t443\t2\t2\t1\n')
+        self.assertNotEqual(bash(stub+'gtm_api forward-active F000001 '+('0'*64), sample).returncode,0)
+        update = stub+'gtm_prepare() { :; }; gtm_lock() { :; }; gtm_unlock() { :; }; gtm_commit() { echo commit; }; gtm_api update'
+        self.assertEqual(bash(update,(line+'\n')*2).stdout,'unchanged\n')
+        self.assertNotEqual(bash(update,(line.replace('Example','Stale')+'\n')*2).returncode,0)
+        self.assertEqual(bash(update,line+'\n'+line.replace('Example','New')+'\n').stdout,'commit\n')
+
+    def test_counters_ignore_other_owners_and_paused_drops(self):
+        raw = """chain pre {
+tcp dport 443 counter packets 30 bytes 500 comment "gtm-F000001"
+chain forward {
+ip daddr 192.0.2.2 tcp dport 443 counter packets 25 bytes 99000 accept comment "gtm-F000001"
+ip saddr 192.0.2.2 tcp sport 443 counter packets 22 bytes 31000 accept comment "gtm-F000001"
+ip daddr 192.0.2.2 tcp dport 443 counter packets 25 bytes 200 accept comment "gtm-F000011"
+ct direction original counter packets 20 bytes 200 drop comment "gtm-F000001"
+chain b_F000001_tcp_0 {
+meta l4proto 6 counter packets 30 bytes 500 dnat ip to 192.0.2.2:443
+chain b_F000011_tcp_0 {
+meta l4proto 6 counter packets 30 bytes 500 dnat ip to 192.0.2.2:443"""
+        result = bash('nft() { cat; }; gtm_api forward-counters F000001', raw)
+        self.assertEqual(result.stdout.splitlines(), ['total\t30', 'bytes\ttcp\tdaddr\t192.0.2.2\t443\t99000',
+                                                    'bytes\ttcp\tsaddr\t192.0.2.2\t443\t31000','flows\ttcp\t0\t30'])
+
+    def test_sticky_prune_tolerates_duplicate_dump_keys(self):
+        # Resizing a busy dynamic nft hash can repeat a key in the dump.
+        # One duplicate delete rejects the entire netlink transaction.
+        result = bash("""
+nft() {
+    if [[ -f "$tmp/pass2" ]]; then return 0; fi
+    if [[ -f "$tmp/pass1" ]]; then
+        touch "$tmp/pass2"
+        printf '%s\\n' 'elements = { 192.0.2.3 : 203.0.113.20 . 443 }'
+        return
+    fi
+    touch "$tmp/pass1"
+    printf '%s\\n' 'elements = { 192.0.2.1 timeout 5m : 203.0.113.20 . 443,' \\
+        '192.0.2.1 : 203.0.113.20 . 443, 192.0.2.2 : 203.0.113.20 . 444 }'
+}
+tmp=$(mktemp -d) || exit 1
+trap 'rm -f "$tmp/nft" "$tmp/pass1" "$tmp/pass2"; rmdir "$tmp"' EXIT
+printf '%s\\n' '#!/bin/sh' 'cat' > "$tmp/nft"
+chmod 700 "$tmp/nft"
+PATH="$tmp:$PATH" gtm_sticky_prune mem_F000001_00000000000000000000000000000000 203.0.113.20/443
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count('192.0.2.1'), 2)
+        self.assertNotIn('192.0.2.2', result.stdout)
+        self.assertEqual(result.stdout.count('192.0.2.3'), 2)
+
+    def test_stable_weighted_affinity(self):
+        pool = [f'192.0.2.{i}:43582@1' for i in range(1, 9)]
+
+        def mapping(targets, options=None):
+            extra = {} if not options else dict(version='5', options='states='+options)
+            result = render('nftables', 'GTM_RUN_DIR=/dev/null; GTM_RECORDS=("$line"); gtm_nft_render',
+                            protocol='both', strategy='stable', targets=','.join(targets), **extra)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            maps = [r for r in result.stdout.splitlines() if 'jhash ip saddr mod 4096 seed 0' in r]
+            self.assertEqual(len(maps), 2)
+            self.assertEqual(maps[0].replace('tcp', 'udp'), maps[1])
+            slots = re.findall(r'(\d+) : jump b_F000001_tcp_(\d+)', maps[0])
+            self.assertEqual([int(i) for i, _ in slots], list(range(4096)))
+            return [targets[int(index)].split('@')[0] for _, index in slots]
+
+        before = mapping(pool)
+        self.assertEqual([before.count(t.split('@')[0]) for t in pool], [500, 526, 538, 530, 497, 489, 504, 512])
+        self.assertEqual(mapping(pool[::-1]), before)
+        dual = pool + [item.replace(':43582', ':43583') for item in pool]
+        for slots in [mapping(dual), mapping(dual, 'aad' + 'a' * 13), mapping(dual[::-1])]:
+            moved = sum(a.split(':')[0] != b.split(':')[0] for a, b in zip(before, slots))
+            self.assertEqual(moved, 0, 'port change moved exit IPs')
+        self.assertEqual(mapping(dual), mapping(dual[::-1]))
+        remaining = pool[:2] + pool[3:]
+        after = mapping(remaining)
+        self.assertEqual(after, mapping(pool, 'aadaaaaa'))
+        self.assertEqual(mapping(remaining+[pool[2]]), before)
+        self.assertTrue(all(x == y or x == '192.0.2.3:43582' for x, y in zip(before, after)))
+        heavier = mapping([pool[0].replace('@1','@7')] + pool[1:])
+        self.assertTrue(all(x == y or y == '192.0.2.1:43582' for x, y in zip(before, heavier)))
+        self.assertTrue(1900 < heavier.count('192.0.2.1:43582') < 2200)
+
+    def test_maintenance_state_validation_and_fail_open(self):
+        targets = '192.0.2.2:443@1,192.0.2.3:443@1'
+        for states in ['aa','dd','oo','oda','a','ax','a;']:
+            self.assertNotEqual(render('nftables', ':', strategy='stable', targets=targets,
+                                       version='5', options='states='+states).returncode, 0)
+        self.assertNotEqual(render('nftables', ':', strategy='stable64', targets=targets).returncode, 0)
+        for engine in ['iptables','haproxy','realm']:
+            self.assertNotEqual(render(engine, ':', strategy='stable', targets=targets).returncode, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'excluded.tsv').write_text('F000001\t'+targets+'\t2\n')
+            r = render('nftables', 'GTM_RUN_DIR='+shlex.quote(Path(directory).as_posix())+
+                       '; gtm_active_targets 2; echo "${GTM_ACTIVE[*]}"', strategy='stable', targets=targets,
+                       version='5', options='states=da')
+            self.assertEqual(r.stdout.strip(), '1')
+
+    def test_kernel_install_includes_conntrack_once_and_repairs_existing_engines(self):
+        stub = """
+gtm_root() { :; }
+gtm_need() { :; }
+gtm_install_packages() { printf 'INSTALL %s\\n' "$*"; }
+PATH=/missing
+"""
+        for commands, expected in [
+                ('gtm_install_components nftables iptables', 'INSTALL nftables iptables conntrack'),
+                ('nft() { :; }; gtm_install_components nftables', 'INSTALL conntrack'),
+                ('gtm_install_components conntrack', 'INSTALL conntrack'),
+                ('nft() { :; }; conntrack() { :; }; gtm_install_components nftables', ''),
+                ('gtm_install_components haproxy', 'INSTALL haproxy socat')]:
+            result = bash(stub + commands)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual('\n'.join(x for x in result.stdout.splitlines() if x.startswith('INSTALL')), expected)
+
     def test_missing_default_state_is_new_but_explicit_or_bad_state_fails(self):
         (ROOT / '.work').mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / '.work') as directory:
@@ -403,7 +633,7 @@ rm -f "$CALLS"
     def test_semantic_manager_version(self):
         result=bash('gtm_main --version')
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout.strip(),'v1.8.1')
+        self.assertEqual(result.stdout.strip(),'v1.9.0')
 
     def test_deleted_connection_ids_are_not_reused(self):
         (ROOT / '.work').mkdir(exist_ok=True)
@@ -650,8 +880,8 @@ printf '%s\n' "${calls[@]}"
             result = bash(stub + 'gtm_flows_reset F000001 && gtm_flows_reset F000002 && cat "$GTM_STATE.calls"')
             self.assertEqual(result.returncode, 0, result.stderr)
             lines = result.stdout.splitlines()
-            self.assertIn('Cleared 8 tracked flow(s) for F000001; clients reconnect on their next packet.', lines)
-            self.assertIn('Cleared 2 tracked flow(s) for F000002; clients reconnect on their next packet.', lines)
+            self.assertIn('Cleared 8 tracked flow(s) for F000001; TCP clients must reconnect.', lines)
+            self.assertIn('Cleared 2 tracked flow(s) for F000002; TCP clients must reconnect.', lines)
             self.assertEqual([line for line in lines if line.startswith('-D')], [
                 '-D -f ipv4 -p tcp --orig-port-dst 443 --reply-src 203.0.113.20 --reply-port-src 443',
                 '-D -f ipv4 -p tcp --orig-port-dst 443 --reply-src 203.0.113.21 --reply-port-src 8443',
@@ -697,11 +927,18 @@ printf '%s\n' "${calls[@]}"
             self.assertIn('add rule inet gre_manager b_F000001_tcp_1 meta l4proto tcp counter dnat ip to 203.0.113.21:8443', result.stdout)
             self.assertIn('ip saddr 203.0.113.21 tcp sport 8443 ct state established', result.stdout)
             full = 'numgen random mod 4 vmap { 0-1 : jump b_F000001_tcp_0, 2 : jump b_F000001_tcp_1, 3 : jump b_F000001_tcp_2 }'
-            # A changed destination list, another record or excluding everything keeps the full map.
+            # Invalid positions, another record or excluding everything keeps the full map.
             for listing in ['', 'F000001\t203.0.113.20:443@2\t2\n', 'F000002\t' + targets + '\t2\n', 'F000001\t' + targets + '\t1,2,3\n']:
                 result = nft(listing)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(full, result.stdout, listing)
+            # Reordering, replacing a sibling and changing weights keep the
+            # same failed endpoint out. A different port has a different identity.
+            old = '203.0.113.21:8443@6,203.0.113.99:443@1'
+            result = nft('F000001\t' + old + '\t1\n')
+            self.assertIn('numgen random mod 3 vmap { 0-1 : jump b_F000001_tcp_0, 2 : jump b_F000001_tcp_2 }', result.stdout)
+            result = nft('F000001\t' + old.replace('8443','8444') + '\t1\n')
+            self.assertIn(full, result.stdout)
             write = 'printf "F000001\\t%s\\t1\\n" ' + shlex.quote(targets) + ' > "$GTM_RUN_DIR/excluded.tsv"\n'
             result = render('iptables', 'GTM_RUN_DIR=' + run + '\n' + write + 'GTM_RECORDS=("$line"); gtm_iptables_render 4 nat',
                             strategy='random', targets=targets)
@@ -711,6 +948,24 @@ printf '%s\n' "${calls[@]}"
             self.assertIn('--probability 0.5000000000 -j DNAT --to-destination 203.0.113.21:8443', dnat[0])
             self.assertNotIn('statistic', dnat[1])
             self.assertIn('203.0.113.22:443', dnat[1])
+
+    def test_failover_reports_missing_and_partial_cleanup_without_undoing_exclusion(self):
+        forward = record(strategy='source', targets='203.0.113.20:443@1,203.0.113.21:8443@1')
+        (ROOT / '.work').mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / '.work') as directory:
+            folder = Path(directory)
+            (folder / 'state.tsv').write_text(forward + '\n', newline='\n')
+            stub = ('GTM_RUN_DIR=' + shlex.quote(folder.as_posix()) + '\n'
+                    'GTM_STATE="$GTM_RUN_DIR/state.tsv"\n'
+                    'gtm_kernel_apply() { :; }\n')
+            for status, tool in [
+                    ('missing', 'command() { [[ $2 != conntrack ]] && builtin command "$@"; }'),
+                    ('partial', 'conntrack() { return 1; }')]:
+                result = bash(stub + tool + '\ngtm_forward_exclude F000001 2')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('flow-reset\t' + status, result.stdout)
+                self.assertTrue((folder / 'excluded.tsv').read_text().endswith('\t2\n'))
+                (folder / 'excluded.tsv').unlink()
 
     def test_forward_exclude_updates_runtime_list_and_clears_dead_flows(self):
         forward = record(strategy='roundrobin', targets='203.0.113.20:443@1,203.0.113.21:8443@1')
@@ -727,9 +982,18 @@ printf '%s\n' "${calls[@]}"
             result = bash(stub + 'gtm_forward_exclude F000001 2 && gtm_forward_exclude F000001 2 && cat "$GTM_RUN_DIR/excluded.tsv"')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('F000001\t203.0.113.20:443@1,203.0.113.21:8443@1\t2', result.stdout)
+            self.assertEqual(result.stdout.count('flow-reset\t1\n'), 1)
             calls = (folder / 'calls').read_text().splitlines()
             # Flows are cleared once, for the newly excluded destination only.
             self.assertEqual(calls, ['apply', '-D -f ipv4 -p tcp --orig-port-dst 443 --reply-src 203.0.113.21 --reply-port-src 8443 --orig-dst 192.0.2.10', 'apply'])
+            stale = bash(stub + 'gtm_forward_exclude F000001 1 "203.0.113.21:8443@1,203.0.113.20:443@1"')
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn('changed since the probe', stale.stderr)
+            previous = (folder / 'excluded.tsv').read_bytes()
+            failed = bash(stub + 'gtm_kernel_apply() { return 1; }; gtm_forward_exclude F000001 1')
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertEqual((folder / 'excluded.tsv').read_bytes(), previous)
+            self.assertEqual((folder / 'calls').read_text().splitlines(), calls)
             result = bash(stub + 'gtm_forward_exclude F000001 - && cat "$GTM_RUN_DIR/excluded.tsv"')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn('F000001', result.stdout.replace('All destinations of F000001', ''))

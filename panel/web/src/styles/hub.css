@@ -199,7 +199,7 @@
   }
 }
 
-/* Reverse page: the quick connect band and the jobs it starts. */
+/* GRE and Reverse: the quick connect band and the jobs it starts. */
 @layer components {
   .quick-connect {
     @apply surface flex min-w-0 flex-wrap items-center gap-x-5 gap-y-4 rounded-xl p-4 sm:p-5;
@@ -253,7 +253,7 @@
     @apply max-w-prose text-body text-muted-foreground;
   }
   .quick-actions {
-    @apply flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1;
+    @apply flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1 max-sm:[&>*]:min-h-11;
   }
   .job-strip {
     @apply flex min-w-0 flex-col gap-3;

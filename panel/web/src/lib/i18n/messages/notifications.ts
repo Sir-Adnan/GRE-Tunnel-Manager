@@ -1,5 +1,5 @@
 // Notification center, external channels (webhook, Telegram) and event titles.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const notifications = {
   ntfIntro: [

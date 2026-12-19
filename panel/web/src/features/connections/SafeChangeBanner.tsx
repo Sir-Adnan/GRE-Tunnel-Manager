@@ -35,7 +35,11 @@ export function SafeChangeBanner({
   if (!pending) return null;
   const left = Math.max(
     0,
-    Math.round((new Date(pending.deadline).getTime() - now) / 1000),
+    Math.round(
+      (new Date(pending.deadline).getTime() -
+        Math.max(now, Date.parse(pending.started))) /
+        1000,
+    ),
   );
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   const act = (action: string) =>

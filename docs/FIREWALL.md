@@ -8,9 +8,24 @@ The **Firewall** page (Network → Firewall) shows how the host firewall treats 
 - abuse protection;
 - ports opened in UFW with a tag.
 
-The host ruleset is never flushed, and other UFW rules, Docker chains or foreign nftables tables are never edited. The engine module is `src/guard.sh`.
+The host ruleset is never flushed, and other UFW rules, Docker chains or foreign nftables tables are never edited. The engine modules are `src/guard.sh` and `src/echo.sh`.
 
 On the **Connections** page, badges on each connection summarize its firewall state (forward blocked, closed in UFW, allow or block list, limited) and open its row here. A connection's **Check** tab shows where its packets stop, including drops by a backend and by its access rules, and offers the same fix. See [Web panel](WEB-PANEL.md#connections-and-configuration).
+
+## Ping replies
+
+In **Firewall → Ping replies**, configure IPv4 and IPv6 independently. **System default** removes the manager’s echo filter for that family. It preserves the host’s sysctl and all other firewalls. The kernel badge reads the echo-ignore switch, so it cannot establish public reachability.
+
+| Policy | Effect within the chosen scope |
+| --- | --- |
+| System default | Leave replies to Linux and existing rules |
+| Limit reply rate | Share a bucket of 1–1000 requests per second across sources, with a burst of the same size |
+| Trusted sources only | Drop requests outside 1–128 IPs or CIDRs. The private networks button fills editable ranges. |
+| Block ping | Drop incoming echo requests |
+
+**Apply to** combines an optional incoming interface and local destination address. Leaving both empty includes all interfaces except loopback, including internal GRE. Choose the public interface if the peer uses internal echo. The owned input chain leaves echo replies to outgoing requests, ICMP errors, IPv6 neighbor discovery and forwarded packets alone. Other firewalls and the host’s echo-ignore switch can still prevent replies.
+
+Keep the default 60-second recovery window. Test from a trusted monitor and an independent host, then confirm or revert. If the system ignores requests, an exception cannot make it answer. See [reachability checks](TROUBLESHOOTING.md#ping-and-service-reachability). Reset both families to System default before downgrading to an engine that predates echo settings.
 
 ## What the page shows
 
@@ -113,6 +128,7 @@ The panel adds `firewall-repair`, which runs `kernel-refresh`.
 `firewall.tsv` lines (tab separated):
 
 ```
+echo     4|6  block|limit|allow  RATE  INTERFACE|-  LOCAL_IP|-  CIDRS|-
 protect  private|smtp  0|1
 except   CIDR
 access   ID  off|allow|deny  PER_IP  RATE  CIDR,CIDR…|-

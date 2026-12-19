@@ -46,6 +46,7 @@ export function targetStates(
     undefined;
   const excluded = health?.failover?.[connection.id]?.excluded ?? [];
   return connection.targets.map((target, i) => {
+    if (target.maintenance) return { status: "unknown" };
     const check = checks?.targets?.find(
       (c) =>
         c.address === target.ip && (c.port == null || c.port === target.port),

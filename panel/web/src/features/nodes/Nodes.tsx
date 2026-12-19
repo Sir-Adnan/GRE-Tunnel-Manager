@@ -27,12 +27,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TunnelLab } from "@/features/lab/TunnelLab";
 import { api } from "@/lib/api";
+import { focusContainer } from "@/lib/focus";
 import { errorMessage, LocaleContext, useT } from "@/lib/i18n";
 import { useOrders } from "@/lib/order";
 import { applyOrder } from "@/lib/order-list";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import { usePoll } from "@/lib/use-poll";
-import { operable } from "./hub-model";
+import { pairReadiness, readinessHint } from "./readiness";
 import { LinkWorkspace, type LinkTask } from "./links/LinkWorkspace";
 import { NodeGuide } from "./NodeGuide";
 import { AddServers } from "./servers/AddServers";
@@ -57,6 +58,7 @@ export function Nodes({
   const [task, setTask] = useState<LinkTask>();
   const nodes = applyOrder(list?.nodes ?? [], useOrders().nodes, (n) => n.id);
   const enabled = !!list?.enabled;
+  const readiness = pairReadiness(list);
   const joined = nodes.some((node) => !node.local && node.status !== "revoked");
   // The other tabs need the service that joined servers report to.
   const tab = list && !enabled ? "servers" : nodesTab(params.get("tab"));
@@ -170,7 +172,7 @@ export function Nodes({
               <>
                 {tools}
                 <Button
-                  disabled={nodes.filter(operable).length < 2}
+                  disabled={readiness !== "ready"}
                   onClick={() => setTask({ kind: "new" })}
                 >
                   <Plus data-icon="inline-start" />
@@ -214,6 +216,15 @@ export function Nodes({
               {t("lab")}
             </TabsTrigger>
           </TabsList>
+          {joined &&
+            (readiness === "permission" || readiness === "offline") && (
+              <Alert>
+                <HelpCircle aria-hidden />
+                <AlertDescription>
+                  {t(readinessHint[readiness])}
+                </AlertDescription>
+              </Alert>
+            )}
           <TabsContent value="servers" className="flex min-w-0 flex-col gap-5">
             {!joined && (
               <section
@@ -262,7 +273,11 @@ export function Nodes({
         />
       )}
       <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent closeLabel={t("close")} className="sm:max-w-2xl">
+        <DialogContent
+          closeLabel={t("close")}
+          className="sm:max-w-2xl"
+          onOpenAutoFocus={focusContainer}
+        >
           <DialogHeader>
             <DialogTitle>{t("nodeGuide")}</DialogTitle>
             <DialogDescription>{t("nodeGuideIntro")}</DialogDescription>

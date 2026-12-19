@@ -1,24 +1,34 @@
 import { createContext, useContext } from "react";
 import type { Locale } from "@/lib/preferences";
 import { errorText } from "@/lib/server-messages";
-import { messages } from "./messages";
+import type { messages } from "./messages";
 import { isolateRuns } from "./bidi";
 
 export type { Locale };
 export const LocaleContext = createContext<Locale>("en");
 export type Key = keyof typeof messages;
 
+type Catalog = Readonly<Record<string, string>>;
+const catalogs: Partial<Record<Locale, Catalog>> = {};
+export async function loadLocale(locale: Locale) {
+  if (catalogs[locale]) return;
+  const module = await (locale === "en"
+    ? import("virtual:gtm-en")
+    : import("virtual:gtm-fa"));
+  catalogs[locale] = module.default;
+}
+
 const persian = new Map<string, string>();
 
 /** Unknown keys are returned unchanged, so dynamic values (engine ids, states) still render.
  *  Persian messages come with their Latin runs isolated (see bidi.ts). */
 export function translate(locale: Locale, key: string): string {
-  if (!Object.hasOwn(messages, key)) return key;
-  const pair = messages[key as Key];
-  if (locale !== "fa") return pair[0];
+  const catalog = catalogs[locale];
+  if (!catalog || !Object.hasOwn(catalog, key)) return key;
+  if (locale !== "fa") return catalog[key];
   let text = persian.get(key);
   if (text === undefined) {
-    text = isolateRuns(pair[1]);
+    text = isolateRuns(catalog[key]);
     persian.set(key, text);
   }
   return text;

@@ -37,7 +37,7 @@ gtm_diag_forward_rules() {
     case $R_ENGINE in
         nftables)
             command -v nft >/dev/null 2>&1 || { gtm_diag component fail nft; return; }
-            count=$(nft list table inet gre_manager 2>/dev/null | grep -c -- "\"gtm-$id\"") || :;;
+            count=$(nft -t list table inet gre_manager 2>/dev/null | grep -c -- "\"gtm-$id\"") || :;;
         iptables)
             local tool=iptables-save
             [[ $family == 4 ]] || tool=ip6tables-save
@@ -77,6 +77,7 @@ gtm_diag_forward_policy() {
 gtm_diag_source() {
     local line=$1 target sources='' source
     local -a targets=()
+    if [[ $R_SNAT == pool:* ]]; then gtm_diag source-address info "$R_SNAT"; return; fi
     if [[ $R_SNAT != masquerade ]]; then gtm_diag source-address info preserve; return; fi
     # Detection walks every record; reload this one afterwards.
     gtm_snat_detect >/dev/null 2>&1 || return 0
@@ -109,7 +110,7 @@ gtm_diag_route() {
 }
 
 gtm_diagnose_connection() {
-    local id=$1 line found=0 family=4 forwarding target address port proto excluded
+    local id=$1 line found=0 family=4 forwarding target address port proto excluded saved list owner
     local -a targets=()
     gtm_load_records || return 1
     for line in ${GTM_RECORDS[@]+"${GTM_RECORDS[@]}"}; do
@@ -128,8 +129,13 @@ gtm_diagnose_connection() {
             [[ $R_ENABLED != 1 ]] || gtm_diag_forward_policy "$family"
             [[ $family != 4 ]] || gtm_diag_source "$line"
             gtm_record_validate "$line" || return 1
-            excluded=$(awk -F '\t' -v id="$id" '$1 == id {print $3}' "$(gtm_exclusions_file)" 2>/dev/null)
-            if [[ -n $excluded && $excluded != - ]]; then gtm_diag failover warn "$excluded"; fi;;
+            if [[ -f $(gtm_exclusions_file) && ! -L $(gtm_exclusions_file) ]] && gtm_resolve_targets; then
+                while IFS=$'\t' read -r owner saved list; do
+                    [[ $owner == "$id" ]] || continue
+                    excluded=$(gtm_excluded_positions "$saved" "$list" "$R_TARGETS")
+                    [[ -z $excluded ]] || gtm_diag failover warn "$excluded"
+                done < "$(gtm_exclusions_file)"
+            fi;;
         *)
             gtm_diag_service "gtm-$id"
             for proto in tcp udp; do
@@ -215,7 +221,7 @@ gtm_diagnose() {
 # accept.
 gtm_path_nft() {
     command -v nft >/dev/null 2>&1 || return 0
-    nft list table inet gre_manager 2>/dev/null | awk -v tag="comment \"gtm-$1\"" '
+    nft -t list table inet gre_manager 2>/dev/null | awk -v tag="comment \"gtm-$1\"" '
         $1 == "chain" { chain = $2; next }
         !index($0, tag) || !index($0, "counter packets") { next }
         {
@@ -223,7 +229,7 @@ gtm_path_nft() {
             for (i = 1; i < NF; i++) { if ($i == "packets") p = $(i + 1); if ($i == "bytes") b = $(i + 1) }
             if (chain == "pre") key = "new"
             else if (chain == "post") key = "snat"
-            else if (chain == "forward") {
+            else if (chain == "forward" && index($0, " accept ")) {
                 key = index($0, "direction reply") ? "back" : "out"
                 field = key == "back" ? "saddr" : "daddr"
                 for (i = 1; i < NF; i++) if ($i == field) { address = $(i + 1); break }

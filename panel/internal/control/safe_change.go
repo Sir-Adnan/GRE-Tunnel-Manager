@@ -29,7 +29,7 @@ type SafeChange struct {
 }
 
 // safeActions may arm a revert: they all save a restore point through gtm_commit.
-var safeActions = map[string]bool{"create": true, "update": true, "delete": true, "enable": true, "disable": true}
+var safeActions = map[string]bool{"group-apply": true, "create": true, "update": true, "delete": true, "enable": true, "disable": true}
 
 func (o *Operations) loadSafe() {
 	data, e := os.ReadFile(o.safePath)

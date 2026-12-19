@@ -30,18 +30,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { MobileNavigation } from "@/components/MobileNavigation";
 import { PanelSidebar } from "@/components/PanelSidebar";
-import { Overview } from "@/features/Overview";
 import { UpdateResultNotice } from "@/features/settings/Updates";
-import { Settings } from "@/features/Settings";
 import { usePanelCommands } from "@/features/commands";
 import type { Connection } from "@/lib/api";
 import { createdConnection } from "@/features/check/model";
 import { ErrorExplain } from "@/components/ErrorExplain";
 import { errorKeys } from "@/lib/error-help";
-import { errorMessage, LocaleContext, translate } from "@/lib/i18n";
+import { errorMessage, LocaleContext, translate, loadLocale } from "@/lib/i18n";
 import {
   defaultPreferences,
-  loadPreferences,
   savePreferences,
   type Preferences,
 } from "@/lib/preferences";
@@ -54,6 +51,12 @@ import type { Page } from "@/lib/navigation";
 import { ExperiencePage, ExperienceScope } from "@/experience/ExperienceScope";
 import { resolveExperience } from "@/experience/resolve";
 import { registry } from "@/experience/registry.generated";
+const Overview = lazy(() =>
+  import("@/features/Overview").then((m) => ({ default: m.Overview })),
+);
+const Settings = lazy(() =>
+  import("@/features/Settings").then((m) => ({ default: m.Settings })),
+);
 const ConnectionForm = lazy(() =>
   import("@/features/connections/form/ConnectionForm").then((module) => ({
     default: module.ConnectionForm,
@@ -113,7 +116,6 @@ const Backups = lazy(() =>
   })),
 );
 
-const styleIds = Object.keys(registry.styles);
 type FormState = {
   engine: string;
   engines?: string[];
@@ -121,10 +123,9 @@ type FormState = {
   copy?: Connection;
 };
 
-function usePreferences() {
-  const [preferences, setPreferences] = useState(() =>
-    loadPreferences(globalThis.localStorage, styleIds),
-  );
+function usePreferences(initial: Preferences) {
+  const [preferences, setPreferences] = useState(initial);
+  const pending = useRef(0);
   useEffect(() => {
     savePreferences(globalThis.localStorage, preferences);
   }, [preferences]);
@@ -140,9 +141,26 @@ function usePreferences() {
     root.dir = preferences.locale === "fa" ? "rtl" : "ltr";
   }, [preferences.locale]);
   // A new theme or language repaints everything at once: fade to it.
-  const change = useCallback((next: Preferences) => {
-    crossFade(() => setPreferences(next));
-  }, []);
+  const change = useCallback(
+    (next: Preferences) => {
+      const request = ++pending.current;
+      const apply = () =>
+        crossFade(() => {
+          if (request === pending.current) setPreferences(next);
+        });
+      if (next.locale === preferences.locale) return apply();
+      void loadLocale(next.locale).then(
+        () => {
+          if (request === pending.current) apply();
+        },
+        () => {
+          if (request === pending.current)
+            toast.error(translate(preferences.locale, "languageLoadFailed"));
+        },
+      );
+    },
+    [preferences.locale],
+  );
   return [preferences, change] as const;
 }
 
@@ -164,9 +182,25 @@ function useCommandShortcut(open: () => void, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     const keys = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return;
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        (event.key.toLowerCase() === "k" || event.code === "KeyK")
+      ) {
         event.preventDefault();
-        open();
+        if (
+          !event.repeat &&
+          !document.querySelector(
+            '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+          )
+        )
+          open();
       }
     };
     window.addEventListener("keydown", keys);
@@ -206,8 +240,8 @@ function pageKind(page: Page) {
       : "list";
 }
 
-export default function App() {
-  const [preferences, setPreferences] = usePreferences();
+export default function App({ initial }: { initial: Preferences }) {
+  const [preferences, setPreferences] = usePreferences(initial);
   const systemDark = useSystemDark();
   const t = useCallback(
     (key: string) => translate(preferences.locale, key),
@@ -256,8 +290,16 @@ export default function App() {
     savedCheck.current = undefined;
     openCheck(id);
   }, [inventory, openCheck]);
-  const [palette, setPalette] = useState(false);
-  const openPalette = useCallback(() => setPalette(true), []);
+  // A rapid reopen can overlap Radix's exit animation. Keep each overlay
+  // and its content in the same portal generation and DOM order.
+  const [palette, setPalette] = useState({ open: false, generation: 0 });
+  const openPalette = useCallback(
+    () =>
+      setPalette((prev) =>
+        prev.open ? prev : { open: true, generation: prev.generation + 1 },
+      ),
+    [],
+  );
   useCommandShortcut(openPalette, authenticated);
   const add = useCallback(
     (engine = "haproxy", engines?: string[]) => setForm({ engine, engines }),
@@ -292,6 +334,7 @@ export default function App() {
     [page, refresh],
   );
   const commands = usePanelCommands({
+    enabled: palette.open && authenticated,
     t,
     inventory,
     preferences,
@@ -346,6 +389,13 @@ export default function App() {
   else
     content = (
       <div className="app-shell">
+        <button
+          type="button"
+          className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-primary-foreground focus:ring-2 focus:ring-ring"
+          onClick={() => document.getElementById("main")?.focus()}
+        >
+          {t("skipToContent")}
+        </button>
         <SidebarProvider>
           <PanelSidebar
             page={page}
@@ -364,7 +414,11 @@ export default function App() {
               openPalette={openPalette}
               navigate={navigate}
             />
-            <main className="page-container" id="main">
+            <main
+              className="page-container scroll-mt-14"
+              id="main"
+              tabIndex={-1}
+            >
               {session.demo && (
                 <p className="demo-banner" role="note">
                   <FlaskConical aria-hidden />
@@ -431,7 +485,13 @@ export default function App() {
                             run={run}
                           />
                         ) : page === "gre" ? (
-                          <GrePage inventory={inventory} run={run} />
+                          <GrePage
+                            inventory={inventory}
+                            run={run}
+                            onRefresh={() =>
+                              void refresh().catch(() => undefined)
+                            }
+                          />
                         ) : page === "reverse" ? (
                           <ReversePage
                             inventory={inventory}
@@ -498,8 +558,9 @@ export default function App() {
           />
         </SidebarProvider>
         <CommandPalette
-          open={palette}
-          onOpenChange={setPalette}
+          key={palette.generation}
+          open={palette.open}
+          onOpenChange={(open) => setPalette((prev) => ({ ...prev, open }))}
           commands={commands}
         />
         {form && inventory && (

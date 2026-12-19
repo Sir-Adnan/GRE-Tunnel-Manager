@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { TextField } from "@/components/shared";
 import { CommandBlock } from "@/components/CommandBlock";
+import { HelpTip } from "@/components/help";
 import { Steps } from "@/components/Steps";
 import { useT } from "@/lib/i18n";
 import { controllerCommand } from "./setup";
@@ -29,6 +30,12 @@ export function NodeGuide({
   const command = controllerCommand(host);
   return (
     <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex items-start gap-2 rounded-xl border bg-muted/20 p-3">
+        <p className="flex-1 text-body leading-relaxed">
+          {t("nodeSetupRoles")}
+        </p>
+        <HelpTip label={t("nodeRoles")}>{t("nodeCapabilitiesHelp")}</HelpTip>
+      </div>
       <Steps
         label={t("nodeGuide")}
         steps={[
@@ -88,7 +95,6 @@ export function NodeGuide({
           {t("advanced")}
         </summary>
         <div className="mt-3 flex flex-col gap-3 text-sm leading-7 text-muted-foreground">
-          <p>{t("nodeCapabilitiesHelp")}</p>
           <p>{t("localGuide")}</p>
           <p>{t("nodeRecoveryGuide")}</p>
         </div>

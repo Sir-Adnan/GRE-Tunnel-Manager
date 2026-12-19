@@ -1,6 +1,6 @@
 // Error explanations: what happened (eh_*) and what to do (ehFix_*) for
 // known engine and broker errors; see lib/error-help.ts.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const errorhelp = {
   ehWhat: ["What to do", "چه کار کنم"],

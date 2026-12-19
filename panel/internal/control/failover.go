@@ -12,16 +12,18 @@ import (
 	"time"
 
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/health"
+	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/model"
 	"github.com/Sir-Adnan/GRE-Tunnel-Manager/panel/internal/notify"
 )
 
 // FailoverStatus is one kernel forward's health failover state.
 type FailoverStatus struct {
 	// Excluded are the 1-based destinations that receive no new flows.
-	Excluded []int     `json:"excluded"`
-	Changed  time.Time `json:"changed,omitzero"`
-	Message  string    `json:"message,omitempty"`
-	Error    string    `json:"error,omitempty"`
+	Excluded  []int     `json:"excluded"`
+	Changed   time.Time `json:"changed,omitzero"`
+	Message   string    `json:"message,omitempty"`
+	FlowReset string    `json:"flow_reset,omitempty"`
+	Error     string    `json:"error,omitempty"`
 }
 
 // failoverRetry spaces attempts after a failed exclusion change.
@@ -44,12 +46,20 @@ func failoverEligible(engine string, enabled bool, destinations int) bool {
 	return (engine == "nftables" || engine == "iptables") && enabled && destinations > 1
 }
 
-// signature identifies a destination list; an edit invalidates exclusions.
-func signature(c inventoryConnection) string { return strings.Join(c.targets, ",") }
+// signature binds the broker's 1-based probe results to the exact list
+// checked under the Bash lock. An edit requires new positions.
+func signature(c inventoryConnection) string {
+	s := strings.Join(c.targets, ",")
+	if c.states != "" {
+		s += "|" + c.states
+	}
+	return s
+}
 
 type inventoryConnection struct {
 	id      string
 	targets []string
+	states  string
 }
 
 func connectionsOf(inventory Inventory) map[string]inventoryConnection {
@@ -59,8 +69,9 @@ func connectionsOf(inventory Inventory) map[string]inventoryConnection {
 			continue
 		}
 		ic := inventoryConnection{id: c.ID}
+		ic.states, _ = model.MaintenanceStates(c.Targets)
 		for _, t := range effectiveTargets(c) {
-			ic.targets = append(ic.targets, t.IP+"/"+strconv.Itoa(t.Port)+"@"+strconv.Itoa(t.Weight))
+			ic.targets = append(ic.targets, t.Endpoint()+"@"+strconv.Itoa(t.Weight))
 		}
 		out[c.ID] = ic
 	}
@@ -72,7 +83,7 @@ func connectionsOf(inventory Inventory) map[string]inventoryConnection {
 // kernel keeps the full list rather than dropping all traffic.
 func desiredExclusions(settings health.Settings, inventory Inventory, statuses map[string]string) map[string]string {
 	selected := settings.FailoverSet()
-	targets := healthTargets(inventory)
+	targets := monitoredTargets(inventory, settings)
 	connections := connectionsOf(inventory)
 	out := map[string]string{}
 	for id, c := range connections {
@@ -82,11 +93,17 @@ func desiredExclusions(settings health.Settings, inventory Inventory, statuses m
 			for _, t := range targets {
 				if t.Owner == id && t.Kind != health.KindService && statuses[t.Key] == health.StatusDown {
 					for _, index := range t.Indexes {
-						down[index] = true
+						if c.states == "" || c.states[index-1] == 'a' {
+							down[index] = true
+						}
 					}
 				}
 			}
-			if n := len(down); n > 0 && n < len(c.targets) {
+			active := len(c.targets)
+			if c.states != "" {
+				active = strings.Count(c.states, "a")
+			}
+			if n := len(down); n > 0 && n < active {
 				indexes := make([]int, 0, n)
 				for index := range down {
 					indexes = append(indexes, index)
@@ -135,6 +152,24 @@ func parseList(list string) []int {
 	return out
 }
 
+// Only the final, engine-generated line is a cleanup receipt. The human
+// command transcript remains available for older callers.
+func flowResetReceipt(output string) string {
+	line := strings.TrimSpace(output)
+	line = line[strings.LastIndexByte(line, '\n')+1:]
+	value, ok := strings.CutPrefix(line, "flow-reset\t")
+	if !ok {
+		return ""
+	}
+	if value == "missing" || value == "partial" {
+		return value
+	}
+	if _, err := strconv.ParseUint(value, 10, 64); err != nil {
+		return ""
+	}
+	return value
+}
+
 // reconcile applies changed exclusions. Unknown state (first round after a
 // restart) re-sends the desired list for forwards the runtime file names.
 func (f *failover) reconcile(ctx context.Context, now time.Time, file string, want map[string]string, connections map[string]inventoryConnection, exclude excludeFunc) {
@@ -152,7 +187,7 @@ func (f *failover) reconcile(ctx context.Context, now time.Time, file string, wa
 	changes := []change{}
 	for id, list := range want {
 		key := signature(connections[id]) + "|" + list
-		if f.applied[id] == key || now.Sub(f.failed[id]) < failoverRetry {
+		if (f.applied[id] == key && f.failed[id].IsZero()) || now.Sub(f.failed[id]) < failoverRetry {
 			continue
 		}
 		changes = append(changes, change{id, list, key})
@@ -171,11 +206,14 @@ func (f *failover) reconcile(ctx context.Context, now time.Time, file string, wa
 		if e != nil {
 			// Keep the last applied state; show why the change did not land.
 			status := f.status[c.id]
+			if status.Excluded == nil {
+				status.Excluded = []int{}
+			}
 			status.Error = truncate(e.Error(), 300)
 			f.status[c.id] = status
 			f.failed[c.id] = now
 		} else {
-			f.status[c.id] = FailoverStatus{Excluded: parseList(c.list), Changed: now, Message: truncate(strings.TrimSpace(out), 300)}
+			f.status[c.id] = FailoverStatus{Excluded: parseList(c.list), Changed: now, Message: truncate(strings.TrimSpace(out), 300), FlowReset: flowResetReceipt(out)}
 			f.applied[c.id] = c.key
 			delete(f.failed, c.id)
 		}
@@ -197,15 +235,17 @@ func (f *failover) view() map[string]FailoverStatus {
 
 // runFailover is called after every probe round of the real broker.
 func (o *Operations) runFailover(ctx context.Context, m *Manager, inventory Inventory, lock sync.Locker) {
-	want := desiredExclusions(o.Health.Settings(), inventory, o.Health.Statuses())
+	settings, states := o.Health.RoutingStates()
+	want := desiredExclusions(settings, inventory, states)
+	connections := connectionsOf(inventory)
 	names := map[string]string{}
 	for _, c := range inventory.Connections {
 		names[c.ID] = c.Name
 	}
-	o.failover.reconcile(ctx, time.Now().UTC(), filepath.Join(o.runDir, "excluded.tsv"), want, connectionsOf(inventory), func(ctx context.Context, id, list string) (string, error) {
+	o.failover.reconcile(ctx, time.Now().UTC(), filepath.Join(o.runDir, "excluded.tsv"), want, connections, func(ctx context.Context, id, list string) (string, error) {
 		lock.Lock()
 		step, cancel := context.WithTimeout(ctx, time.Minute)
-		out, e := m.call(step, "forward-exclude", "", id, list)
+		out, e := m.call(step, "forward-exclude-checked", "", id, list, signature(connections[id]))
 		cancel()
 		lock.Unlock()
 		if e == nil && o.Notify != nil {

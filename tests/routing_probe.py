@@ -1,9 +1,19 @@
 """HTTP/TLS routing assertions for the private namespace suite (stdlib only)."""
 import http.client
 import http.server
+import socketserver
 import ssl
 import sys
 import threading
+
+
+class RoutingServer(http.server.ThreadingHTTPServer):
+    # HTTPServer.server_bind looks up the container hostname for 0.0.0.0.
+    # Private test networks have no DNS and do not need a canonical hostname.
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = 'route-b.test'
+        self.server_port = self.server_address[1]
 
 
 if sys.argv[1] == 'serve':
@@ -22,7 +32,7 @@ if sys.argv[1] == 'serve':
             def log_message(self, *_):
                 pass
 
-        server = http.server.ThreadingHTTPServer(('0.0.0.0', port), Handler)
+        server = RoutingServer(('0.0.0.0', port), Handler)
         server.label = label
         if tls:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

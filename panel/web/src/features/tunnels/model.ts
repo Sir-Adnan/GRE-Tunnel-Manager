@@ -1,3 +1,4 @@
+import { textFilter } from "../../lib/search-text.ts";
 // What the tunnel lists say about a GRE or reverse tunnel: its state, its two
 // ends, the filters and the order. Framework-free (relative imports only);
 // unit-tested in tests/tunnels.test.mjs.
@@ -234,24 +235,23 @@ export function listTunnels(
     locale?: string;
   },
 ): TunnelRow[] {
-  const needle = query.trim().toLowerCase();
+  const match = textFilter(query);
   const found = rows.filter(
     ({ resource: r, tone, from, to }) =>
       (state === "all" || group[tone] === state) &&
       (engine === "all" || r.engine === engine) &&
-      (!needle ||
-        [
-          r.name,
-          r.id,
-          r.engine,
-          r.transport,
-          r.control,
-          r.inner,
-          ...[from, to].flatMap((end) => [end.main, end.place, end.detail]),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(needle)),
+      (!query ||
+        match(
+          [
+            r.name,
+            r.id,
+            r.engine,
+            r.transport,
+            r.control,
+            r.inner,
+            ...[from, to].flatMap((end) => [end.main, end.place, end.detail]),
+          ].join(" "),
+        )),
   );
   if (sort === "custom") return found;
   const collator = new Intl.Collator(locale, {

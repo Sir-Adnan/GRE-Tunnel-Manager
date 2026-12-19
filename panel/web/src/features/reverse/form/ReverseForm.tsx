@@ -16,6 +16,7 @@ import type { Inventory, Resource } from "@/lib/api";
 import { errorMessage, useT } from "@/lib/i18n";
 import { useDiscardChanges } from "@/lib/use-discard-changes";
 import { EngineCards } from "../EngineCards";
+import { FrpOptions } from "./FrpOptions";
 import { ModeCards } from "../ModeCards";
 import { PeerCodeField } from "../PeerCodeField";
 import { hexToken, matchingPreset, normalTransport } from "../engines";
@@ -87,7 +88,16 @@ export function ReverseForm({
     presets,
     saved,
   );
-  const { value, change } = draft;
+  const { change } = draft;
+  const value = {
+    ...draft.value,
+    wire:
+      draft.value.engine === "frp" && draft.value.role === "destination"
+        ? draft.value.wire
+        : undefined,
+    metrics_port:
+      draft.value.engine === "frp" ? draft.value.metrics_port : undefined,
+  };
   const [display, setDisplay] = useState(edit?.resource.name ?? "");
   const renamed = Boolean(edit) && display.trim() !== edit?.resource.name;
   const changes = saved ? reverseChanges(saved, value, t) : [];
@@ -110,6 +120,15 @@ export function ReverseForm({
   function next() {
     // The two ports differ; the field says so.
     if (value.public === value.control) return;
+    if (
+      value.metrics_port &&
+      [value.public, value.local_port, value.control, value.internal].includes(
+        value.metrics_port,
+      )
+    ) {
+      setError(t("frpConflict"));
+      return;
+    }
     if (edit && !renamed && changes.length === 0) {
       setError(t("greNoChange"));
       return;
@@ -253,6 +272,15 @@ export function ReverseForm({
                   onDisplay={setDisplay}
                 />
                 <ServiceSection value={value} change={change} />
+                {value.engine === "frp" && (
+                  <FrpOptions
+                    value={value}
+                    change={change}
+                    verified={inventory.components.some(
+                      (c) => c.id === "frp" && c.compatibility === "pinned",
+                    )}
+                  />
+                )}
               </form>
             )}
           </DialogBody>

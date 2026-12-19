@@ -1,0 +1,30 @@
+@reference "../../../index.css";
+@layer components {
+  .pa-summary {
+    @apply grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 rounded-xl border bg-muted/30 p-3 text-sm;
+  }
+  .pa-summary > :nth-child(odd) {
+    @apply text-muted-foreground;
+  }
+  .pa-summary > :nth-child(even) {
+    @apply justify-self-end;
+  }
+  .pa-options {
+    @apply flex flex-wrap gap-1 rounded-xl bg-muted p-1;
+  }
+  .pa-options button {
+    @apply min-h-10 flex-auto cursor-pointer rounded-lg px-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .pa-options [aria-pressed="true"] {
+    @apply bg-background text-foreground shadow-sm ring-1 ring-border;
+  }
+  .pa-impact {
+    @apply grid min-w-0 gap-2 text-sm;
+  }
+  .pa-scan {
+    @apply flex flex-wrap items-center justify-between gap-2;
+  }
+  .pa-danger {
+    @apply flex gap-2 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm leading-relaxed text-(--destructive-text);
+  }
+}

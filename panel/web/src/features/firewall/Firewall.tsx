@@ -26,6 +26,8 @@ import {
 } from "./model";
 import { PendingBanner } from "./parts";
 import { fill } from "./text";
+import { EchoSettings } from "./EchoSettings";
+import { echoProblem } from "./echo";
 import { Protection } from "./Protection";
 import { StatusTiles } from "./StatusTiles";
 
@@ -48,6 +50,12 @@ export function Firewall({
   const focus = usePanelRoute().params.get("connection") ?? "";
   const loaded = Boolean(status);
   useEffect(() => {
+    if (status?.pending)
+      document
+        .querySelector(".fw-pending")
+        ?.scrollIntoView({ block: "center" });
+  }, [status?.pending]);
+  useEffect(() => {
     if (!focus || !loaded) return;
     const reduce = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -57,7 +65,12 @@ export function Firewall({
       behavior: reduce ? "auto" : "smooth",
     });
   }, [focus, loaded]);
-  const [draft, setDraft] = useState<FirewallSettings>();
+  const [edit, setDraft] = useState<{
+    settings: FirewallSettings;
+    revision: string;
+  }>();
+  const draft = edit?.settings;
+  const stale = Boolean(edit && status && edit.revision !== status.revision);
   const [editing, setEditing] = useState<string>();
   const [seconds, setSeconds] = useState("60");
   const [busy, setBusy] = useState(false);
@@ -85,15 +98,18 @@ export function Firewall({
       await reload();
     }
   }
-  const change = (next: FirewallSettings) => setDraft(next);
+  const change = (next: FirewallSettings) =>
+    setDraft({ settings: next, revision: edit?.revision ?? status!.revision });
   const apply = () =>
     status &&
     draft &&
+    !stale &&
+    !echoProblem(draft) &&
     void act(
       {
         action: "firewall-apply",
         firewall: {
-          revision: status.revision,
+          revision: edit!.revision,
           settings: draft,
           seconds: Number(seconds),
         },
@@ -155,6 +171,14 @@ export function Firewall({
             focus={focus}
             setUFW={(id, open) => change(withUFW(settings, id, open))}
           />
+          <EchoSettings
+            key={`echo-${edit?.revision ?? status.revision}-${generation}`}
+            settings={settings}
+            status={status}
+            addresses={inventory.host.addresses}
+            change={change}
+            busy={busy}
+          />
           <Protection
             key={`${status.revision}-${generation}`}
             status={status}
@@ -166,7 +190,15 @@ export function Firewall({
       )}
       {dirty && status && (
         <div className="fw-savebar" role="region" aria-label={t("fwUnsaved")}>
-          <p className="fw-savebar-title">{t("fwUnsaved")}</p>
+          <p className="fw-savebar-title" role="status">
+            {t(
+              stale
+                ? "echoStale"
+                : echoProblem(draft!)
+                  ? "echoFix"
+                  : "fwUnsaved",
+            )}
+          </p>
           <div className="fw-savebar-window">
             <span className="flex items-center gap-1 text-xs text-muted-foreground">
               {t("fwSafeWindow")}
@@ -200,7 +232,10 @@ export function Firewall({
             >
               {t("fwDiscard")}
             </Button>
-            <Button disabled={busy} onClick={apply}>
+            <Button
+              disabled={busy || stale || Boolean(echoProblem(draft!))}
+              onClick={apply}
+            >
               {t("fwApply")}
             </Button>
           </div>

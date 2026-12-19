@@ -22,9 +22,18 @@ def udp_server(family=socket.AF_INET):
         if family == socket.AF_INET6:
             sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
         sock.bind(('::' if family == socket.AF_INET6 else '0.0.0.0', 28001))
+        # A wildcard UDP socket must reply from the address actually hit by
+        # DNAT, including a secondary address on the same backend device.
+        ipv6 = family == socket.AF_INET6
+        level = socket.IPPROTO_IPV6 if ipv6 else socket.IPPROTO_IP
+        pktinfo = socket.IPV6_PKTINFO if ipv6 else getattr(socket, 'IP_PKTINFO', 8)
+        sock.setsockopt(level, socket.IPV6_RECVPKTINFO if ipv6 else pktinfo, 1)
         while True:
-            payload, peer = sock.recvfrom(4096)
-            sock.sendto(b'udp:' + payload, peer)
+            payload, ancillary, _, peer = sock.recvmsg(4096, socket.CMSG_SPACE(20))
+            info = next(data for proto, kind, data in ancillary if (proto, kind) == (level, pktinfo))
+            if not ipv6:
+                info = struct.pack('=I4s4s', 0, info[8:12], bytes(4))
+            sock.sendmsg([b'udp:' + payload], [(level, pktinfo, info)], 0, peer)
 
 
 def tcp_connection(conn):

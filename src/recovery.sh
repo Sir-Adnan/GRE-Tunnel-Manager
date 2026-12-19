@@ -17,7 +17,7 @@ gtm_recovery_reverse_parse() {
     IFS=$'\t' read -r engine P_NAME P_ROLE P_HOST P_CONTROL P_PUBLIC P_LOCAL_IP P_LOCAL_PORT P_PROTO P_TRANSPORT P_MUX P_TOKEN P_GROUP key cert internal <<< "$line"
     [[ $P_NAME =~ ^[a-zA-Z0-9_-]{1,32}$ ]] || return 1
     case $engine in
-        frp) P_TLS_CA=$cert; P_GATEWAY_CERT=$cert; P_INTERNAL=$internal; gtm_frp_validate;;
+        frp) P_OPTIONS=$key; P_TLS_CA=$cert; P_GATEWAY_CERT=$cert; P_INTERNAL=$internal; gtm_frp_validate;;
         rathole)
             RATH_NAME=$P_NAME; RATH_ROLE=$P_ROLE; RATH_HOST=$P_HOST; RATH_CONTROL=$P_CONTROL; RATH_PUBLIC=$P_PUBLIC
             RATH_LOCAL_IP=$P_LOCAL_IP; RATH_LOCAL_PORT=$P_LOCAL_PORT; RATH_PROTO=$P_PROTO; RATH_TOKEN=$P_TOKEN; RATH_KEY=$key

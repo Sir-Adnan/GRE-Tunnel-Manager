@@ -1,11 +1,11 @@
 // Maintenance plans: scheduled and health-triggered refresh, restart and reboot.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const maintenance = {
   maintenance: ["Maintenance", "نگهداری"],
   maintenanceIntro: [
-    "Plans refresh, restart or reboot on a schedule or when health checks fail, with guards such as quiet-traffic waits, cooldowns, daily limits and a cancellable notice. Off by default; plans only run while maintenance is on.",
-    "برنامه‌ها بر اساس زمان‌بندی یا هنگام خطای بررسی سلامت، به‌روزرسانی، راه‌اندازی مجدد یا ریبوت انجام می‌دهند؛ با محافظ‌هایی مثل انتظار برای ترافیک کم، فاصلهٔ استراحت، سقف روزانه و اعلان قابل لغو. به‌طور پیش‌فرض خاموش است و برنامه‌ها فقط وقتی نگهداری روشن است اجرا می‌شوند.",
+    "Schedule actions by time or health. Automatic runs are off by default.",
+    "اجرا بر اساس زمان یا وضعیت سلامت. اجرای خودکار پیش‌فرض خاموش است.",
   ],
   mxScheduler: ["Scheduled maintenance", "نگهداری زمان‌بندی‌شده"],
   mxOffNote: [
@@ -35,8 +35,8 @@ export const maintenance = {
   ],
   tpl_nightlyReset: ["Nightly connection reset", "ریست شبانهٔ اتصال‌ها"],
   tpl_nightlyResetHelp: [
-    "At 04:30, once traffic is below 20 Mbps, clears forwarded flows and restarts relays. Users reconnect within seconds.",
-    "ساعت 04:30 و پس از آنکه ترافیک زیر 20 مگابیت شد، اتصال‌های فوروارد را پاک و رله‌ها را راه‌اندازی مجدد می‌کند. کاربران در چند ثانیه دوباره وصل می‌شوند.",
+    "At 04:30, wait for traffic below 20 Mbps before resetting flows and restarting relays. Clients may disconnect.",
+    "ساعت 04:30 پس از افت ترافیک به زیر 20 مگابیت، اتصال‌ها ریست و رله‌ها دوباره راه‌اندازی می‌شوند. احتمال قطعی وجود دارد.",
   ],
   tpl_healServices: ["Auto-heal outages", "ترمیم خودکار قطعی"],
   tpl_healServicesHelp: [
@@ -69,8 +69,8 @@ export const maintenance = {
     "بدون قطعی: قوانین nftables/iptables دوباره اعمال و HAProxy بدون قطع بارگذاری مجدد می‌شود. Realm، GRE و تونل‌های معکوس روش بدون قطعی ندارند و رد می‌شوند.",
   ],
   action_restartHelp: [
-    "Brief disconnect: restarts relay, GRE and reverse services; for kernel forwards it clears only that forward's tracked flows (conntrack), which has the same effect as a reboot for them.",
-    "قطعی کوتاه: سرویس‌های رله، GRE و معکوس راه‌اندازی مجدد می‌شوند؛ برای فورواردهای هسته فقط اتصال‌های ردیابی‌شدهٔ همان فوروارد (conntrack) پاک می‌شود که برای آن‌ها همان اثر ریبوت را دارد.",
+    "Restarts relay and tunnel services. For nftables and iptables, clears tracked flows on the selected listeners. Clients may need to reconnect.",
+    "سرویس رله و تونل مجدداً راه‌اندازی می‌شود. در nftables و iptables رکوردهای اتصال ورودی‌های انتخابی پاک می‌شوند. کاربران ممکن است به اتصال مجدد نیاز داشته باشند.",
   ],
   action_rebootHelp: [
     "Restarts the whole server; every connection drops until it boots. Use guards: minimum uptime, notice and quiet traffic.",

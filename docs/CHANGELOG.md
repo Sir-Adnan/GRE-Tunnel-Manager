@@ -1,5 +1,81 @@
 # Changelog
 
+## v1.9.0 — Advanced traffic management and reliability
+
+See the [upgrade and rollback notes](INSTALL.md#upgrading-to-v190) before enabling new nftables policies.
+
+### Traffic management and operations
+
+- Redistribute nftables source affinity with persistent seeds, equal-weight list rotation or partial stable-map swaps. Keep live mappings by default and preview changes before applying.
+- Add revision-checked destination menus, protocol-scoped flow resets, manual estimates, timed TCP-verified return and drain progress. Clarify pressure warnings and shorten setup guidance in both languages.
+- Extended nftables policies require a compatible reader. Before downgrade, restore a snapshot from before using these options.
+
+- Share Quick connect across GRE and Reverse. Explain the Controller, enrollment, Agent reports and permissions before setup. Keep local manual setup and independent installation available.
+- Add touch and keyboard help for destination groups, compare shared and one-time replacements, and flag changes to single-target balancing before confirmation.
+
+- Group usage, compatibility, release notes, repository candidates, build checks and recovery in each engine's detail view. A manual check samples systemd counters once and caches the result for five minutes.
+- Pin FRP 0.72.1 for amd64 and arm64. Verify managed configurations before replacing either binary. Add optional client wire protocol and loopback-only metrics to local reverse instances.
+- Record a checked local rollback point for matching binary upgrades. Preserve current configurations and running processes.
+- Add optional HAProxy 3.x address-based server identities for consistent source hashing. Keep the existing identity by default.
+- Allow the scheduled GRE inner check to use an explicit TCP service instead of ping. The unit check stays active.
+
+- Add optional scoped IPv4 and IPv6 echo filters, rate limits, trusted networks and kernel status to Firewall with the existing timed revert.
+- Add scheduled TCP, ping, TLS, HTTP and HTTPS choices per forward, plus nftables traffic-only and hybrid observation. Existing defaults are preserved. No quality-based failover.
+- Document echo suppression at either end, GRE diagnostics and UDP-only failover.
+
+### Compatibility and fixes
+
+- Stop installation if the packaged version command fails, even if it prints the expected version. Distinguish execution errors from version mismatches.
+
+- Raise the Vite development dependency to 8.3.7 and refresh its locked dependencies.
+
+- **Upgrade impact.** Stable nftables affinity now chooses the IP before its port. The first rebuild can remap new flows. The editor and failure simulator distinguish exit IP changes from port changes.
+- Preserve timed assignments to eligible exits through health changes, maintenance and primary recovery. Retire only entries for ports leaving rotation.
+- Isolate unavailable SNAT pools on boot, failover and refresh. Keep save checks strict, warn with the affected ID and detect recovery on address refresh.
+- Include the TCP probe timeout in the recovery gap allowance so a slow peer does not keep restarting a 60-second hold on 2-second checks.
+
+### Monitoring and previews
+
+- Add an on-demand nftables failure simulator to connection details. Compare ordinary and stable source affinity, test multiple outages and standby takeover, and restore individual exits in a local preview.
+
+- Make all launcher results reachable with keyboard and touch paging, restore searches after inspecting actions and link directly to Pulse, destination groups, destination details and selected settings.
+- Match Persian and Arabic input across list searches. Search connection groups, protocols, port ranges and resolved destinations locally.
+- Load only the selected language on entry and defer Overview and Settings until opened. Retain the current language if a switch fails.
+
+- Add Health → Pulse in English and Persian. Compare individual paths, filter by shared group and open one destination's existing latency and loss history.
+- Detect sustained changes in sampled server traffic, high conntrack use and repeated outages. Offer one optional guarded SNAT watch and suppress duplicate external warnings for ten minutes.
+
+### Routing and capacity
+
+- Add local nftables destination groups, one-time templates, bulk port and weight controls, shared primary and backup roles, and per-listener impact review in English and Persian.
+- Apply complete group changes with one locked revision check, recovery point and optional confirmation window. Preserve group membership and scheduled drains in v7 records.
+- Evaluate bounded single-destination drains from the existing broker maintenance tick. Skip expired starts, defer during Safe Apply, and isolate failed group retries. Show aggregate destination checks without new probes.
+
+- Add optional nftables SNAT pools for 2–16 local IPv4 addresses. Validate outgoing interfaces before apply and include pool members in address replacement and portable recovery.
+- Add a local SNAT calculator for normal operation and the worst single destination loss. Show early port and conntrack pressure from 70%, peak per-core softirq and receive queue changes. No new polling loop.
+- Exercise translated TCP and UDP replies in isolated namespaces and add an optional five-mode, 100,000-source UDP check.
+
+- Add a bilingual destination view for nftables with opt-in rate charts, measured shares alongside eligible weights, recent incidents and manual active connection counts.
+- Make timed memory capacity configurable. Add a bounded occupancy check, capacity warnings and a confirmed single-listener clear. Default map identities remain stable.
+- Preview the impact of destination edits and skip identical forwarding updates under lock, preserving counters and avoiding empty recovery points.
+
+- Add optional timed source IP memory for weighted random and round-robin nftables forwards. Share one bounded kernel map between TCP and UDP on a combined rule. Preserve assignments on a rename, reorder or unrelated apply.
+- Add primary and backup groups for nftables. Roles survive reordering, maintenance and portable recovery. Show the group counts, manual fallback warning and duration in both languages. Existing records require no migration.
+
+- Show per-destination directional bytes and new-flow shares in Connections and Health. Keep large nftables verdict maps out of broker responses.
+- Add bounded, manual SNAT pressure checks and separate cumulative conntrack event totals. No automatic routing changes.
+- Compare filtered servers by CPU, memory, conntrack occupancy and GRE loss with report timestamps and stale-sample handling.
+
+- Add opt-in stable weighted nftables affinity for full source addresses or IPv6 /64. Preview the change in hash space and per-destination shares in the editor.
+- Add persistent nftables drain, pause and resume actions to the destination menu. Keep maintenance separate from temporary health exclusions. Limit flow cleanup for mapped ranges to the exact translated port.
+
+- Add optional delayed return and bounded backoff for repeatedly failing kernel destinations. Preserve the existing immediate return after the configured recovery streak unless the delay is enabled.
+- Preserve exclusions across destination edits by address and port. Reject stale probe positions under the engine lock and restore previous exclusions on apply failure.
+- Include the conntrack CLI with kernel engine installs, offer a separate install on Health, warn in doctor and show targeted cleanup results in the expanded health row.
+- Explain exit-IP changes in the kernel forwarding form and offer an nftables shortcut to source IP affinity. Saved strategies and forwarding rules are unchanged.
+- Show the destination check interval, failure and recovery thresholds together in the protection step. Warn when the host reports that the optional `conntrack` tool is missing.
+- Separate packet drops, early evictions and failed inserts on Health → Server. Mark unavailable intervals with a dash, including the first sample after a gap or counter reset.
+
 ## v1.8.1 — Servers on one page, tunnels edited on both ends, a full connection form
 
 Updating: `sudo gtm update` on every server. The Lab with a joined server in Iran, and changing a tunnel on both servers together, need Agent 1.8.1.

@@ -2,6 +2,8 @@
 
 The full accounting workspace is optional and local to the panel server. Other Nodes can opt into [read-only summaries](#remote-summaries-from-agents). The workspace separates **Usage**, **Customers**, **Details & history**, and **Traffic collection**. Collection and retained history are off by default. Tunnels work independently of the panel.
 
+For a breakdown by destination, use [Traffic by destination](HEALTH-AND-MAINTENANCE.md#traffic-by-destination). Those counters cover the current nftables rules only. Keep them separate from cycle usage, quota decisions and retained history.
+
 The Usage tab shows, from top to bottom: the live speed and the busiest connections, [traffic over time](#traffic-over-time), the [quota outlook](#quota-outlook) and the list of every connection. Each row shows its speed now, its cycle usage split into received and sent, and its quota. The list has:
 
 - **Status**: **All** (everything that exists now), **On**, **Off** and **Removed**, each with its count, plus search by name, port, customer or ID and a kind filter.
@@ -94,6 +96,8 @@ sudo gtm agent install --traffic
 ```
 
 Existing identity and explicit paired-operation opt-in are preserved. The installer checks `gtm-panel nodes traffic-version` before stopping a working Agent. Adding `--traffic` does not install nftables, enable sampling, or change forwarding rules. Its broker opens the separate root-owned accounting ledger; the network Agent only reads summaries.
+
+The [destination view](USER-GUIDE.md#checking-exit-load) reads forwarding counters independently of this ledger. Its short browser-only rate history depends on the view being open. Closing it leaves the accounting schedule and stored traffic intact.
 
 When ready, install nftables if needed for port accounting, then enable collection locally:
 

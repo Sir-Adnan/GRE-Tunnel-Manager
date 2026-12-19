@@ -225,6 +225,13 @@ func recoveryReverse(id, raw, gateway string) (Reverse, error) {
 	if r.Engine == "frp" {
 		r.Token = get("auth.token")
 		r.Mux = get("transport.tcpMux") == "true"
+		r.Wire = get("transport.wireProtocol")
+		if rawPort := get("metricsServer.port"); rawPort != "" {
+			r.MetricsPort, e = strconv.Atoi(rawPort)
+			if e != nil || r.MetricsPort < 1024 || r.MetricsPort > 65535 || get("metricsServer.addr") != "127.0.0.1" {
+				return r, errors.New("unsupported FRP metrics listener")
+			}
+		}
 		if r.Role == "entrance" {
 			r.Host = get("proxyBindAddr")
 			r.Control = number("bindPort")

@@ -14,6 +14,11 @@ import (
 // Event kinds. Every kind is listed in the panel; Settings.Kinds selects the
 // ones sent to external channels.
 const (
+	KindCT                = "conntrack-high"
+	KindSurge             = "traffic-surge"
+	KindDip               = "traffic-dip"
+	KindUnstable          = "target-unstable"
+	KindPorts             = "snat-high"
 	KindDown              = "down"
 	KindUp                = "up"
 	KindFailover          = "failover"
@@ -36,7 +41,7 @@ const (
 )
 
 // Kinds lists every kind in the order the settings show them.
-var Kinds = []string{KindDown, KindUp, KindNodeOffline, KindNodeOnline, KindServerBusy, KindServerCalm, KindQuotaNear, KindQuotaReached, KindFailover, KindRollback, KindChangeReverted, KindOptimizeKept, KindMaintenanceFailed, KindMaintenance, KindBackupFailed, KindBackup}
+var Kinds = []string{KindDown, KindCT, KindPorts, KindSurge, KindDip, KindUnstable, KindUp, KindNodeOffline, KindNodeOnline, KindServerBusy, KindServerCalm, KindQuotaNear, KindQuotaReached, KindFailover, KindRollback, KindChangeReverted, KindOptimizeKept, KindMaintenanceFailed, KindMaintenance, KindBackupFailed, KindBackup}
 
 // DefaultKinds are delivered externally on a fresh installation: problems
 // and their recovery, not routine successes.
@@ -77,7 +82,7 @@ func severityOf(kind string) string {
 	switch kind {
 	case KindDown:
 		return SeverityCritical
-	case KindRollback, KindChangeReverted, KindMaintenanceFailed, KindBackupFailed, KindFailover, KindNodeOffline, KindServerBusy, KindQuotaNear, KindQuotaReached:
+	case KindCT, KindPorts, KindSurge, KindDip, KindUnstable, KindRollback, KindChangeReverted, KindMaintenanceFailed, KindBackupFailed, KindFailover, KindNodeOffline, KindServerBusy, KindQuotaNear, KindQuotaReached:
 		return SeverityWarning
 	}
 	return SeverityInfo
@@ -96,6 +101,11 @@ func knownKind(kind string) bool {
 }
 
 var titles = map[string][2]string{
+	KindCT:                {"Conntrack occupancy is high", "جدول رهگیری اتصال‌ها رو به پر شدن است"},
+	KindPorts:             {"SNAT port pressure on %s", "فشار روی پورت‌های SNAT در %s"},
+	KindSurge:             {"Server traffic surged", "ترافیک سرور جهش داشت"},
+	KindDip:               {"Server traffic fell sharply", "ترافیک سرور افت شدیدی داشت"},
+	KindUnstable:          {"Repeated outages on %s", "قطعی مکرر در %s"},
 	KindDown:              {"%s is down", "%s قطع است"},
 	KindUp:                {"%s is back up", "%s دوباره وصل شد"},
 	KindFailover:          {"Failover changed destinations of %s", "جابه‌جایی مقصدهای %s تغییر کرد"},

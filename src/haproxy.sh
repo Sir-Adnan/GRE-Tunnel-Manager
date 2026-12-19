@@ -4,7 +4,7 @@ gtm_haproxy_defaults() {
     H_CHECK_INTERVAL=3; H_CHECK_TIMEOUT=5; H_CHECK_FALL=3; H_CHECK_RISE=2; H_CHECK_PORT=0
     H_SLOWSTART=0; H_PROXY=off; H_LOG=connections
     H_CHECK_MODE=tcp; H_CHECK_PATH=/health; H_CHECK_HOST=localhost; H_CHECK_STATUS=200
-    H_STICK=off; H_STICK_SIZE=16384; H_STICK_EXPIRE=1800
+    H_HASH_KEY=default; H_STICK=off; H_STICK_SIZE=16384; H_STICK_EXPIRE=1800
     H_FIN=0; H_TUNNEL=0; H_RETRIES=3
     gtm_routing_defaults
 }
@@ -20,6 +20,7 @@ gtm_haproxy_values_validate() {
             $H_CHECK_HOST =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$ ]] &&
         gtm_uint "$H_CHECK_STATUS" 200 599 &&
         { [[ $H_CHECK_MODE != http ]] || ((10#$H_CHECK_PORT > 0)); } &&
+        [[ $H_HASH_KEY =~ ^(default|addr|addr-port)$ ]] &&
         [[ $H_STICK == off || $H_STICK == source ]] && gtm_uint "$H_STICK_SIZE" 1024 1000000 && gtm_uint "$H_STICK_EXPIRE" 30 86400 &&
         gtm_uint "$H_FIN" 0 300 && gtm_uint "$H_TUNNEL" 0 604800 && gtm_uint "$H_RETRIES" 0 5
 }
@@ -46,6 +47,7 @@ gtm_haproxy_options_validate() {
             slowstart) H_SLOWSTART=$value;; proxy) H_PROXY=$value;; log) H_LOG=$value;;
             check_mode) H_CHECK_MODE=$value;; check_path) H_CHECK_PATH=$value;;
             check_host) H_CHECK_HOST=$value;; check_status) H_CHECK_STATUS=$value;;
+            hash_key) H_HASH_KEY=$value;;
             stick) H_STICK=$value;; stick_size) H_STICK_SIZE=$value;; stick_expire) H_STICK_EXPIRE=$value;; *) return 1;;
         esac
     done
@@ -91,6 +93,7 @@ gtm_haproxy_servers() {
         gtm_target "$target" || return 1; ((index+=1))
         ((selected==0 || index==10#$selected)) || continue
         printf '    server target%d %s weight %d' "$index" "$(gtm_address "$EP_IP" "$EP_PORT")" "$EP_WEIGHT"
+        if [[ $R_STRATEGY == source && $selected == 0 && $H_HASH_KEY != default ]]; then printf ' hash-key %s' "$H_HASH_KEY"; fi
         if [[ $H_CHECK_MODE != off ]]; then
             printf ' check inter %ds fall %d rise %d' "$((10#$H_CHECK_INTERVAL))" "$((10#$H_CHECK_FALL))" "$((10#$H_CHECK_RISE))"
             ((10#$H_CHECK_PORT == 0)) || printf ' port %d' "$((10#$H_CHECK_PORT))"

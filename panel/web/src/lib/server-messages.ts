@@ -9,6 +9,22 @@
 
 /** Exact server sentences and the key that translates them. */
 export const exactMessages: Record<string, string> = {
+  "invalid destination group or drain window": "srvGroupBad",
+  "destination group changed, reload before applying": "srvGroupStale",
+  "confirm or revert the pending change first": "srvGroupSafe",
+  "SNAT pools require nftables and 2–16 local IPv4 addresses": "sourceInvalid",
+  "SNAT pool addresses must be distinct unicast IPv4 addresses":
+    "sourceInvalid",
+  "invalid nftables destination policy": "nftPolicyInvalid",
+  "nftables destination policy requires literal addresses": "nftLiteral",
+  "timed affinity requires single destination ports and a common port on IPv6":
+    "nftPorts",
+  "stable64 requires an IPv6 listener": "srvStableIPv6",
+  "destination maintenance requires nftables": "srvTargetEngine",
+  "destination maintenance requires literal addresses": "srvTargetLiteral",
+  "keep at least one destination active": "srvTargetActive",
+  "pausing requires single destination ports": "srvTargetPorts",
+  "invalid destination maintenance state": "srvTargetState",
   // HTTP layer
   "not found": "srvNotFound",
   "Node not found": "srvNodeNotFound",

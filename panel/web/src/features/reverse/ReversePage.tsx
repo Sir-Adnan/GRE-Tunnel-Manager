@@ -16,7 +16,7 @@ import { useT } from "@/lib/i18n";
 import { usePanelRoute } from "@/lib/use-panel-route";
 import { transportLabel } from "./engines";
 import { ReverseForm } from "./form/ReverseForm";
-import { QuickConnect } from "./QuickConnect";
+import { QuickConnect } from "@/features/tunnels/QuickConnect";
 import { ReverseEditor } from "./ReverseEditor";
 import { ReversePeer } from "./ReversePeer";
 
@@ -106,7 +106,11 @@ export function ReversePage({
           </div>
         }
       />
-      <QuickConnect onManual={() => setCreating(true)} onChanged={onRefresh} />
+      <QuickConnect
+        kind="reverse"
+        onManual={() => setCreating(true)}
+        onChanged={onRefresh}
+      />
       <TunnelWorkspace
         kind="reverse"
         inventory={inventory}

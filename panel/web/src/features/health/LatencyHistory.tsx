@@ -17,19 +17,24 @@ const LatencyChart = lazy(() => import("./LatencyChart"));
 /** Latency and loss of one monitored connection over a chosen range. */
 export function LatencyHistory({
   owner,
+  target,
   timezone,
 }: {
   owner: string;
+  target?: string;
   timezone?: string;
 }) {
   const t = useT();
   const locale = useContext(LocaleContext);
   const [range, setRange] = useState<LatencyRange>("24h");
-  const history = useLoaded<History>(latencyPath(owner, range), () =>
+  const history = useLoaded<History>(latencyPath(owner, range, target), () =>
     latencyRefresh(range),
   );
   // A previous range stays on screen until the new one arrives.
-  const value = history.value?.owner === owner ? history.value : undefined;
+  const value =
+    history.value?.owner === owner && history.value.target === target
+      ? history.value
+      : undefined;
   const loading = !value || value.range !== range;
   const summary = value?.summary;
   const stats = [
@@ -43,7 +48,7 @@ export function LatencyHistory({
       <header>
         <div className="flex min-w-0 flex-col gap-0.5">
           <h4>{t("latTitle")}</h4>
-          <p>{t("latHelp")}</p>
+          <p>{t(target ? "pulseHistory" : "latHelp")}</p>
         </div>
         <Segmented
           label={t("latRange")}

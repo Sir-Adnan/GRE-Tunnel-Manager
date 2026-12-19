@@ -1,0 +1,165 @@
+.pulse {
+  container-type: inline-size;
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pulse-grid,
+.pulse-groups {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pulse-grid article,
+.pulse-groups button {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  text-align: start;
+  padding: 1rem;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: var(--card);
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+.pulse-grid article[data-warning="true"] {
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--warning) 10%, transparent),
+      transparent
+    ),
+    var(--card);
+  border-color: color-mix(in srgb, var(--warning) 48%, var(--border));
+}
+.pulse-grid h3 {
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+.pulse-grid h3 svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.pulse-grid article[data-warning="true"] strong {
+  color: var(--warning-text);
+}
+.pulse-grid strong {
+  font-size: 1.2rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  align-self: start;
+}
+.pulse-grid p,
+.pulse-groups button > span:not(:first-child),
+.pulse-stats span > span {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  line-height: 1.65;
+}
+.pulse-row,
+.pulse-groups button {
+  cursor: pointer;
+}
+.pulse-groups button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.pulse-groups button:focus-visible,
+.pulse-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.pulse-row {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  grid-template-columns:
+    minmax(0, 1.35fr) minmax(5rem, 0.6fr) minmax(5rem, 0.5fr)
+    minmax(14rem, 1.3fr) auto;
+  gap: 1rem;
+  text-align: start;
+  padding: 1rem;
+  font-size: 0.875rem;
+}
+.pulse-row:hover,
+.pulse-row[aria-expanded="true"],
+.pulse-groups button:hover {
+  background-color: var(--muted);
+}
+.pulse-row[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.pulse-row .sparkline {
+  width: 100%;
+  min-width: 0;
+}
+.pulse-path {
+  justify-items: start;
+}
+.pulse-path,
+.pulse-stats > span {
+  display: grid;
+  gap: 0.2rem;
+  overflow-wrap: anywhere;
+}
+.pulse-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+@container (max-width:52rem) {
+  .pulse-grid,
+  .pulse-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pulse-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0.75rem;
+  }
+  .pulse-stats {
+    grid-area: 2/1/3/-1;
+  }
+  .pulse-row .sparkline {
+    display: none;
+  }
+}
+@container (max-width:23rem) {
+  .pulse-grid,
+  .pulse-groups {
+    gap: 0.5rem;
+  }
+  .pulse-grid article,
+  .pulse-groups button,
+  .pulse-row {
+    padding: 0.75rem;
+  }
+  .pulse-grid h3 {
+    font-size: 0.75rem;
+    gap: 0.25rem;
+  }
+  .pulse-grid strong {
+    font-size: 1rem;
+  }
+  .pulse-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+  }
+  .pulse-path {
+    grid-column: 1/-1;
+  }
+  .pulse-stats {
+    grid-row: 3;
+  }
+}

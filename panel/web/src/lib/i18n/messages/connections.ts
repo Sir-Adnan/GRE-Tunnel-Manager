@@ -1,5 +1,5 @@
 // Connections page, connection form, details and configuration import/review.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const connections = {
   importShort: ["Import", "وارد کردن"],
@@ -280,8 +280,8 @@ export const connections = {
     "فورواردهای انتخاب‌شده حذف می‌شوند؛ لینک‌های GRE و قوانین نامرتبط باقی می‌مانند.",
   ],
   connectionsHelp: [
-    "Every listener on this server (HAProxy, Realm and kernel port forwarding) in one place. Filter by engine; links from earlier versions open here with their filter.",
-    "همهٔ شنونده‌های این سرور (HAProxy، Realm و پورت فوروارد هسته) در یک صفحه. با فیلتر موتور محدود کنید؛ لینک‌های نسخه‌های قبلی با همان فیلتر اینجا باز می‌شوند.",
+    "Manage ports and destinations across forwarding engines.",
+    "مدیریت پورت‌ها و مقصدهای همهٔ موتورهای فوروارد",
   ],
   allEngines: ["All", "همه"],
   selectionActions: [

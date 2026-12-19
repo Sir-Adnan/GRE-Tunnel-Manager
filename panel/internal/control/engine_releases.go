@@ -16,16 +16,24 @@ import (
 )
 
 type EngineRelease struct {
-	ID          string `json:"id"`
-	Version     string `json:"version"`
-	Installed   string `json:"installed"`
-	PeerVersion string `json:"peer_version,omitempty"`
-	Supported   string `json:"supported"`
-	Source      string `json:"source"`
-	URL         string `json:"url"`
-	Revision    string `json:"revision"`
-	Update      bool   `json:"update"`
-	Error       string `json:"error,omitempty"`
+	Package     string         `json:"package,omitempty"`
+	Official    string         `json:"official,omitempty"`
+	LTS         string         `json:"lts,omitempty"`
+	Checked     int64          `json:"checked"`
+	History     *EngineHistory `json:"history,omitempty"`
+	Units       []EngineUnit   `json:"units,omitempty"`
+	Build       string         `json:"build,omitempty"`
+	Native      string         `json:"native,omitempty"`
+	ID          string         `json:"id"`
+	Version     string         `json:"version"`
+	Installed   string         `json:"installed"`
+	PeerVersion string         `json:"peer_version,omitempty"`
+	Supported   string         `json:"supported"`
+	Source      string         `json:"source"`
+	URL         string         `json:"url"`
+	Revision    string         `json:"revision"`
+	Update      bool           `json:"update"`
+	Error       string         `json:"error,omitempty"`
 }
 type releaseCache struct {
 	mu     sync.Mutex
@@ -33,7 +41,7 @@ type releaseCache struct {
 	values []EngineRelease
 }
 
-var pinnedEngines = map[string]struct{ repo, version string }{"realm": {"zhboner/realm", "2.9.6"}, "frp": {"fatedier/frp", "0.71.1"}, "rathole": {"rathole-org/rathole", "0.5.0"}, "backhaul": {"Musixal/Backhaul", "0.7.2"}, "gost": {"go-gost/gost", "3.3.3"}}
+var pinnedEngines = map[string]struct{ repo, version string }{"realm": {"zhboner/realm", "2.9.6"}, "frp": {"fatedier/frp", "0.72.1"}, "rathole": {"rathole-org/rathole", "0.5.0"}, "backhaul": {"Musixal/Backhaul", "0.7.2"}, "gost": {"go-gost/gost", "3.3.3"}}
 var releaseTag = regexp.MustCompile(`^v?[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$`)
 
 // No browser-provided URLs, redirects, tokens or release assets are accepted.
@@ -86,12 +94,16 @@ func (m *Manager) engineReleases(ctx context.Context) []EngineRelease {
 		go func(i int, id string) {
 			defer group.Done()
 			r := EngineRelease{ID: id, Installed: installed[id].Version, PeerVersion: installed[id].PeerVersion}
+			if installed[id].Installed {
+				m.inspectBuild(ctx, &r)
+			}
 			if pin, ok := pinnedEngines[id]; ok {
 				r.Source = "upstream"
 				r.Supported = pin.version
 				r.URL = "https://github.com/" + pin.repo + "/releases"
 				var e error
 				r.Version, e = latestEngine(ctx, client, pin.repo)
+				r.Official = r.Version
 				if e != nil {
 					r.Error = e.Error()
 				}
@@ -99,7 +111,8 @@ func (m *Manager) engineReleases(ctx context.Context) []EngineRelease {
 				r.Revision = releaseRevision(r)
 			} else {
 				r.Source = "distribution"
-				r.URL = map[string]string{"iptables": "https://www.netfilter.org/projects/iptables/", "nftables": "https://www.netfilter.org/projects/nftables/", "haproxy": "https://www.haproxy.org/"}[id]
+				r.URL = distributionSources[id]
+				r.Official, r.LTS = distributionUpstream(ctx, client, id)
 				out, e := m.call(ctx, "component-policy", "", id)
 				if e != nil {
 					r.Error = "distribution package metadata is unavailable"
@@ -114,6 +127,9 @@ func (m *Manager) engineReleases(ctx context.Context) []EngineRelease {
 						if len(f) == 2 && f[0] == "Installed:" {
 							packageInstalled = f[1]
 						}
+					}
+					if packageInstalled != "" && packageInstalled != "(none)" && installed[id].Installed {
+						r.Package = packageInstalled
 					}
 					if r.Version == "" || r.Version == "(none)" {
 						r.Error = "no candidate in configured package metadata"
@@ -130,6 +146,7 @@ func (m *Manager) engineReleases(ctx context.Context) []EngineRelease {
 		}(i, id)
 	}
 	group.Wait()
+	m.inspectEngines(ctx, result)
 	m.releases.values = result
 	m.releases.until = time.Now().Add(5 * time.Minute)
 	return append([]EngineRelease{}, result...)

@@ -19,7 +19,25 @@ Tunnels and forwards are managed in the web panel. Install it as described in [I
 | Change history · Backup & restore | Restore points for managed forwards; encrypted portable backups |
 | Settings | Language, appearance, HTTPS certificate, password, two-factor sign-in and sessions, notifications, metrics export and updates |
 
-**Ctrl K** (or the search button on phones) jumps to any page, connection or creation form.
+### Engine details and safe updates
+
+**In use** shows engines with configured kernel forwards or running services. **Needs review** groups update offers, incomplete checks and compatibility warnings. Review active names and ports on the confirmation screen.
+
+Open **Tunnel engines → Check versions**. Select a card to see features, linked connections and versions. The check is manual and cached for five minutes. A newer official release may be ahead of the system repository or the release verified by this panel. Review linked services and back up before changing either end. A binary update preserves running processes. Coordinate the peer version, restart affected services at a suitable time and verify traffic. **Restore previous version** checks local files and applies only to a recorded binary upgrade. System packages follow the OS recovery process.
+
+In **Reverse tunnels → Set up by hand**, FRP defaults to the engine's own wire protocol (V1 in 0.72.1). On the destination, select V2 only after matching the entrance version. The optional metrics port exposes statistics to local processes on 127.0.0.1. Use a separate free port for each instance or leave it empty. See [Engine maintenance](ENGINE-CAPABILITIES.md).
+
+For HAProxy 3.x with source hashing, advanced routing settings can use server IP or IP and port as the server identity. Choose IP and port if one IP has several services. Switching away from the existing ID can change the placement of new connections.
+
+If the internal GRE peer blocks ping, open **Health → Settings → GRE peer checks**. Select TCP and the port of a service listening on the displayed inner address. The service unit check stays on. Choose ICMP to restore the default.
+
+### Search and commands
+
+Press **Ctrl+K** or **Cmd+K**. On a phone, use the magnifier or **More → Search and commands**. Choose **Connections**, **Pages** or **Actions** to narrow the list. Search for **Pulse**, **Destination groups** (when supported), **Notifications** or **Updates** to jump directly there.
+
+- Try `DE tcp 4902`. Words can be in any order. Search covers name, ID, engine, protocol, destination group, listener and destination ports, ranges, destination names and resolved addresses. Persian, Arabic and Latin digits work. Exact names and IDs rank first. A matching destination can appear below the listener.
+- Use the arrow keys and **Enter**. Page Up, Page Down or the footer buttons reach results beyond the first 12. Select a connection, then **Destinations** to inspect it. **Esc** or Backspace with an empty action search restores the previous search. **Turn on/off** changes the connection immediately. Delete still asks for confirmation.
+- Search in this window uses the loaded inventory. Closing it clears the query. The Connections page keeps its own filters in the URL. Use the clear button or Escape in its search box to remove the text.
 
 **Auto-refresh** on the Overview, Traffic usage and Health pages sets how often the page fetches new data, separately for live rates (1, 2, 5 or 15 seconds; also on the live cards themselves, where the button reads **Live 1s**), usage counters and health checks (*Auto* follows the server: the usage interval or the monitor interval; 5 or 15 minutes wait longer). *Off* freezes live rates and loads the others only when the page opens or you press **Refresh now**. The choice is kept in this browser and is shared between the pages; the server keeps collecting either way.
 
@@ -43,6 +61,14 @@ With health checks on, the panel tells you when CPU, memory or disk stays above 
 2. **Fix these first** gives the likely cause of each problem and a button to fix it. For example, *The path is probably blocked, not the server* means the other server is online but does not answer from here: try another port, IP or tunnel method. *This server's line* means packets are lost between this server and its provider; that one card stands for all the connections it lists, and **What can I do?** says what helps.
 3. The list below shows every path on one time axis. Problems in the same column happened at the same time and usually share a cause.
 4. **Excellent, Good, Fair** and **Weak** come from ping, jitter and packet loss. Open a row for the history and **Busy hours**, the part of the day when the path is slower.
+
+### Pulse
+
+Open **Health → Pulse** with monitoring on. Search by name, address or group. Select a group to restrict the list and select it again to clear the filter. The two counts show how many members have a known probe state and how many monitored paths are up. A destination used by two listeners can appear twice. A healthy check can still be waiting for its return delay.
+
+Open a path to see its own latency, peak, jitter and loss over 1 hour, 24 hours, 7 days or 30 days, subject to retention. For TCP the failure percentage counts failed connection checks. For UDP-only paths the server probes the address with ICMP. A successful check does not verify a VPN handshake.
+
+Pulse flags 3 outages on one path in 30 minutes, two consecutive conntrack readings of at least 75%, and sustained jumps or drops in sampled server traffic. For automatic port checks, select **Health → Settings → Watch SNAT ports** and choose one enabled masqueraded forward. The option starts off. Checks can briefly increase CPU usage every 5 minutes on a busy server. The displayed peak includes other listeners using the same translation. Select the new event types under **Settings → Notification channels** to send them externally. See [thresholds and limits](HEALTH-AND-MAINTENANCE.md#pulse).
 
 ## Reading the Connections page
 
@@ -111,7 +137,9 @@ Not sure which method suits your servers? **Nodes → Lab** (or **Tools → Find
 
 ## GRE between two servers
 
-Open **GRE tunnels** on each server and create the tunnel with opposite roles: Kharej on one side, Iran on the other. The labels only name complementary roles; the servers need not be in those countries. When the other server is joined to this panel, **Nodes → Tunnels between servers → New tunnel** sets up both ends from one form.
+Choose **GRE tunnels → Quick connect** for both ends. This opens the same form as **Nodes → Tunnels → New tunnel**, limited to GRE. Pick the entrance and one or more exits. Native GRE requires IP protocol 47 in both directions. Port forwarding over the new link is a separate step in **Connections**.
+
+For independent panels, choose **Set up by hand** on each server with opposite roles, Kharej on one side and Iran on the other. These labels work in any country. Quick connect explains whether the Controller, an invitation, a current Agent report or permission to create tunnels is missing. A separate panel on the peer does not enroll it.
 
 Use the same ID from 1–250 at both ends. ID 10 gives `10.0.10.1` on the Kharej side and `10.0.10.2` on the Iran side. Key/address compatibility with v13.7 and later is preserved. The form suggests the next free ID.
 
@@ -182,13 +210,132 @@ Add more than one destination to a connection. Weights are relative shares, not 
 
 | Engine | Supported behavior |
 | --- | --- |
-| Kernel forwarding | TCP/UDP weighted distribution; no destination health checks |
+| nftables | Weighted random or round robin with optional timed memory, source IP affinity or stable weighted affinity. Optional backup destinations and automatic failover for TCP and UDP. |
+| iptables | Weighted random for TCP and UDP. Optional automatic failover in the panel. |
 | Realm | TCP/UDP round robin or source hash; no active health checks in this adapter |
 | HAProxy | TCP round robin, leastconn, source or primary/backup, with TCP checks |
 | FRP | TCP destination groups and connection checks |
 | rathole, Backhaul, GOST | One destination per instance; no balancing in these adapters |
 
-Balancing selects destinations for new connections; moving an existing connection without interruption is not guaranteed. A successful TCP check does not prove the complete VPN/application is healthy.
+### Keeping the same exit
+
+With **Weighted random** or **Round robin**, two apps using one VPN can open separate connections through different exits. In the nftables editor, **Use source IP affinity** changes the draft. Review the selection before saving.
+
+With **Source IP affinity**, the same source IP seen at the entrance selects the same destination even after reconnecting days later. Clients sharing a public IP share the choice. Changing the active destinations, order or weights can send new connections elsewhere. Older sessions can still be using their original exit.
+
+### Keeping an exit stable during maintenance
+
+For a VPN pool, select **nftables → Destinations → Load balancing → Stable source IP affinity**. Existing forwards retain their method until you save a change. Switching methods can move a large share of new connections. Use the preview and consider a quiet maintenance window.
+
+- The entrance hashes the public source IP it sees. Reconnecting with that IP uses the same exit while membership and weights stay the same. TCP and UDP use the same assignment. A different public IP can choose a different destination. A shared public IP groups clients together.
+- Reordering the list or saving unchanged settings moves no assignments. Removing one of eight equally weighted destinations typically redirects about one eighth of the hash space. Adding a ninth takes about one ninth. Restoring the original IP, ports, weights and active set restores the original mapping in any order. For several ports on one IP, the highest configured port weight in the selected role sets the share of that IP. Its eligible ports split that share by their own weights. With weights 4 and 1, they receive about 80% and 20% of that IP’s share. Losing either port keeps the IP as long as the other remains eligible. Removing the highest-weight port from the configuration can change the IP weight.
+- **Upgrade notice.** Stable affinity now selects the IP before the port. The first rule rebuild after an upgrade can change the exit for new connections, including pools with one port per IP. Plan a quiet window. Established NAT entries retain their existing translation.
+- IPv6 uses the full address by default. **Stable IPv6 affinity (/64)** groups addresses sharing the first 64 bits. Use it only if that prefix identifies the intended group.
+- **View each destination’s share** shows how 4096 buckets divide between active destinations, assuming they are healthy. The comparison covers saved and proposed settings for literal addresses and a single port mapping. DNS results and temporary health exclusions can change the actual spread. A very low weight may receive zero buckets. Increase it or reduce the other weights. Percentages describe hash space, not measured users, bandwidth or existing sessions.
+
+For a pool of literal IPs, open **⋯** on a destination and save the edit. **Drain** stops assigning new flows while existing mappings continue. Keep the backend running until the remaining sessions end. **Block destination traffic** also blocks traffic on existing mappings and requires single destination ports. A pause does not delete those mappings, so a client may need to reconnect. **Return to service** makes the destination eligible again. Keep one active destination. These choices survive reboot and take precedence over automatic failover. Monitoring skips destinations under maintenance.
+
+In Health, expand a failed ping in the destination report to see whether another TCP check on that IP answered within a minute of the sample. This clue uses existing measurements. A responding port may belong to another application. The server card also flags recent tracking errors alongside high table usage.
+
+### Redistributing clients and resetting flows
+
+In **Connections**, open **⋯** on an enabled listener. Open the destination list or the **Destinations** tab for **⋯** on a specific endpoint. Actions open a review before applying. Shared destination lists are maintained in **Destination groups**. Each member retains its own hash and flow state.
+
+- **Redistribute clients** applies to nftables source affinity with multiple eligible literal targets. **New seed** saves a new assignment across refresh and reboot. With 8 equal exits the expected change is about 87.5%. Some clients may keep the same exit. Existing connections keep their translations by default, so a client can temporarily use multiple exits. Match the same seed and pool when comparing saved assignments.
+- **Rotate list** is available for ordinary source affinity with independent, equal-weight, distinct primary IPs all in service. It moves the first destination to the end. All assignments change when every destination is eligible. Temporary health exclusions invalidate that guarantee.
+- **Partial rotation** is for stable affinity including IPv6 /64. The slider is an absolute setting. It exchanges pairs of buckets while retaining each endpoint’s share. Zero undoes the exchanges for the current seed. The preview reports the fraction of mappings that actually differ, including an IP-only comparison when ports share an address. The denominator is hash space. Public IP sharing and traffic skew affect real users.
+- **Reset flows** removes matching conntrack records for the current literal destination list, optionally limited to one destination and TCP or UDP. Direct reset requires a single listening port on nftables or iptables. On nftables, **Estimate affected records** counts all matching states on demand, including closing TCP connections. Allow 30 seconds between scans, shared with active counts and port checks. An unavailable count is unknown. Identical translations cannot be distinguished by ingress interface.
+- A reset preserves the hash and timed memory. Clients may reconnect to the same destination. To forget timed choices, clear memory separately. **Also reset existing flows** saves redistribution first and then requests a reset under the new revision. If this second step fails, inspect the saved state and retry only the reset. Deletions cannot be undone. TCP may stall before reconnecting. Choose a quiet period to avoid a burst of retries.
+
+For an independent nftables pool, use **Drain** to leave existing flows open. Manual return is the default. A single timed return per listener is available for TCP or TCP+UDP with one port on that destination. After 15 minutes, one hour or two hours, the local broker needs three successful TCP connections at least 15 seconds apart. A failure keeps the drain in place and retries after a minute. This checks TCP reachability only. Use manual return for application or UDP verification. A disabled listener waits until enabled. Restarting the broker preserves the deadline and restarts the success count. **Return to service** cancels the timer and restores normal eligibility immediately. For group windows use the existing group schedule.
+
+In **Destinations**, request an active count twice to compare draining with the first sample in that view. Closing the view resets this baseline. Long-running sessions can persist indefinitely. Draining never forces a disconnect at zero or on a deadline.
+
+### Remembering an exit for a limited time
+
+Choose **Weighted random** or **Round robin** under **Destinations**, then turn on **Remember each source IP**. Choose a preset or enter 5–604800 seconds. The switch starts at 30 minutes. Use at least two literal IP destinations, each with one port. For IPv6 use the same port on all destinations.
+
+For example, with 30 minutes selected, a new flow at 10:20 extends a choice made at 10:00 until 10:50. With no more new flows, a reconnect at 11:00 triggers another selection. It can choose the same exit. Existing sessions keep their NAT mapping on expiry. Traffic over an open session does not extend the timer. The entrance cannot detect the VPN switch.
+
+- All new flows with the same visible source IP share the choice for one rule, including TCP and UDP on a combined listener. Separate rules, a different public IP or the exit server's own routes can give different results. Clients behind one public IP share the choice.
+- Saving unchanged settings, renaming or reordering preserves memory. Failover and maintenance forget only assignments to destinations leaving rotation. A recovered peer can receive new choices. Sources already moved to a healthy peer stay there until their timer expires. When a primary returns, backups leave rotation and their timed assignments are removed. Editing the configured endpoint list, weights, listener, method or timer starts fresh. Disabling the rule or restarting the server clears memory. Capacity defaults to 131072 source IPs per rule. Under **Remembered IPs** you can choose 8192, 32768, 65536, 131072 or 262144. A different capacity starts an empty map. Larger maps can use more kernel memory. If a new entry cannot be stored, forwarding continues without guaranteed affinity for that source.
+- For long-lived VPN sessions where a stable exit matters most, prefer **Stable source IP affinity**. It has no per-source timer.
+
+### Primary and backup destinations
+
+Open **⋯ → Make backup** on one or more literal nftables destinations. Keep at least one primary. Dragging preserves roles. Weights apply within the selected group. For example, with six primaries and two backups, losing one primary leaves five sharing new flows. When the last primary leaves rotation, the available backups share new flows. The first returning primary takes new flows after its recovery hold. Existing connections do not migrate.
+
+Enable monitoring and **Automatic failover** to respond to probe failures. With automatic failover off, draining or pausing all primaries still activates backups. If every active destination fails its probes, the existing all-down fallback retries the primary group, or the backups when all primaries are under maintenance. Save **Make all primary** to remove the tier.
+
+### Destination groups
+
+When two nftables listeners such as 4901 and 4902 should point to the same eight destinations, a group lets you change the set once. Keep separate lists for different locations or server pools. Hover or focus the question mark for an example, or tap it on a phone. Both choices replace the selected lists and switch single-target members to stable source IP balancing. Detaching a member later keeps its current destinations and method.
+
+Open **Connections → Destination groups** on the server that owns the listeners. Use **New group** for a shared list or **Apply once** to copy destinations without linking the connections.
+
+1. Give the group a unique name, for example `DE-Reality`. Use 1–32 Latin letters or digits, with dots, underscores and dashes allowed after the first character. Select the listeners that should receive the same ordered destinations. The selection includes disabled connections. Filtering the main page has no effect on this list.
+2. Check every address and port. Under **Templates and bulk editing** copy a saved pool, apply one port to all, equalize weights, or make the last destination the only backup. These commands change the draft. The destination menus also allow manual drain, stop, resume, and primary or backup selection.
+3. Optionally enable **Schedule a drain**. Choose an active destination, start and return time in the browser's time zone. Schedule one period per group, starting within 365 days and lasting 1 minute to 7 days. Keep at least one other active destination. The broker stops sending new connections to the selected destination during the interval. Established flows can continue. The destination becomes eligible again at the end, subject to health and backup policies.
+4. Open each row in **Review changes**. Verify additions, removals, roles, affinity and memory impact. A single-target listener switches to stable affinity. Protocol, entrance, SNAT, existing multi-target balancing method, timed memory settings and health settings stay local to each member. A shared group does not share the kernel memory map between listeners.
+5. Apply after review. Optionally choose a 2, 5, 10 or 30 minute confirmation period. Use **Keep changes** after testing traffic, or **Revert now**. A failed apply attempts to restore all changed members. An identical save skips the reload.
+
+**Example.** To share eight servers on port 43582 between two compatible entrances, select both listeners, copy the connection with the eight destinations as the template, and verify both reviews. Changing one destination weight in this group subsequently changes both listeners. Sharing redirects all new flows according to the new list. Confirm that every backend supports the selected protocols.
+
+Only nftables connections on the same server are supported. Each group contains 2–32 distinct literal IP and port pairs of the correct family. A transaction covers at most 128 listeners including detached members. An existing connection can belong to one group. Deselect it to keep a private copy. **Ungroup** keeps the last list for every member and cancels the scheduled drain. Removing the last connection also removes its group. To change a scheduled list, cancel the schedule first. During a drain, cancelling releases only that scheduled destination.
+
+The broker must be running for scheduled transitions. A busy server or pending Safe Apply can delay them. An entirely missed window will not start after its end. The group card summarizes known checks from enabled members. No reports means no inferred health. Group names and times travel with backups. Ungroup before downgrading to an engine without v7 support.
+
+### Simulate destination failures
+
+Open **Connections → connection name → Destinations → Simulate destination failures** for an nftables listener with 2–32 fixed IP destinations. The simulation starts with the saved configuration. It neither tests reachability nor changes forwarding.
+
+1. Select one or more addresses to mark them unavailable. When monitoring reports exclusions, **Use reported exclusions** copies that selection once. **Simulate loss of all primaries** shows backup takeover if backups are available. Drained and stopped targets stay out.
+2. **View impact** returns to the comparison. With eight equal destinations, excluding the third changes 32.14% of the ordinary source hash space. The stable result depends on the endpoint addresses, ports and weights. Its numerator counts displaced buckets out of 4096. When some changes affect only a port, the preview shows a separate percentage for exit IP changes. Each method is compared with itself before the outage. These are not measured user percentages or the impact of switching methods.
+3. The rows compare baseline and simulated shares for the configured policy. For random, round-robin and timed policies, shares describe fresh choices. A failed target can still be selected if automatic failover is off. When no usable target remains, the engine may keep fallback rules. A dash means no usable share can be predicted.
+4. Select a failed target again to simulate recovery or choose **Restore all**. With the same ordered pool and weights, the original hash assignments return after full recovery. This does not migrate open connections. Checks, hold times and session expiry can delay what clients see. Closing the preview clears the scenario.
+
+### Checking exit load
+
+Open **Connections → connection name → Destinations**. The first snapshot loads on opening the tab. It works with health monitoring off. The health badge and outage history depend on monitoring.
+
+- **Start live rates** reads counters every 10 seconds, or 15 seconds at the slower live refresh setting. Enable live refresh first if paused globally. Only the visible view polls. After two readings, expand **Details** for a 1, 5 or 60 minute chart. Drag or use the arrow keys to inspect samples. The browser keeps up to 360 intervals in this view. Leaving it, a counter reset or a gap over 35 seconds starts a new series. The last five available outages and recoveries come from Health.
+- **Target flow share** uses weights after maintenance, reported exclusions and primary selection. With eight equally weighted active destinations each target is 12.5%. The marker applies to new flows. A large transfer can dominate bytes. A weight hint is advisory. Check sustained imbalance, shared public IPs and available capacity before editing weights.
+- **Count active connections** takes a manual snapshot of established TCP and tracked UDP, including idle UDP. It matches the original listener address and port, protocol and translated destination. Interface and VPN account identity are unavailable. This check shares the 30-second cooldown with **Check ports**. Both need the `conntrack` utility.
+- For timed memory, **Count IPs** shows occupancy with warnings at 80% and 90%. This separate manual check can run once every 30 seconds. **Clear memory** requests confirmation for this listener. It forgets its choices immediately. Open connections keep their NAT mappings and new flows can create entries at once. Clearing memory cannot be undone.
+- Review edits for additions, removals, role, maintenance, weight and listener changes. The memory preview assumes unchanged runtime eligibility. Saving an identical row preserves counters and skips rule apply, backup and the automatic revert timer. Health changes still save separately. Use the explicit maintenance refresh to repair runtime drift.
+
+1. For enabled nftables forwards, switch between new flows and bytes. **To destination** and **From destination** count bytes separately. Totals cover the current rules, so an apply or failover can reset them. Draining can still show bytes from earlier flows. A paused destination has no accept counters and shows a dash.
+2. With masquerade on nftables or iptables, **Check ports** estimates SNAT pressure using the `conntrack` utility. It groups tracked translations by outgoing server IP, destination IP and port, and protocol. Multiple listeners can compete for the same ports. It shows up to 12 busiest groups. A scan can run once per server every 30 seconds.
+3. The reading uses 64,512 high ports (1024–65535) as a reference. An early notice appears at 70%, a warning at 80% and high pressure at 90%. These are manual snapshot warnings. Available capacity depends on allocation and competing traffic. Check again during peak hours before changing routes. For sustained pressure, consider another listening port on the destination or a separate exit.
+4. **Nodes → Compare server load** compares the currently filtered servers. Select a measure to sort by CPU, memory, connection table usage or worst reported GRE loss. Remote observations older than three minutes or from offline nodes are left out of the ranking. Select a name to inspect the server.
+
+### Planning source capacity
+
+In **Connections → Destinations → Plan SNAT capacity**, enter simultaneous flows for a single protocol. Count the connections reaching this listener, since one VPN user can have several. For nftables with fixed destination addresses and single destination ports, the panel estimates the busiest group now and after losing each eligible destination in turn. It reports the worst case and the total number of source addresses for an 80% planning limit. With eight equal destinations and one million TCP flows, the estimate is three source IPs both normally and with seven remaining. A lone primary can fall back to backups. Without an alternate the panel says so.
+
+This is a browser calculation using configured roles, maintenance and weights. It creates no traffic. Live exclusions, sticky clients behind shared addresses, other listeners, provider limits, packet rate and the separate host conntrack ceiling can change the result. Check actual pressure during busy periods.
+
+For sustained port pressure, open **Edit → Destinations → Advanced**. Keep masquerade and enable **SNAT address pool**. Choose 2–16 distinct local IPv4 addresses assigned to the outgoing interface used by every destination. Include only addresses routed by your provider and accepted by all backends. The panel never assigns an address or changes provider routing. Saving an enabled pool requires all addresses. At boot, during refresh or on failover, the engine skips the affected listener and warns with its ID. Other listeners continue. Restore the address on the correct interface and use **Maintenance** to refresh rules or wait for the address check. For boot errors, check the journal of gre-manager-forwarding. Correct the list before removing an address.
+
+The kernel rotates sources independently per destination rule and protocol for new flows. Existing flows keep their translations. A pool changes what the backend sees, while the VPN exit and source affinity are selected separately. Disable the pool to return to automatic source selection. Older engines cannot load pool records, so disable the pool and save before downgrading.
+
+### Reading the protection step
+
+With **Automatic failover** enabled, the review shows the destination check interval and consecutive failures and successes needed to remove and restore a destination. For example, a 5-second check can run alongside 30-second general monitoring. The counts are thresholds, not a guarantee of reconnection time. By default TCP and combined TCP/UDP forwards check TCP reachability. UDP-only forwards use ping. Neither verifies a complete VPN session.
+
+**Health check method** controls scheduled checks. Keep Automatic for existing behavior. Choose TCP to check an optional dedicated service port when a UDP destination ignores ping. Only do this if that service reflects the UDP application. All ports sharing the same IP and check port share the result. Ping also groups ports by IP. For web services choose HTTP or HTTPS (HEAD /, 200–399), or TLS handshake for certificate verification. Enter the server name if the certificate requires it. The panel always connects to the configured IP. The manual test and Diagnostics keep their standard checks.
+
+For nftables, **Traffic only** observes counters without destination probes or automatic failover. Silence and one-way traffic remain unknown. **Automatic + traffic** adds direction to the normal health result. Traffic direction never determines routing. The first full round sets a baseline. See [scheduled checks](HEALTH-AND-MAINTENANCE.md#scheduled-method-per-forward) and [Ping replies](FIREWALL.md#ping-replies).
+
+The panel excludes failed destinations while at least one alternative remains. A client may need to reconnect. Without the optional `conntrack` command, new connections can still use a healthy destination but the panel cannot clear stale mappings for the failed one.
+
+### Keeping an unstable destination out of rotation
+
+In **Health → Settings**, choose the kernel forwards that use automatic failover. **Delay return to service** is off by default. Enable it to require another 1–900 seconds of successful checks after the recovery threshold. The form starts at 60 seconds. With 2-second checks, a 3-second timeout on another destination does not restart this timer. A failed check restarts the wait. A recovered destination can return immediately if no healthy alternative remains.
+
+**Extend the wait for repeated outages** doubles the delay for each confirmed outage within 10 minutes of the previous one, up to 15 minutes. A 60-second delay becomes 1, 2, 4, 8 and then 15 minutes. These settings apply to all selected forwards on this server. Expand a row under **Health → Status** to see the earliest return time and the outcome of the last flow cleanup.
+
+Editing weights, reordering endpoints or adding another destination keeps the failed IP and port excluded. A replacement at a different IP or port is a new endpoint. Source IP affinity can still redistribute new connections when the active list changes.
 
 ## Editing and deleting
 
@@ -202,7 +349,7 @@ Not sure which method fits? **Guide me** (on the GRE and Reverse tunnels pages, 
 
 The reverse form asks four things: the **engine** (cards show what each is good at; an engine that is not installed can be installed right there), **how the servers talk** (the measured presets first, every transport under *All transports*, then the protocol), **this server** (its role, the entrance address, the ports and a shared token that is already generated) and, where the engine sets it on this server, the **service**. After saving, the tunnel's details open at **Other server**: the opposite role and every value both ends share, with one **Copy the code** button for the other panel.
 
-**Quick connect** on the Reverse tunnels page makes both ends at once when the other server is joined to this panel: pick the Iran server and one or more servers abroad, the engine and the ports. It generates the token and keys, installs a missing engine and shows each tunnel's progress on the page ([Tunnels between servers](PAIRED-CONNECTIONS.md#new-tunnel)).
+**Quick connect** on the Reverse tunnels page makes both ends for joined servers. Choose an entrance and one or more destinations, the engine and the ports. Each destination dials the entrance. Review missing engines before confirming. The panel generates the token and keys, installs a missing engine and shows each tunnel's progress ([Tunnels between servers](PAIRED-CONNECTIONS.md#new-tunnel)).
 
 Without a joined server, choose **Set up by hand**. After saving you get a **settings code**: on the other server's panel open **Set up by hand → I have the other server's code**, paste it, and that end's form fills itself with the opposite role. The code contains the shared token, so keep it private. With rathole's Noise it also carries the entrance's public key, so set up the entrance first. The code stays in the tunnel's details under **Other server**. Or enter the values yourself:
 

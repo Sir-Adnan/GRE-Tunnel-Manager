@@ -1,16 +1,12 @@
 import { useContext, useState } from "react";
-import { Activity, Gauge, Loader2, Ruler, Shuffle } from "lucide-react";
+import { Activity, Loader2, Ruler, Shuffle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { HelpTip } from "@/components/help";
 import { number } from "@/lib/format";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { useOnDemand } from "@/features/operations/hooks";
-import type {
-  FailoverStatus,
-  FlowCounts,
-  MTUResult,
-} from "@/features/operations/types";
+import type { FailoverStatus, MTUResult } from "@/features/operations/types";
 import { GreApplyMtu } from "@/features/gre/context";
 import { milliseconds, stamp } from "./format";
 
@@ -53,6 +49,15 @@ export function FailoverNotice({
             )}
           </span>
         )}
+        {status.flow_reset && (
+          <span className="text-xs leading-relaxed">
+            {status.flow_reset === "missing"
+              ? t("healthResetMissing")
+              : status.flow_reset === "partial"
+                ? t("healthResetPartial")
+                : t("healthResetCount").replace("{n}", status.flow_reset)}
+          </span>
+        )}
         {status.error && (
           <span className="text-xs text-destructive">
             {t("healthFailoverError").replace("{e}", status.error)}
@@ -60,62 +65,6 @@ export function FailoverNotice({
         )}
       </AlertDescription>
     </Alert>
-  );
-}
-
-/** New connections per destination of one nftables forward, on request. */
-export function FlowDistribution({
-  owner,
-  endpoints,
-}: {
-  owner: string;
-  endpoints: string[];
-}) {
-  const t = useT();
-  const locale = useContext(LocaleContext);
-  const { value, error, busy, load } = useOnDemand<FlowCounts>(
-    `health/flows?owner=${encodeURIComponent(owner)}`,
-  );
-  const peak = Math.max(1, ...(value?.destinations ?? [0]));
-  return (
-    <section className="tunnel-tool">
-      <header>
-        <span className="flex items-center gap-2 text-sm font-medium">
-          <Gauge className="size-4 text-muted-foreground" />
-          {t("healthFlows")}
-          <HelpTip>{t("healthFlowsHelp")}</HelpTip>
-        </span>
-        <Button variant="outline" size="sm" disabled={busy} onClick={load}>
-          {busy && (
-            <Loader2 data-icon="inline-start" className="animate-spin" />
-          )}
-          {value ? t("refresh") : t("healthFlowsLoad")}
-        </Button>
-      </header>
-      {error && <p className="text-xs text-destructive">{error}</p>}
-      {value && (
-        <>
-          <ul className="flow-bars">
-            {value.destinations.map((n, i) => (
-              <li key={i}>
-                <code dir="ltr" className="truncate text-xs">
-                  {endpoints[i] ?? `#${i + 1}`}
-                </code>
-                <span className="flow-bar" aria-hidden>
-                  <span style={{ inlineSize: `${(100 * n) / peak}%` }} />
-                </span>
-                <span className="text-xs tabular-nums">
-                  <bdi dir="ltr">{number(n, locale)}</bdi>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <span className="text-xs text-muted-foreground">
-            {t("healthFlowsTotal").replace("{n}", number(value.total, locale))}
-          </span>
-        </>
-      )}
-    </section>
   );
 }
 

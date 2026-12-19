@@ -1,5 +1,5 @@
 // Traffic page: the usage chart, quota outlook, customers and price.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const usage = {
   usageTab: ["Usage", "مصرف"],

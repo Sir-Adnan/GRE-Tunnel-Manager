@@ -1,5 +1,5 @@
 // Auto-refresh: one control for live rates, usage counters and health checks.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const refresh = {
   refreshMenu: ["Auto-refresh", "به‌روزرسانی خودکار"],

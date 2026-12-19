@@ -1,5 +1,6 @@
 // Health list filter. The list keeps the order people gave their connections;
 // the problem cards above it are the place where the worst comes first.
+import { textFilter } from "../../lib/search-text.ts";
 import type { HealthOwner, HealthStatus } from "../operations/types.ts";
 
 export const healthFilters = ["all", "problems", "up"] as const;
@@ -35,7 +36,7 @@ export function filterOwners(
   filter: HealthFilter,
   query = "",
 ): HealthOwner[] {
-  const q = query.trim().toLowerCase();
+  const matches = textFilter(query);
   return owners
     .filter((o) =>
       filter === "problems"
@@ -46,9 +47,13 @@ export function filterOwners(
     )
     .filter(
       (o) =>
-        !q ||
-        o.name.toLowerCase().includes(q) ||
-        o.owner.toLowerCase().includes(q) ||
-        o.targets.some((x) => (x.address ?? x.unit ?? "").includes(q)),
+        !query ||
+        matches(
+          [
+            o.name,
+            o.owner,
+            ...o.targets.flatMap((x) => [x.address, x.unit, x.port]),
+          ].join(" "),
+        ),
     );
 }

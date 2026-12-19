@@ -3,6 +3,7 @@
 // On phones it is a full-height sheet and the map folds into the summary bar.
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
+import { PoolRoles } from "./PoolRoles";
 import { ClipboardCheck } from "lucide-react";
 import { FormSection } from "@/components/FormSection";
 import { EngineGlyph } from "@/components/shared";
@@ -27,6 +28,9 @@ import { usePanelRoute } from "@/lib/use-panel-route";
 import { ProtectionFields } from "../ProtectionFields";
 import { protectionOf, sameProtection, type Protection } from "../protection";
 import { blocker } from "./checks";
+import { PoolDiff } from "./PoolDiff";
+import { AffinityPreview } from "./AffinityPreview";
+import { MaintenanceNote } from "./Maintenance";
 import { ConnectionReview } from "./ConnectionReview";
 import { DestinationsStep, type DNSPolicy } from "./DestinationsStep";
 import { EntranceStep } from "./EntranceStep";
@@ -35,6 +39,7 @@ import { FormMessages } from "./FormMessages";
 import { FormSteps } from "./FormSteps";
 import { TestResults } from "./PreflightNotes";
 import { RouteMap } from "./RouteMap";
+import { normalizePool } from "../pool/plan";
 import { useConnectionDraft } from "./useConnectionDraft";
 import { useConnectionTest } from "./use-connection-test";
 import { useFormErrors } from "./use-form-errors";
@@ -91,7 +96,13 @@ export function ConnectionForm({
       ? { ...saved, failover: saved.monitor }
       : saved;
   const [chosen, setChosen] = useState<Protection>();
-  const protect = chosen || initial;
+  const current = chosen || initial;
+  const observe =
+    current.check?.method === "passive" || current.check?.method === "hybrid";
+  const protect: Protection =
+    observe && value.engine !== "nftables"
+      ? { ...current, check: { method: "auto" } }
+      : current;
   const [safeMinutes, setSafeMinutes] = useState(0);
 
   const { resolved, resolve } = useResolvedHosts(
@@ -107,7 +118,8 @@ export function ConnectionForm({
   };
   const test = useConnectionTest(value, resolved);
   const { requestClose, confirmation } = useDiscardChanges(
-    draft.dirty && !busy,
+    (draft.dirty || !sameProtection(protect, initial) || safeMinutes > 0) &&
+      !busy,
     onClose,
   );
   // The first result scrolls into view; later runs update it in place.
@@ -138,12 +150,13 @@ export function ConnectionForm({
   );
   // Such a domain balances even with one row: save the method the
   // destinations step shows instead of "single".
-  const final: Connection =
+  const selectedMethod: Connection =
     destinationCount > 1 &&
     value.strategy === "single" &&
     draft.capability.strategies.length > 1
       ? { ...value, strategy: draft.capability.strategies[1] }
       : value;
+  const final = normalizePool(selectedMethod);
   const unresolved = value.targets.some(
     ({ ip }) =>
       isHostname(ip) && (resolved[ip] === null || resolved[ip]?.length === 0),
@@ -160,6 +173,8 @@ export function ConnectionForm({
     if (index > step) {
       if (!fields.valid()) return;
       if (step === 1 && unresolved) return setError(t("dnsNoAddressBlock"));
+      const blocked = blocker(value);
+      if (blocked?.step === step) return setError(t(blocked.message));
     }
     open(index);
   }
@@ -337,12 +352,24 @@ export function ConnectionForm({
                           </div>
                         )}
                         <ProtectionFields
+                          connection={value}
                           settings={health?.settings}
+                          conntrackCLI={
+                            health?.conntrack_cli ?? health?.host?.conntrack_cli
+                          }
                           value={protect}
                           onChange={setChosen}
-                          failoverEligible={kernel && destinationCount > 1}
+                          failoverEligible={
+                            kernel &&
+                            destinationCount > 1 &&
+                            protect.check?.method !== "passive"
+                          }
                           failoverHint={
-                            kernel ? undefined : t("protectFailoverRelay")
+                            protect.check?.method === "passive"
+                              ? t("probePassiveHint")
+                              : kernel
+                                ? undefined
+                                : t("protectFailoverRelay")
                           }
                           safeMinutes={safeMinutes}
                           onSafeMinutes={setSafeMinutes}
@@ -355,6 +382,22 @@ export function ConnectionForm({
                           title={t("sectionReview")}
                           description={t("sectionReviewHelp")}
                         >
+                          <PoolRoles
+                            value={final}
+                            automatic={
+                              Boolean(
+                                health?.settings.enabled ||
+                                protect.enable_health,
+                              ) &&
+                              protect.monitor &&
+                              protect.failover
+                            }
+                          />
+                          <MaintenanceNote value={final} />
+                          {original?.engine === "nftables" && (
+                            <PoolDiff before={original} value={final} />
+                          )}
+                          <AffinityPreview value={final} before={original} />
                           <ConnectionReview value={final} resolved={resolved} />
                         </FormSection>
                       </div>

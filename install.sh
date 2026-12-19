@@ -10,7 +10,7 @@
 # over to "gtm install", which asks a few questions (or takes the options
 # below) and sets up the web panel. Run with --help for every option.
 set -euo pipefail
-GTM_VERSION=1.8.1
+GTM_VERSION=1.9.0
 GTM_REPOSITORY=Sir-Adnan/GRE-Tunnel-Manager
 
 gtm_say() { printf '  %s\n' "$*"; }
@@ -135,7 +135,10 @@ gtm_bootstrap_main() {
         { gtm_fail 'Checksum verification failed; nothing was installed.'; return 1; }
     # Only the two fixed members are extracted; archive paths are never trusted.
     tar -xzf "$tmp/$member" -C "$tmp" gtm-panel gre.sh || { gtm_fail 'The release archive is damaged.'; return 1; }
-    [[ $("$tmp/gtm-panel" version 2>/dev/null) == "v$version" ]] || { gtm_fail 'The package version does not match; nothing was installed.'; return 1; }
+    local reported
+    reported=$("$tmp/gtm-panel" version 2>/dev/null) ||
+        { gtm_fail 'Could not run the package version check. Check the architecture and whether TMPDIR allows execution (noexec). Nothing was installed.'; return 1; }
+    [[ $reported == "v$version" ]] || { gtm_fail 'The package version does not match; nothing was installed.'; return 1; }
     gtm_done "Package v$version verified (SHA-256)"
     gtm_step 'Starting setup'
     local -a gtm=("$tmp/gtm-panel" gtm "$command")

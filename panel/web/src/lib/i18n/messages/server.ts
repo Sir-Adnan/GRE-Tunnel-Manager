@@ -1,7 +1,57 @@
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 /** The panel's own server answers; see lib/server-messages.ts. */
 export const server = {
+  srvGroupBad: [
+    "Check group members, addresses and maintenance times.",
+    "اعضای گروه، آدرس‌ها و زمان تعمیرات را بررسی کنید.",
+  ],
+  srvGroupStale: [
+    "The group changed. Open it again before saving.",
+    "گروه تغییر کرده است. پیش از ذخیره آن را دوباره باز کنید.",
+  ],
+  srvGroupSafe: [
+    "Confirm or revert the pending change first.",
+    "ابتدا تغییر در انتظار تأیید را تأیید کنید یا برگردانید.",
+  ],
+  sourceInvalid: [
+    "Select 2–16 different IPv4 addresses in Advanced on an IPv4 nftables connection.",
+    "در تنظیمات پیشرفتهٔ اتصال IPv4 با nftables، بین 2 تا 16 آدرس IPv4 متفاوت انتخاب کنید.",
+  ],
+  nftPolicyInvalid: [
+    "Use at least two nftables destinations for backup or timed affinity.",
+    "برای پشتیبان یا ماندگاری زمان‌دار، دست‌کم دو مقصد در nftables لازم است.",
+  ],
+  nftLiteral: [
+    "Use IP addresses for all destinations or turn off backups and timed affinity.",
+    "برای پشتیبان یا ماندگاری زمان‌دار، آدرس همهٔ مقصدها باید آی‌پی باشد.",
+  ],
+  nftPorts: [
+    "Choose a single port per destination for timed affinity. On IPv6 all ports must match.",
+    "برای ماندگاری زمان‌دار، هر مقصد باید یک پورت داشته باشد. در IPv6 همهٔ پورت‌های مقصد باید یکسان باشند.",
+  ],
+  srvTargetEngine: [
+    "Reactivate destinations before switching away from nftables.",
+    "پیش از تغییر موتور از nftables، مقصدها را دوباره فعال کنید.",
+  ],
+  srvTargetLiteral: [
+    "Reactivate destinations before using domain names.",
+    "پیش از استفاده از دامنه، مقصدها را دوباره فعال کنید.",
+  ],
+  srvTargetActive: [
+    "Keep at least one destination active.",
+    "حداقل یک مقصد باید فعال باشد.",
+  ],
+  srvTargetPorts: [
+    "Pause requires single destination ports. Use drain for ranges.",
+    "توقف فقط برای پورت مقصد تکی است. برای بازه از تخلیه استفاده کنید.",
+  ],
+  srvTargetState: ["Invalid destination state.", "وضعیت مقصد معتبر نیست."],
+  srvStableIPv6: [
+    "For IPv4, choose stable source IP affinity without /64.",
+    "برای IPv4 گزینهٔ ثبات پایدار آی‌پی مبدأ را بدون /64 انتخاب کنید.",
+  ],
+
   srvNotFound: ["Not found", "پیدا نشد"],
   srvNodeNotFound: [
     "That Node no longer exists; reload the list",

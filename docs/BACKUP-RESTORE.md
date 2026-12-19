@@ -4,6 +4,8 @@ Use **Backup & restore** in the web panel to download an encrypted recovery file
 
 Availability: version **v1.3.3** or later, with a matching panel executable and Bash helper.
 
+Backups preserve nftables primary and backup roles, maintenance and timed affinity duration and capacity. Restore custom limits only on a version supporting `nft_capacity`. Reset capacity to the default before exporting for an earlier v6 reader. They omit the live source IP map. Restore to a version supporting the [v6 connection format](ARCHITECTURE.md) when using these settings. Before downgrading, disable timed memory and make all destinations primary, then create a compatible backup. Earlier readers may reject new fields or lose their meaning.
+
 ## Create a backup
 
 1. Open **Backup & restore → Create backup**.
@@ -110,3 +112,11 @@ Portable backups are downloaded on demand. Scheduled snapshots (below) are opt-i
 To undo a recent forwarding change on this server, use [Change history](WEB-PANEL.md#change-history) instead: it restores in place without the empty-installation rule.
 
 Every snapshot has a **Restore** button that opens it in the Restore tab; like a file, it needs an empty panel.
+
+### Source address pools
+
+Portable recovery includes the local members of IPv4 SNAT pools in address review. Replace missing members with distinct local addresses on the actual outgoing interface. Replacing a shared bind and pool address changes both uses in that connection. A duplicate fails validation. A paused restore does not check outgoing routes until activation. Disable pools before exporting to an older engine without `source_pool` support.
+
+### Shared destinations and schedules
+
+v7 group membership, each member's ordered list, and the remaining or active drain interval are saved together. A restored schedule keeps the original absolute instants. The local broker re-evaluates it on the next state scan, even for paused members. A schedule does not enable a paused listener. Check backend reachability, group membership, server clock and planned returns before activation. Cancel scheduled drains and ungroup before migrating to an engine without destination group support.

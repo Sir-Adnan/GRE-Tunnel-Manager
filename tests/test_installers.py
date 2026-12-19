@@ -19,7 +19,7 @@ VERSION = next(line.split('=', 1)[1] for line in (ROOT / 'install.sh').read_text
                if line.startswith('GTM_VERSION='))
 FAKE_GTM = """#!/bin/bash
 case "$1" in
-version) printf '%s\\n' "${TEST_BINARY_VERSION:-v__VERSION__}";;
+version) printf '%s\\n' "${TEST_BINARY_VERSION:-v__VERSION__}"; exit "${TEST_VERSION_STATUS:-0}";;
 *) printf 'gtm-panel %s\\n' "$*" >> "$TEST_LOG";;
 esac
 """
@@ -97,6 +97,13 @@ class BootstrapTests(unittest.TestCase):
         result = self.run_installer('--yes', env=dict(self.env, TEST_BINARY_VERSION='v0.0.1'))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('does not match', result.stderr)
+        self.assertEqual(self.calls(), '')
+
+    def test_failed_version_command_is_not_a_version_mismatch(self):
+        result = self.run_installer('--yes', env=dict(self.env, TEST_VERSION_STATUS='126'))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('TMPDIR', result.stderr)
+        self.assertNotIn('does not match', result.stderr)
         self.assertEqual(self.calls(), '')
 
     def test_invalid_version_and_help(self):

@@ -1,3 +1,4 @@
+import { textFilter } from "../../../lib/search-text.ts";
 // What the server list says about a server: its state, what needs attention,
 // its load, the filters and the order. Framework-free (relative imports only);
 // unit-tested in tests/servers.test.mjs.
@@ -116,21 +117,20 @@ export function listServers(
     locale = "en",
   }: { query?: string; state?: string; sort?: string; locale?: string },
 ): ServerRow[] {
-  const needle = query.trim().toLowerCase();
+  const match = textFilter(query);
   const keep = matches[state as ServerState] ?? matches.all;
   const found = rows.filter(
     (row) =>
       keep(row) &&
-      (!needle ||
-        [
-          row.node.name,
-          row.node.version,
-          ...(row.node.inventory?.host.addresses ?? []),
-          row.address,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(needle)),
+      (!query ||
+        match(
+          [
+            row.node.name,
+            row.node.version,
+            ...(row.node.inventory?.host.addresses ?? []),
+            row.address,
+          ].join(" "),
+        )),
   );
   if (sort === "custom") return found;
   const { compare } = new Intl.Collator(locale, {

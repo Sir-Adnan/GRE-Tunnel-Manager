@@ -19,6 +19,7 @@ type actionSpec struct {
 }
 
 var actions = map[string]actionSpec{
+	"group-apply":                 {public: true},
 	"host-telemetry":              {read: true},
 	"inventory":                   {read: true},
 	"capabilities":                {read: true},
@@ -35,6 +36,10 @@ var actions = map[string]actionSpec{
 	"health-report":               {read: true},
 	"health-latency":              {read: true},
 	"maintenance":                 {read: true},
+	"health-snat":                 {read: true},
+	"health-events":               {read: true},
+	"health-active":               {read: true},
+	"health-memory":               {read: true},
 	"health-flows":                {read: true},
 	"health-mtu":                  {read: true},
 	"optimize":                    {read: true},
@@ -76,6 +81,8 @@ var actions = map[string]actionSpec{
 	"two-factor-recover": {light: true},
 	"panel-password":     {light: true},
 
+	"pool-action":                {public: true},
+	"memory-clear":               {public: true},
 	"create":                     {public: true},
 	"update":                     {public: true},
 	"enable":                     {public: true},
@@ -103,6 +110,7 @@ var actions = map[string]actionSpec{
 	"resource-rename":            {public: true},
 	"configuration-apply":        {public: true},
 	"configuration-import-apply": {public: true},
+	"engine-rollback":            {public: true},
 	"engine-update":              {public: true},
 	"health-configure":           {public: true},
 	"maintenance-configure":      {public: true},

@@ -1,12 +1,12 @@
 // IP addresses page: server addresses, the one-screen "IP changed" fix, the
 // paired address-change job and additional addresses.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const addresses = {
   addresses: ["IP addresses", "آی‌پی‌ها"],
   ipIntro: [
-    "This server's addresses and what uses each. After the datacenter changes an IP, move every tunnel, connection and reverse tunnel to the new one in one step. Additional IPs are kept in the manager's own units.",
-    "آی‌پی‌های این سرور و اینکه هر کدام کجا استفاده شده است. وقتی دیتاسنتر آی‌پی را عوض می‌کند، همهٔ تونل‌ها، اتصال‌ها و تونل‌های معکوس را یک‌جا به آی‌پی جدید منتقل کنید. آی‌پی‌های اضافه در یونیت‌های خود برنامه نگه داشته می‌شوند.",
+    "See where each IP is used and move routes when an address changes.",
+    "محل استفادهٔ هر آی‌پی را ببینید و در صورت تغییر آدرس، مسیرها را منتقل کنید.",
   ],
   ipLoadFailed: [
     "The address report could not be read.",

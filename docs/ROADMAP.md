@@ -2,7 +2,10 @@
 
 This is a direction for future work, not a promise. The [changelog](CHANGELOG.md) records what shipped, and the [capability matrix](ENGINE-CAPABILITIES.md) describes what each engine adapter supports today.
 
-## Available in v1.8.1
+## Available in v1.9.0
+
+- **Destination management** includes stable and timed affinity, shared groups, standby targets, drain windows, failure previews, redistribution and scoped connection resets.
+- **Operations** includes Pulse, per-forward health methods, optional ICMP echo policy, SNAT pools, pressure diagnostics and engine recovery points.
 
 - **Setup and administration:** a one-line installer with a short guided setup, the `gtm` command for status, updates, HTTPS, port, password, logs and removal, built-in Let's Encrypt for a domain or IP with automatic renewal, and one-click updates, certificates, two-factor sign-in and a session list in the panel.
 - **Connections:** kernel forwards (nftables, iptables) with port ranges and mapping, HAProxy and Realm relays, GRE tunnels and reverse tunnels (Backhaul, GOST, rathole, FRP) with their protocols and transports in one bilingual panel. One form holds every setting, picks known destinations in one tap, tests ports and destinations before saving and moves a saved connection to another engine with all its destinations. A two-server wizard creates a GRE tunnel and the forward through it in one flow. GRE tunnels can be edited, turned off, restored and carried over UDP (FOU) where protocol 47 is blocked, with an optional return route that lets forwards keep the client IP. Configuration inspection and editing, reviewed imports, safe apply and drag-and-drop ordering.

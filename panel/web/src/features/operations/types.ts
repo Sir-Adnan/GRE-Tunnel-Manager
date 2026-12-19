@@ -2,7 +2,15 @@
 
 export type HealthStatus = "up" | "degraded" | "down" | "unknown";
 
+export type HealthMethod =
+  "auto" | "tcp" | "icmp" | "tls" | "http" | "https" | "passive" | "hybrid";
+export type HealthCheck = {
+  method: HealthMethod;
+  port?: number;
+  name?: string;
+};
 export type HealthSettings = {
+  checks?: Record<string, HealthCheck>;
   enabled: boolean;
   interval: number;
   fail_threshold: number;
@@ -12,11 +20,14 @@ export type HealthSettings = {
   /** Kernel forwards whose dead destinations stop getting new flows. */
   failover: string[];
   failover_interval: number;
+  failback_delay: number;
+  flap_guard: boolean;
   /** Owners that are not probed. */
   ignore?: string[];
   /** Owners whose outages are not sent to the webhook or Telegram. */
   quiet?: string[];
   /** Averages in percent that count as high for this long; 0 is off. */
+  snat_watch?: string;
   load: LoadLimits;
 };
 
@@ -40,12 +51,17 @@ export type HealthQuality = {
 };
 
 export type HealthTarget = {
+  recovery?: { held?: boolean };
+  return_after?: string;
   key: string;
   owner: string;
   name: string;
   engine: string;
   /** link: the connection a reverse tunnel's two ends keep open. */
-  kind: "tcp" | "icmp" | "service" | "link";
+  kind: Exclude<HealthMethod, "auto" | "hybrid"> | "service" | "link";
+  method?: HealthMethod;
+  activity?: "both" | "one" | "idle" | "unknown";
+  server_name?: string;
   /** link: the far server's address, as connected. */
   peer?: string;
   address?: string;
@@ -95,12 +111,19 @@ export type Outage = {
 };
 
 export type HostPressure = {
+  network?: {
+    core?: number;
+    peak_softirq?: number;
+    dropped?: number;
+    squeezed?: number;
+  };
   time: string;
   conntrack_count?: number;
   conntrack_max?: number;
   conntrack_percent?: number;
   conntrack_buckets?: number;
   tcp_established_timeout?: number;
+  conntrack_deltas_ready?: boolean;
   drops: number;
   early_drops: number;
   insert_failed: number;
@@ -135,6 +158,25 @@ export type ServerLine = {
 };
 
 export type HealthView = {
+  signals?: {
+    conntrack_high?: boolean;
+    traffic?: "surge" | "dip";
+    rate_bps?: number;
+    ready?: boolean;
+    baseline_bps?: number;
+    repeated?: Record<
+      string,
+      { owner: string; endpoint: string; count: number }
+    >;
+  };
+  port_watch?: {
+    owner: string;
+    time: string;
+    status: "ok" | "below" | "ignored" | "missing" | "busy" | "unavailable";
+    high?: boolean;
+    peak?: { protocol: string; endpoint: string; source: string; used: number };
+  };
+  conntrack_cli?: boolean;
   settings: HealthSettings;
   revision: number;
   time: string;
@@ -163,6 +205,7 @@ export type HealthView = {
 };
 
 export type FailoverStatus = {
+  flow_reset?: string;
   /** 1-based destination positions that receive no new flows. */
   excluded: number[];
   changed?: string;
@@ -172,11 +215,31 @@ export type FailoverStatus = {
 
 /** New connections per destination since the forward's rules were applied. */
 export type FlowCounts = {
+  revision?: string;
+  epoch?: string;
   owner: string;
   total: number;
   destinations: number[];
+  traffic: {
+    endpoint: string;
+    maintenance?: "drain" | "off";
+    out?: number;
+    back?: number;
+  }[];
   time: string;
 };
+
+export type PortReport = {
+  time: string;
+  status: "ok" | "busy" | "missing" | "unavailable";
+  groups: number;
+  reference: number;
+  peaks: { protocol: string; endpoint: string; source: string; used: number }[];
+};
+export type EventReport = Pick<
+  HostPressure,
+  "time" | "drops" | "early_drops" | "insert_failed"
+> & { available: boolean };
 
 export type MTUResult = {
   address: string;

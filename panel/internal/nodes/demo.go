@@ -172,7 +172,8 @@ func (x *demoExit) install(engine string) {
 func (x *demoExit) probes(at time.Time, i int) probeObservation {
 	number := func(v float64) *float64 { return &v }
 	const gib = 1 << 30
-	r := control.ProbeReport{Time: at, Host: control.ProbeHost{CPU: number(float64(6 + 11*i)), MemoryTotal: 2 * gib, MemoryAvailable: uint64(gib + gib/4 - i*gib/8)}, Tunnels: []control.ProbeTunnel{}}
+	count, limit := uint64(31000+i*60000), uint64(262144)
+	r := control.ProbeReport{Time: at, Host: control.ProbeHost{ConntrackCount: &count, ConntrackMax: &limit, CPU: number(float64(6 + 11*i)), MemoryTotal: 2 * gib, MemoryAvailable: uint64(gib + gib/4 - i*gib/8)}, Tunnels: []control.ProbeTunnel{}}
 	for _, t := range x.inventory.Resources {
 		if t.Engine != "gre" {
 			continue

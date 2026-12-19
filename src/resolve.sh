@@ -239,7 +239,7 @@ gtm_dns_refresh() {
     if ((changed)); then
         [[ ! -L $GTM_DNS_PENDING && ( ! -e $GTM_DNS_PENDING || -f $GTM_DNS_PENDING ) ]] && : > "$GTM_DNS_PENDING" || result=1
         # Validate resolved endpoints as well as native syntax before publication.
-        if ((result == 0)) && gtm_preflight && gtm_dns_save; then
+        if ((result == 0)) && gtm_preflight reconcile && gtm_dns_save; then
             attempted=1
             gtm_kernel_apply && gtm_relays_apply || result=1
         else result=1; fi

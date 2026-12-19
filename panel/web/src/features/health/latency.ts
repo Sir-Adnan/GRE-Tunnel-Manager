@@ -15,6 +15,7 @@ export type LatencyPoint = {
 };
 
 export type LatencyHistory = {
+  target?: string;
   owner: string;
   name: string;
   range: LatencyRange;
@@ -48,8 +49,12 @@ export function latencyRows(history: LatencyHistory): LatencyRow[] {
 }
 
 /** The API path of one owner's history. */
-export function latencyPath(owner: string, range: LatencyRange): string {
-  return `health/latency?owner=${encodeURIComponent(owner)}&range=${range}`;
+export function latencyPath(
+  owner: string,
+  range: LatencyRange,
+  target?: string,
+): string {
+  return `health/latency?owner=${encodeURIComponent(owner)}&range=${range}${target ? `&target=${encodeURIComponent(target)}` : ""}`;
 }
 
 /** How often to refresh: the last hour moves every minute, longer ranges slowly. */

@@ -1,5 +1,5 @@
 // GRE tunnels: editing, bulk create, restore points and dependent forwards.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const gre = {
   greEdit: ["Edit tunnel", "ویرایش تونل"],

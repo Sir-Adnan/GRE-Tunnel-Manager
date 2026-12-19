@@ -76,6 +76,11 @@ func TestChangesUseRevisionsAndFixedCommands(t *testing.T) {
 	if e == nil {
 		t.Fatal("shell input accepted")
 	}
+	runner.calls = nil
+	_, e = m.Execute(context.Background(), Request{Action: "install", Components: []string{"conntrack"}})
+	if e != nil || len(runner.calls) != 1 || !strings.Contains(runner.calls[0], "--api install conntrack\n") {
+		t.Fatal(e, runner.calls)
+	}
 }
 func TestMetricsNativeRulesAndOffPath(t *testing.T) {
 	connections, _, e := model.ParseState(stateFixture())

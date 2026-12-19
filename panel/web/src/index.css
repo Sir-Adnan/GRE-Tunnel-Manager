@@ -11,6 +11,7 @@
 @import "./styles/shell.css";
 @import "./styles/dialog.css";
 @import "./styles/components.css";
+@import "./components/command-palette.css";
 @import "./styles/rate-capsule.css";
 @import "./styles/login.css";
 @import "./styles/operations.css";

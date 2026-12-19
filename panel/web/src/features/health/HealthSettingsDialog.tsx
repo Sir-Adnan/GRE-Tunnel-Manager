@@ -11,18 +11,30 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { EngineGlyph, TextField } from "@/components/shared";
-import type { Connection } from "@/lib/api";
+import { Choice, EngineGlyph, TextField } from "@/components/shared";
+import { GreChecks } from "./GreChecks";
+import type { Connection, Resource } from "@/lib/api";
 import { engineName } from "@/lib/format";
 import { focusContainer } from "@/lib/focus";
 import { useT } from "@/lib/i18n";
 import type { HealthSettings } from "@/features/operations/types";
 import { loadLimitsValid } from "./load-limits";
+import { FailbackFields } from "./FailbackFields";
+import { validFailback } from "./failback";
 import { LoadLimitFields } from "./LoadLimitFields";
 
 type NumberSetting = Exclude<
   keyof HealthSettings,
-  "enabled" | "failover" | "failover_interval" | "ignore" | "quiet" | "load"
+  | "enabled"
+  | "checks"
+  | "failover"
+  | "failover_interval"
+  | "failback_delay"
+  | "flap_guard"
+  | "ignore"
+  | "quiet"
+  | "snat_watch"
+  | "load"
 >;
 
 const limits: Record<
@@ -42,13 +54,21 @@ function failoverCandidates(connections: Connection[]) {
     (c) =>
       (c.engine === "nftables" || c.engine === "iptables") &&
       c.enabled &&
-      c.targets.length > 1,
+      (c.resolved ?? c.targets).length > 1,
   );
 }
 
 function healthSettingsValid(s: HealthSettings) {
   const interval = s.failover_interval;
   return (
+    Object.entries(s.checks ?? {}).every(
+      ([id, c]) =>
+        !id.startsWith("gre-tun-") ||
+        (Number.isInteger(c.port) &&
+          (c.port ?? 0) > 0 &&
+          (c.port ?? 0) <= 65535),
+    ) &&
+    validFailback(s) &&
     Number.isInteger(interval) &&
     interval >= 2 &&
     interval <= 30 &&
@@ -63,21 +83,35 @@ function healthSettingsValid(s: HealthSettings) {
 }
 
 export function HealthSettingsDialog({
+  revision,
   open,
   onOpenChange,
   settings,
   connections,
+  resources,
   save,
 }: {
+  revision: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   settings: HealthSettings;
   connections: Connection[];
-  save: (next: HealthSettings) => Promise<void>;
+  resources: Resource[];
+  save: (next: HealthSettings, revision: number) => Promise<void>;
 }) {
   const t = useT();
   const [draft, setDraft] = useState(settings);
-  const candidates = failoverCandidates(connections);
+  const [openedRevision] = useState(revision);
+  const candidates = failoverCandidates(connections).filter(
+    (c) => draft.checks?.[c.id]?.method !== "passive",
+  );
+  const watches = connections.filter(
+    (c) =>
+      c.enabled &&
+      ["nftables", "iptables"].includes(c.engine) &&
+      c.snat !== "preserve" &&
+      !draft.ignore?.includes(c.id),
+  );
   const selected = new Set(draft.failover);
   function choose(id: string, on: boolean) {
     const next = new Set(selected);
@@ -115,7 +149,7 @@ export function HealthSettingsDialog({
             event.preventDefault();
             if (!valid) return;
             setBusy(true);
-            save(draft)
+            save(draft, openedRevision)
               .then(() => onOpenChange(false))
               .catch(() => undefined)
               .finally(() => setBusy(false));
@@ -147,9 +181,38 @@ export function HealthSettingsDialog({
                 );
               })}
             </div>
+            <GreChecks
+              resources={resources}
+              checks={draft.checks}
+              onChange={(checks) => setDraft({ ...draft, checks })}
+            />
             <LoadLimitFields
               limits={draft.load}
               onChange={(load) => setDraft({ ...draft, load })}
+            />
+            <Choice
+              id="watch-snat"
+              label={t("pulseWatch")}
+              value={draft.snat_watch ?? ""}
+              description={t("pulseWatchHelp")}
+              onChange={(snat_watch) => setDraft({ ...draft, snat_watch })}
+              choices={[
+                { value: "", label: t("pulseOff") },
+                ...watches.map((c) => ({
+                  value: c.id,
+                  label: `${c.name || c.id} · ${c.ports}`,
+                })),
+                ...(draft.snat_watch &&
+                !watches.some((c) => c.id === draft.snat_watch)
+                  ? [
+                      {
+                        value: draft.snat_watch,
+                        label: draft.snat_watch,
+                        disabled: true,
+                      },
+                    ]
+                  : []),
+              ]}
             />
             <section
               className="failover-settings"
@@ -184,7 +247,7 @@ export function HealthSettingsDialog({
                               {engineName(c.engine)} ·{" "}
                               {t("healthFailoverDestinations").replace(
                                 "{n}",
-                                String(c.targets.length),
+                                String((c.resolved ?? c.targets).length),
                               )}
                             </span>
                           </span>
@@ -219,6 +282,7 @@ export function HealthSettingsDialog({
                       })
                     }
                   />
+                  <FailbackFields settings={draft} onChange={setDraft} />
                 </>
               )}
             </section>

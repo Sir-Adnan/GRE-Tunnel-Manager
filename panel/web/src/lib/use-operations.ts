@@ -27,7 +27,23 @@ export function useOperations(t: (key: string) => string) {
         const completed = await operate(request, setJob);
         try {
           await refresh();
-          toast.success(t("completed"));
+          const pool = (request as { action: string }).action === "pool-action";
+          const cleared =
+            pool &&
+            typeof completed.result === "string" &&
+            /^Cleared ([0-9]+) tracked flow/.exec(completed.result);
+          toast.success(
+            cleared
+              ? t("paCleared").replace("{n}", cleared[1])
+              : t(
+                  (request as { action: string }).action === "update" &&
+                    typeof completed.result === "string" &&
+                    completed.result.trim() === "unchanged"
+                    ? "poolKept"
+                    : "completed",
+                ),
+            pool ? { id: "pool-completed" } : undefined,
+          );
         } catch {
           toast.warning(t("savedRefreshFailed"));
         }

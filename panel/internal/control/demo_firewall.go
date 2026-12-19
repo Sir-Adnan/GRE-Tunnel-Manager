@@ -88,7 +88,7 @@ func (d *Demo) firewallDemo(r Request) (json.RawMessage, error) {
 func (d *Demo) firewallStatusDemo(fw *demoFirewall) FirewallStatus {
 	s := fw.settings
 	v := FirewallStatus{
-		Revision: fw.revision, NFT: true, Docker: true,
+		Revision: fw.revision, NFT: true, Docker: true, EchoIgnore: map[string]bool{"4": false, "6": false},
 		UFW:            FirewallUFW{State: "active", Incoming: "deny", Routed: "deny"},
 		Tables:         []string{"inet abuse_defender", "inet gtm_panel_metrics"},
 		Uplinks:        []string{"eth0"},

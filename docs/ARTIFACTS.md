@@ -6,7 +6,8 @@ Portable `.gtm-backup` files are encrypted downloads stored by the operator, not
 
 | Path | Owner / lifecycle |
 | --- | --- |
-| `/etc/gre-manager/connections.tsv` | Validated v1/v2/v3/v4 connection records; atomic replacement |
+| `/etc/gre-manager/connections.tsv` | Validated v1–v7 connection records. v7 embeds a group and optional drain window directly in each member. Atomic replacement. v5 carries nftables maintenance states. v6 stores optional roles, timed memory, hash settings and a single independent drain deadline. No new service, lease file or timer unit is required. |
+| `inet gre_manager` maps named `mem_F…` | Volatile source IP assignments, 131072 entries by default (8192–262144 selectable) per timed rule with a sliding 5–604800 second timeout. Removed on rule disable, removal, configured pool replacement, resize or reboot. A confirmed `memory-clear` empties the selected map without deleting its rules. A `clean_F…` chain marks completed selective expiry on failover. Excluded from backups. Use `nft -t list table inet gre_manager` to omit client addresses when collecting diagnostics. |
 | `/etc/gre-manager/preferences.tsv` | Historical appearance preferences; ignored by v1.2.2+, retained if already present |
 | `/etc/gre-manager/manager.lock` | Exclusive mutation lock |
 | `/etc/gre-manager/id-counter` | Monotonic connection ID allocation, retained across deletion/restore |
@@ -23,7 +24,7 @@ Portable `.gtm-backup` files are encrypted downloads stored by the operator, not
 | `/var/lib/gre-manager-panel/snapshots.json`, `snapshots/gtm-*.json` | Backup schedule and scheduled recovery snapshots (include reverse-tunnel secrets); directory 700, files 600, newest N kept |
 | `/var/lib/gre-manager-panel/prometheus.json` | Metrics export switch and SHA-256 of its bearer token |
 | `/var/lib/gre-manager-panel/optimize-watch.json` | The active or last automatic-undo watch of an optimization step |
-| `/run/gre-manager/excluded.tsv` | Runtime-only health failover exclusions (forward, destination list, excluded positions); cleared at boot |
+| `/run/gre-manager/excluded.tsv` | Runtime failover exclusions by forward, resolved destinations and positions. Edits remap positions by endpoint. Runtime exclusions cannot reactivate manually drained or paused destinations. A private temporary rollback copy protects apply. Cleared at boot. |
 | `/etc/gre-manager/backups/{cleanup,retired-tuning,tuning-import}-*/` | Private pre-operation artifacts for scoped deletion, historical retirement or the v1.3.7 tuning import |
 | `/etc/systemd/system/gtm-F*.service` | Opt-in per-connection relay service; removed when disabled/deleted |
 | `/usr/local/lib/gre-manager/apply.sh` | Generated self-contained boot reconciler; root-only executable |
@@ -42,11 +43,12 @@ Portable `.gtm-backup` files are encrypted downloads stored by the operator, not
 | `/etc/gre-manager/gtm-gateway-*.conf` | WSS HAProxy gateway config; references operator-owned certificate |
 | `/etc/systemd/system/gtm-gateway-*.service` | WSS TLS gateway tied to entrance lifecycle |
 | `/usr/local/bin/{realm,frpc,frps,rathole,backhaul,gost}` | Optional pinned downloads, SHA-256 verified; retained after connection removal |
+| `/etc/gre-manager/engine-backups/<engine>.latest` | Private local receipt for a complete engine upgrade. Names an owned update directory and records prior/current SHA-256 fingerprints, version and time. Replaced on the next complete upgrade and consumed on rollback. Not exported. |
 | `/etc/gre-manager/engine-backups/update.*` | Private previous-binary copies retained by explicit engine installation/maintenance; not a live tunnel config or portable panel backup |
 
 Config/state is root-owned with mode 600, containing directory 700. Temporary generation/download files use `/run/gre-manager` and private permissions. The manager does not delete operator certificates, unrelated services or optional binaries when deleting a connection. Backups are retained until the operator removes them.
 
-Kernel resources: iptables `GTM_PRE`, `GTM_POST`, `GTM_FWD`, `GTM_MSS`, `GTM_RTM` and `GTM_INV` (both mangle `PREROUTING`) and their parent jumps (`GTM_FWD` and its `FORWARD` jump also in the other iptables backend, legacy or nft, while its `FORWARD` policy is `DROP`); nftables `table inet gre_manager` including per-target branch chains and the `rtmark` chain; nftables `table inet gtm_guard` (Firewall page: `access`, `egress_fwd` and `egress_out` chains with their sets; removed when no setting asks for a rule); IPv4/IPv6 `ip rule` entries at preferences 31001-31015 that match `fwmark 0x?000000/0xf000000`. Connection-mark bits `0xf000000` are set only on flows that enter through an address with its own routing table. Disabling/deleting the final record empties owned chains/table rather than flushing host rules. Existing conntrack flows may live until their normal expiration; the manager does not flush the host conntrack table.
+Kernel resources: iptables `GTM_PRE`, `GTM_POST`, `GTM_FWD`, `GTM_MSS`, `GTM_RTM` and `GTM_INV` (both mangle `PREROUTING`) and their parent jumps (`GTM_FWD` and its `FORWARD` jump also in the other iptables backend, legacy or nft, while its `FORWARD` policy is `DROP`); nftables `table inet gre_manager` including per-target branch chains and the `rtmark` chain; nftables `table inet gtm_guard` (Firewall page: `echo_input`, `access`, `egress_fwd` and `egress_out` chains with their sets; removed when no setting asks for a rule); IPv4/IPv6 `ip rule` entries at preferences 31001-31015 that match `fwmark 0x?000000/0xf000000`. Connection-mark bits `0xf000000` are set only on flows that enter through an address with its own routing table. Disabling/deleting the final record empties owned chains/table rather than flushing host rules. Existing conntrack flows may live until their normal expiration; the manager does not flush the host conntrack table.
 
 The nftables table also owns a forward-hook MSS chain at priority -150, scoped to original-direction managed TCP DNAT flows, and a prerouting-hook `gtm_invalid` chain at priority -150 that drops conntrack-INVALID TCP segments to owned listeners and from owned destinations. FRP/rathole/Backhaul/GOST secrets remain outside TSV snapshots; the encrypted portable recovery file includes recognized reverse definitions and keys. Their local deletion does not contact or delete the peer on another server.
 
@@ -81,10 +83,10 @@ The v13.x scripts created the artifacts below. Current versions create only `gre
 | `/run/gre-manager/{v4,v6}.miss` | detect_local_ips | negative cache, 10 min TTL | menu 6, reboot |
 | `/etc/gre-manager/dns-cache.tsv`, `dns-ttl.tsv`, `dns-policy.tsv` | domain destinations | last addresses per name/family; the answer TTL per name/family; refresh interval (0 = follow the TTL) and mode per name (mode 600) | names no record uses are dropped at the next refresh |
 | `/etc/gre-manager/dns-pending` | domain destinations | private retry marker for a DNS/policy reconciliation interrupted or not successfully applied | removed only after successful reconciliation |
-| `/etc/systemd/system/gre-manager-dns.{service,timer}` | first domain destination, or a pinned SNAT source | minute timer running `apply.sh --dns-refresh`; also reapplies kernel rules when pinned source addresses drift | removed when no record uses a domain and no source is pinned |
-| `/run/gre-manager/snat-sources.tsv` | kernel apply | IPv4 destinations whose SNAT source is pinned on a multi-address uplink, and that source | every apply; reboot (tmpfs) |
+| `/etc/systemd/system/gre-manager-dns.{service,timer}` | a domain, pinned source, SNAT pool or dropping FORWARD policy | minute timer running `apply.sh --dns-refresh`; also reapplies kernel rules on source or pool availability changes | removed when none of these checks are needed |
+| `/run/gre-manager/snat-sources.tsv` | kernel apply | IPv4 destinations whose SNAT source is pinned on a multi-address uplink, and that source, plus per-pool ready/missing markers | every apply; reboot (tmpfs) |
 | `/etc/systemd/resolved.conf.d/zz-gre-manager.conf` | Server DNS on systemd-resolved | global `DNS=` with `Domains=~.`; sorts after other drop-ins. A managed `90-gre-manager.conf` from before v1.5.3 is removed on the next apply/restore. A missing `resolved.conf.d` is created mode 0755 (resolved reads it unprivileged); an unreadable one holding only these drop-ins is set to 0755, any other is reported | Server DNS → Restore original |
-| `/etc/gre-manager/firewall.tsv` | Firewall page | access rules, abuse protection and UFW openings (mode 600); entries of deleted connections are dropped at the next change | Clear the settings on the Firewall page |
+| `/etc/gre-manager/firewall.tsv` | Firewall page | echo policies, access rules, abuse protection and UFW openings (mode 600); entries of deleted connections are dropped at the next change | Clear the settings on the Firewall page |
 | `/etc/gre-manager/firewall.tsv.revert`, `firewall.revert-at` | Firewall change with automatic revert | last confirmed settings and the revert deadline | Keep (confirm) or revert |
 | transient `gre-manager-firewall-revert.{timer,service}` | Firewall change with automatic revert | runs `apply.sh --firewall-revert` at the deadline | Keep, revert or reboot |
 | `/etc/gre-manager/ufw-opened.tsv` | Open in UFW | UFW rules this manager added (`ID proto port`); only these are ever deleted | rules close with their connection |
@@ -141,14 +143,14 @@ Panel-only removal uses a closed file manifest and stopped-state journal checks.
 | `/var/lib/gre-manager-panel/metrics.json` | Root-only optional traffic settings and checkpoints, mode 600 |
 | `/var/lib/gre-manager-panel/usage.json` | Root-only bounded record behind the Traffic charts and forecasts, mode 600; exists only while history is kept; removed with the panel |
 | `/var/lib/gre-manager-panel/audit.jsonl{,.1}` | Root-only bounded action metadata; no tokens, keys, passwords or request bodies |
-| `/var/lib/gre-manager-panel/health.json` | Root-only optional health settings, current probe state, hourly rollups and outages, mode 600; bounded by the retention setting (1–90 days, 128 targets, 1,000 outages, 32 MiB) |
+| `/var/lib/gre-manager-panel/health.json` | Root-only health settings including optional per-forward check overrides and a single SNAT watch ID, probe state including recovery holds and repeat-outage levels, hourly rollups and outages, mode 600. Bounded by retention (1–90 days, 128 targets, 1,000 outages, 32 MiB). |
 | `/var/lib/gre-manager-panel/ui-order.json` | Custom order of the connections, GRE, reverse and Nodes lists (set with **Reorder**) and the dashboard's sections (`dashboard`, `dashboard-hidden`), at most 1,024 IDs per list; presentation only. Older files may also hold an `overview` list, which is accepted but not used |
 | `/var/lib/gre-manager-panel/safe-change.json` | The pending safe-apply change (restore point, revision, deadline); removed when kept, reverted or cancelled |
 | `/var/lib/gre-manager-panel/maintenance.json` | Root-only maintenance settings, at most 32 plans, their schedule state and the newest 1,000 history entries, mode 600 |
 | `inet gtm_panel_metrics` | Optional separate nftables counters; removed when accounting is disabled |
 | `grepanel` system user/group | Restricted panel service account, no login shell |
 
-Health and maintenance add no unit, timer, firewall rule or kernel setting; the broker runs them and they stop with it. A maintenance restart of a kernel forward deletes only conntrack entries matching that forward's port and targets (`conntrack -D ... --reply-src TARGET --reply-port-src PORT`); the table is never flushed. See [Health and maintenance](HEALTH-AND-MAINTENANCE.md).
+Pulse keeps the traffic baseline, incident indicators and latest SNAT reading in memory. Notification history uses the existing event file. Health and maintenance add no unit, timer, firewall rule or kernel setting; the broker runs them and they stop with it. A maintenance restart of a kernel forward deletes only conntrack entries matching that forward's port and targets (`conntrack -D ... --reply-src TARGET --reply-port-src PORT`); the table is never flushed. See [Health and maintenance](HEALTH-AND-MAINTENANCE.md).
 
 Stopping the panel does not delete tunnels, credentials, certificates or totals. Accounting counters remain if collection was enabled; disable it first to remove counting overhead. Package installation suppresses autostart of newly installed distribution HAProxy; existing operator service policy is preserved. Browser appearance/language choices are stored locally and never used for authorization. See [WEB-PANEL.md](WEB-PANEL.md).
 
@@ -212,3 +214,11 @@ Explicit `--agent --traffic` (or `gtm agent install --traffic`) adds `--agent-tr
 Inspection creates no server artifact and accepts no arbitrary path. HAProxy/Realm previews are rendered from saved records; bounded fixed-path reads only compare the saved managed file. GRE views project recognized IP commands; FRP/rathole saved TOML is projected with secret values masked. Forward edits persist in the existing TSV/snapshot/generated-file lifecycle through the same locked update operation. There is no parallel native override file, extra service or new credential store.
 
 The optional `inet gtm_panel_metrics` table can also contain explicitly enabled quota drop guards for selected public ports/GRE interfaces. These rules share the table's lifecycle; uninstalling the panel removes them. The local metrics ledger persists policy opt-in and last applied block status. Restored portable backups disable the opt-in. Live host telemetry is memory-only and creates no files or systemd units.
+
+### Explicit IPv4 sources
+
+Field nine of a managed nftables row may hold `pool:IP,IP,...` instead of the default policy. The Go contract keeps `snat=masquerade` plus optional `snat_pool` when the engine advertises `source_pool`. The selection lives in the existing TSV, backups and generated reconciler. No separate persistent map, daemon, address or route is created. The owned postrouting rule uses an inline `numgen inc` map. Its sequence restarts on apply and established translations remain in conntrack. Automatic preferred sources still use the separate runtime drift file.
+
+### Destination groups and drain windows
+
+Membership and one scheduled interval per group live in v7 rows of `connections.tsv`. The connection restore points, boot reconciler and portable backup own the same data. Deleting the final member drops the group. The panel broker uses the existing maintenance loop, audit log and kernel apply operation. No timer unit, per-client entry, new nftables table or auxiliary data file is created. Group metadata is excluded from the timed affinity map identity.

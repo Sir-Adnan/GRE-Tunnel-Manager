@@ -102,3 +102,7 @@ Apply **Connection tracking** on the Optimization page: idle TCP entries expire 
 ## Deployment checks still requiring real hosts
 
 Namespace checks cover actual GRE/NAT/relay packets in isolation. Before replacing a production installation, verify the actual two-server path, reboot readiness, systemd sandbox behavior, provider GRE/UDP policy, IPv6 RA, UFW/Docker integration, certificate renewal, large packets and long-lived sessions. Measure load with the intended TCP/UDP workload before choosing limits or claiming capacity.
+
+### Explicit nftables SNAT pools
+
+Use [the optional pool](USER-GUIDE.md#planning-source-capacity) only after measuring port pressure. This replaces automatic source pinning on the selected forward. Preflight and application verify every selected global-scope IPv4 on each resolved target’s outgoing device. Route and interface lookups are cached for that pass. This does not install addresses, route traffic through multiple uplinks, verify external allowlists or continuously repair a removed address. Check all active and standby routes before enabling it. If a route changes externally, repair the source list or routing before reapplying. Avoid changing IPs underneath live flows.

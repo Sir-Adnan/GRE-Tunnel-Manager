@@ -1,6 +1,6 @@
 // Tunnels between this panel's servers: the list, the changes that reach both
 // servers and the jobs that make them.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const links = {
   links: ["Tunnels between servers", "تونل‌های بین سرورها"],

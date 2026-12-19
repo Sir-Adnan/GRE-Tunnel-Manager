@@ -20,6 +20,7 @@ import (
 )
 
 type Broker struct {
+	windows      windowClock
 	Manager      *Manager
 	ReadOnly     bool
 	AgentTraffic bool

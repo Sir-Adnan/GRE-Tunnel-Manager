@@ -1,6 +1,6 @@
 // New tunnels between servers: choosing the servers, the method and the ports,
 // and one forward through several exits.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const hub = {
   hubThisServer: ["This server", "این سرور"],
@@ -22,20 +22,20 @@ export const hub = {
     "One tunnel from the entrance to each exit, made on both servers. If one fails, only that one is undone.",
     "از سرور ورودی به هر سرور خروجی یک تونل ساخته می‌شود، روی هر دو سرور. اگر یکی ناموفق شود فقط همان برگردانده می‌شود.",
   ],
-  connectEntrance: ["Entrance (Iran)", "سرور ورودی (ایران)"],
-  connectExits: ["Exits (abroad)", "سرورهای خروجی (خارج)"],
+  connectEntrance: ["Entrance server", "سرور ورودی"],
+  connectExits: ["Exit servers", "سرورهای خروجی"],
   serverHere: ["this panel", "همین پنل"],
   serverReadOnly: [
     "Installed without --operations",
     "بدون --operations نصب شده",
   ],
   connectServersReverse: [
-    "Users connect to the entrance. Each exit dials into it, so exits need no open port.",
-    "کاربران به سرور ورودی وصل می‌شوند. هر سرور خروجی خودش به ورودی وصل می‌شود و به پورت باز نیاز ندارد.",
+    "Users reach the public port on the entrance. Each exit connects to its control port. Both servers can be in the same country.",
+    "کاربران به پورت عمومی ورودی وصل می‌شوند. هر خروجی به پورت ارتباطی خودش روی ورودی وصل می‌شود. هر دو سرور می‌توانند در یک کشور باشند.",
   ],
   connectServersGRE: [
-    "Users connect to the entrance. GRE runs between the public IPs of both servers.",
-    "کاربران به سرور ورودی وصل می‌شوند. تونل GRE بین آی‌پی عمومی دو سرور برقرار می‌شود.",
+    "GRE needs IP protocol 47 in both directions between the public addresses. TCP or UDP port 47 will not enable GRE.",
+    "بین آدرس‌های عمومی دو سرور باید پروتکل IP شمارهٔ 47 در هر دو جهت مجاز باشد. باز کردن پورت 47 روی TCP یا UDP برای GRE کافی نیست.",
   ],
   connectAddress: ["Entrance IP", "آی‌پی سرور ورودی"],
   connectUsers: ["users", "کاربران"],
@@ -80,7 +80,7 @@ export const hub = {
   jobsTitle: ["Tunnels being made", "تونل‌های در حال ساخت"],
   hubPortsDesc: [
     "Each exit gets its own ports on the entrance, counting up from the first ones. Users connect to the public ports; the exits dial the link ports.",
-    "هر سرور خروجی پورت‌های جدای خودش را روی سرور ورودی می‌گیرد، به ترتیب از اولین پورت. کاربران به پورت ورودی وصل می‌شوند و سرورهای خارج به پورت ارتباط.",
+    "هر خروجی پورت‌های جداگانه‌ای روی ورودی می‌گیرد. شماره‌ها از اولین پورت به‌ترتیب افزایش می‌یابند. کاربران به پورت عمومی وصل می‌شوند و سرورهای خروجی به پورت ارتباطی.",
   ],
   hubFirstPublicPort: ["First public port", "اولین پورت ورودی کاربران"],
   hubFirstControlPort: ["First control port", "اولین پورت ارتباط دو سرور"],

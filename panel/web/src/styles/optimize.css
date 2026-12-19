@@ -528,13 +528,6 @@
   .tunnel-tool > header {
     @apply flex flex-wrap items-center justify-between gap-2;
   }
-  .flow-bars {
-    @apply flex flex-col gap-2;
-  }
-  .flow-bars > li {
-    @apply grid items-center gap-3;
-    grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) auto;
-  }
   .flow-bar {
     @apply block h-2 overflow-hidden rounded-full bg-muted;
   }
@@ -545,14 +538,6 @@
   @media (prefers-reduced-motion: no-preference) {
     .flow-bar > span {
       transition: inline-size 300ms ease-out;
-    }
-  }
-  @media (max-width: 30rem) {
-    .flow-bars > li {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .flow-bars > li > code {
-      grid-column: 1 / -1;
     }
   }
 }

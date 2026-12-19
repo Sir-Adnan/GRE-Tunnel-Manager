@@ -327,6 +327,9 @@ func validateRecovery(d recoveryDocument, in BackupInput) (recoveryDocument, Bac
 			return d, v, errors.New("invalid recovery connection identity")
 		}
 		c.Bind = mapIP(c.Bind)
+		for i, ip := range c.SNATPool {
+			c.SNATPool[i] = mapIP(ip)
+		}
 		for j := range c.Targets {
 			c.Targets[j].IP = mapIP(c.Targets[j].IP)
 		}

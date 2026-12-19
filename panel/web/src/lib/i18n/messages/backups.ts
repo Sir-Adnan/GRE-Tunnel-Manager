@@ -1,5 +1,5 @@
 // Backup, restore and migration.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const backups = {
   backupDownloadScope: [

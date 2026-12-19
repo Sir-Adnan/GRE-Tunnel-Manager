@@ -1,5 +1,6 @@
-import { useContext, useState } from "react";
+import { lazy, Suspense, useContext, useState } from "react";
 import {
+  Activity,
   CircleAlert,
   FileChartColumn,
   HeartPulse,
@@ -29,6 +30,7 @@ import { healthCadence, useHealthView } from "@/features/operations/hooks";
 import { RefreshMenu } from "@/components/RefreshMenu";
 import type { HealthSettings } from "@/features/operations/types";
 import { HealthSettingsDialog } from "./health/HealthSettingsDialog";
+import { ConntrackInstall } from "./health/ConntrackInstall";
 import { OutageList } from "./health/OutageList";
 import { StatusList } from "./health/StatusList";
 import { GreApplyMtu } from "@/features/gre/context";
@@ -42,14 +44,15 @@ import { ProblemCards } from "./health/ProblemCards";
 import { useConnectionTone } from "./connections/use-connection-tone";
 import { connectionBadges } from "./check/badges";
 
-const tabs = ["status", "outages", "report", "server"] as const;
+const Insights = lazy(() => import("./health/insights/Insights"));
+const tabs = ["status", "insights", "outages", "report", "server"] as const;
 
 /** Destination endpoints by forward, for failover and flow labels. */
 function endpointsOf(inventory: Inventory): Record<string, string[]> {
   return Object.fromEntries(
     inventory.connections.map((c) => [
       c.id,
-      c.targets.map((x) =>
+      (c.resolved ?? c.targets).map((x) =>
         x.ip.includes(":") ? `[${x.ip}]:${x.port}` : `${x.ip}:${x.port}`,
       ),
     ]),
@@ -75,6 +78,10 @@ export function Health({
     setSettingsOpenState(open);
     if (!open && params.get("settings")) updateParams({ settings: "" });
   };
+  function openPortSettings() {
+    setSettingsOpen(true);
+    requestAnimationFrame(() => document.getElementById("watch-snat")?.focus());
+  }
   const [busy, setBusy] = useState(false);
   const tab = tabs.find((x) => x === params.get("tab")) ?? "status";
   // Nodes report what they see from the far end of shared GRE tunnels, and
@@ -102,11 +109,14 @@ export function Health({
   );
   // ?focus=<id> (from the dashboard) opens that path's row.
   const [focus, setFocus] = useState(() => params.get("focus") ?? undefined);
-  async function configure(settings: HealthSettings) {
+  async function configure(
+    settings: HealthSettings,
+    revision = view?.revision,
+  ) {
     if (!view) return;
     await run({
       action: "health-configure",
-      health: { settings, revision: view.revision },
+      health: { settings, revision },
     });
     await reload();
   }
@@ -176,6 +186,17 @@ export function Health({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+        {view?.conntrack_cli === false &&
+          (tab === "server" ||
+            !enabled ||
+            view.settings.failover.length > 0) && (
+            <ConntrackInstall
+              install={async () => {
+                await run({ action: "install", components: ["conntrack"] });
+                await reload();
+              }}
+            />
+          )}
         {!view ? (
           <Skeleton className="h-80 w-full" />
         ) : !enabled && !view.owners.length ? (
@@ -215,11 +236,15 @@ export function Health({
                   <ListChecks />
                   {t("healthStatusTab")}
                 </TabsTrigger>
+                <TabsTrigger value="insights">
+                  <Activity />
+                  {t("pulseTab")}
+                </TabsTrigger>
                 <TabsTrigger value="outages">
                   <CircleAlert />
                   {t("healthOutagesTab")}
                   {view.summary.open_outages > 0 && (
-                    <span className="tab-count is-alert">
+                    <span className="tab-count is-alert max-sm:sr-only">
                       <bdi dir="ltr">{view.summary.open_outages}</bdi>
                     </span>
                   )}
@@ -271,6 +296,15 @@ export function Health({
                   </div>
                 )}
               </TabsContent>
+              <TabsContent value="insights">
+                <Suspense fallback={<Skeleton className="h-72" />}>
+                  <Insights
+                    view={view}
+                    connections={inventory.connections}
+                    configure={openPortSettings}
+                  />
+                </Suspense>
+              </TabsContent>
               <TabsContent value="outages">
                 <OutageList
                   outages={view.outages}
@@ -287,11 +321,13 @@ export function Health({
             </Tabs>
           </>
         )}
-        {view && (
+        {view && settingsOpen && (
           <HealthSettingsDialog
+            revision={view.revision}
             open={settingsOpen}
             onOpenChange={setSettingsOpen}
             settings={view.settings}
+            resources={inventory.resources}
             connections={inventory.connections}
             save={configure}
           />

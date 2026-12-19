@@ -1,3 +1,5 @@
+import { policyLabel } from "../nft-policy";
+import { MaintenanceLabel } from "../MaintenanceLabel";
 import { endpoint } from "@/lib/api";
 import type { Connection } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -39,6 +41,18 @@ export function ConnectionReview({
             {endpoint(value.bind, value.ports)} / {value.protocol.toUpperCase()}
           </code>
         </dd>
+        {value.snat_pool && (
+          <>
+            <dt>{t("sourcePool")}</dt>
+            <dd className="flex flex-wrap gap-2">
+              {value.snat_pool.map((ip) => (
+                <code key={ip} dir="ltr">
+                  {ip}
+                </code>
+              ))}
+            </dd>
+          </>
+        )}
         <dt>{t("destination")}</dt>
         <dd className="flex flex-col gap-2">
           {value.targets.map((target, index) => (
@@ -49,6 +63,7 @@ export function ConnectionReview({
                 </code>
                 {value.targets.length > 1 && (
                   <span className="text-xs text-muted-foreground">
+                    <MaintenanceLabel target={target} separator />
                     {t("weight")} {target.weight}
                   </span>
                 )}
@@ -61,8 +76,16 @@ export function ConnectionReview({
             </div>
           ))}
         </dd>
+        {value.sticky_seconds != null && (
+          <>
+            <dt>{t("poolCapacity")}</dt>
+            <dd>
+              <bdi dir="ltr">{value.sticky_capacity ?? 131072}</bdi>
+            </dd>
+          </>
+        )}
         <dt>{t("strategy")}</dt>
-        <dd>{t(value.strategy)}</dd>
+        <dd>{policyLabel(value, t)}</dd>
         {value.engine === "haproxy" && (
           <>
             <dt>{t("healthProbe")}</dt>

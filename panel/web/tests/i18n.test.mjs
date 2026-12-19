@@ -30,7 +30,7 @@ test("each message key lives in exactly one feature module", () => {
   const index = readFileSync(new URL("index.ts", folder), "utf8");
   for (const { name } of modules) {
     const id = name.replace(".ts", "");
-    assert.match(index, new RegExp(`from "./${id}"`));
+    assert.match(index, new RegExp(`from "./${id}.ts"`));
     assert.match(
       index,
       new RegExp(`^  \\.\\.\\.${id},$`, "m"),

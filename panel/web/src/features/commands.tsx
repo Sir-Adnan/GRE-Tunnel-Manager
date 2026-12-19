@@ -1,6 +1,12 @@
+import { connectionTerms } from "@/lib/command-search";
 import { useMemo } from "react";
 import {
   Activity,
+  Bell,
+  HeartPulse,
+  Layers3,
+  Server,
+  ArrowUpCircle,
   Code2,
   Compass,
   CopyPlus,
@@ -35,6 +41,7 @@ const createEngines = ["haproxy", "realm", "nftables", "iptables"];
 
 /** Everything the command palette can do, in the viewer's language. */
 export function usePanelCommands({
+  enabled,
   t,
   inventory,
   preferences,
@@ -46,6 +53,7 @@ export function usePanelCommands({
   run,
   refresh,
 }: {
+  enabled: boolean;
   t: (key: string) => string;
   inventory?: Inventory;
   preferences: Preferences;
@@ -58,6 +66,7 @@ export function usePanelCommands({
   refresh: () => void;
 }): Command[] {
   return useMemo(() => {
+    if (!enabled) return [];
     const go = t("commandGo"),
       create = t("commandCreate"),
       look = t("appearance"),
@@ -71,13 +80,63 @@ export function usePanelCommands({
         icon: <Icon />,
         run: () => navigate(id),
       })),
+      ...(
+        [
+          [
+            "health",
+            "insights",
+            "pulseTab",
+            HeartPulse,
+            "pulse insights capacity snat conntrack نبض ظرفیت",
+          ],
+          [
+            "health",
+            "outages",
+            "healthOutagesTab",
+            Activity,
+            "outages downtime قطعی",
+          ],
+          [
+            "health",
+            "server",
+            "healthServerTab",
+            Server,
+            "server pressure cpu ram فشار سرور",
+          ],
+          [
+            "settings",
+            "notifications",
+            "settingsNotifications",
+            Bell,
+            "notifications alerts telegram اعلان تلگرام",
+          ],
+          [
+            "settings",
+            "updates",
+            "settingsUpdates",
+            ArrowUpCircle,
+            "updates upgrade نسخه بروزرسانی",
+          ],
+        ] as const
+      ).map(([page, tab, title, Icon, keywords]) => ({
+        id: "go-" + page + "-" + tab,
+        group: go,
+        label: t(title),
+        hint: t(page),
+        keywords: keywords + " " + page + " " + t(page),
+        icon: <Icon />,
+        run: () => navigate(page, { tab }),
+      })),
       ...engineFilters
         .filter((id) => id !== "all")
         .map((id) => ({
           id: `filter-${id}`,
           group: go,
           label: `${t("connections")} · ${id === "kernel" ? t("forwarding") : engineName(id)}`,
-          keywords: `${id} filter nftables iptables`,
+          keywords:
+            id === "kernel"
+              ? "kernel filter nftables iptables"
+              : id + " filter",
           icon: <Route />,
           run: () => navigate("connections", { engine: id }),
         })),
@@ -194,15 +253,34 @@ export function usePanelCommands({
         run: refresh,
       },
     ];
+    if (inventory?.capabilities.some((c) => c.destination_groups))
+      commands.push({
+        id: "destination-groups",
+        group: go,
+        label: t("dgTitle"),
+        hint: saved,
+        icon: <Layers3 />,
+        keywords:
+          "destination groups shared nftables drain گروه مقصد مشترک تخلیه",
+        run: () => navigate("connections", { groups: "1" }),
+      });
     for (const c of inventory?.connections || [])
       commands.push({
         id: `connection-${c.id}`,
         group: saved,
-        label: c.name,
-        keywords: `${c.id} ${c.engine} ${c.ports} ${c.targets.map((x) => x.ip).join(" ")}`,
-        hint: `${engineName(c.engine)} · ${c.ports}`,
+        label: c.name || c.id,
+        keywords: connectionTerms(c),
+        connection: c,
+        hint: [
+          engineName(c.engine),
+          c.protocol.toUpperCase(),
+          c.ports,
+          c.destination_group,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         icon: <Route />,
-        children: connectionCommands(c),
+        children: () => connectionCommands(c),
       });
     return commands;
 
@@ -217,6 +295,13 @@ export function usePanelCommands({
           label: t("connectionDetails"),
           icon: <Info />,
           run: () => open({ connection: c.id }),
+        },
+        {
+          id: "destinations",
+          label: t("destinations"),
+          icon: <Layers3 />,
+          keywords: "destinations targets snat pool مقصد",
+          run: () => open({ connection: c.id, detail: "destinations" }),
         },
         {
           id: "check",
@@ -264,6 +349,7 @@ export function usePanelCommands({
       ].map((command) => ({ ...command, group }));
     }
   }, [
+    enabled,
     t,
     inventory,
     preferences,

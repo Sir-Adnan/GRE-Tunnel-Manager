@@ -26,6 +26,12 @@ export function MethodSection({
 }) {
   const t = useT();
   const { value, start, changeEngine } = draft;
+  if (value.destination_group)
+    return (
+      <p className="field-hint">
+        {t("dgLocked")} · <bdi>{value.destination_group}</bdi> · nftables
+      </p>
+    );
   const available = inventory.capabilities.filter(
     (cap) => !engines || engines.includes(cap.id),
   );

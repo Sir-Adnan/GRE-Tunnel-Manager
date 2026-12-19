@@ -84,16 +84,28 @@ gtm_return_family_marks() {
 # single address masquerade stays (it follows DHCP changes by itself).
 # Sets GTM_SNAT_SRC[target]=source. Route lookups send no packets.
 gtm_snat_detect() {
-    local line target route iface src
+    local line target route iface src mode=${1:-strict} i
     local -a targets=()
-    local -A counts=()
+    local -A counts=() pool_routes=() pool_devices=()
     declare -gA GTM_SNAT_SRC=()
-    command -v ip >/dev/null 2>&1 || return 0
     for line in ${GTM_RECORDS[@]+"${GTM_RECORDS[@]}"}; do
         gtm_record_validate "$line" || return 1
-        [[ $R_ENABLED == 1 && $R_SNAT == masquerade && $R_BIND != *:* ]] || continue
+        [[ $R_ENABLED == 1 && $R_SNAT != preserve && $R_BIND != *:* ]] || continue
         [[ $R_ENGINE == iptables || $R_ENGINE == nftables ]] || continue
         gtm_resolve_targets 2>/dev/null || continue
+        if [[ $R_SNAT == pool:* ]]; then
+            # Pool availability participates in address drift detection, even
+            # on a host with no DNS records or pinned masquerade addresses.
+            if gtm_pool_check; then
+                GTM_SNAT_SRC[pool:$R_ID]=ready
+            elif [[ $mode == strict ]]; then
+                gtm_error "SNAT pool requires local IPv4 addresses on the outgoing interface of every destination ($R_ID)."
+                return 1
+            else
+                GTM_SNAT_SRC[pool:$R_ID]=missing
+            fi
+            continue
+        fi
         IFS=, read -r -a targets <<< "$R_TARGETS"
         for target in "${targets[@]}"; do
             gtm_target "$target" || return 1
@@ -108,6 +120,18 @@ gtm_snat_detect() {
             ((counts[$iface] > 1)) && GTM_SNAT_SRC[$EP_IP]=$src
         done
     done
+    # Both callers give reconciliation a private copy. Keep the ID for
+    # guard ownership, but render no listener, accept or SNAT for this row.
+    if [[ $mode == reconcile ]]; then
+        for i in "${!GTM_RECORDS[@]}"; do
+            line=${GTM_RECORDS[i]}
+            [[ ${GTM_SNAT_SRC[pool:${line%%$'\t'*}]-} == missing ]] || continue
+            gtm_record_validate "$line" || return 1
+            printf 'Warning: SNAT pool unavailable for %s. Skipping this listener until its egress addresses return.\n' "$R_ID" >&2
+            R_ENABLED=0
+            GTM_RECORDS[i]=$(gtm_record_emit) || return 1
+        done
+    fi
     return 0
 }
 
@@ -145,7 +169,7 @@ gtm_snat_drift() {
     local file saved='' current
     file=$(gtm_snat_file)
     [[ -f $file && ! -L $file ]] && saved=$(< "$file")
-    gtm_snat_detect || return 1
+    gtm_snat_detect drift || return 1
     current=$(gtm_snat_list)
     [[ $current != "$saved" ]]
 }
@@ -184,28 +208,67 @@ gtm_iptables_scope() {
 
 # Runtime-only destination exclusions written by the panel's health failover.
 # The file lives in the run directory, which is cleared at boot, so every
-# destination receives traffic again after a restart. An entry applies only
-# while the record's destination list is exactly the one it was written for,
-# and never removes every destination.
+# administratively active destination returns at boot. Translate old positions
+# by endpoint before intersecting with the saved maintenance policy.
 gtm_exclusions_file() { printf '%s/excluded.tsv' "$GTM_RUN_DIR"; }
+
+# Translate the runtime file's old positions by endpoint, including port range.
+# A weight edit or reordering must neither revive a failed destination nor
+# transfer its exclusion to the endpoint that replaced it.
+gtm_excluded_positions() {
+    local saved=$1 list=$2 current=$3 item index
+    local -a old=() positions=() targets=() result=()
+    local -A excluded=()
+    [[ $list =~ ^[0-9]{1,2}(,[0-9]{1,2}){0,31}$ ]] || return 0
+    IFS=, read -r -a old <<< "$saved"
+    IFS=, read -r -a positions <<< "$list"
+    for index in "${positions[@]}"; do
+        index=$((10#$index))
+        ((index > 0 && index <= ${#old[@]})) || return 0
+        item=${old[index-1]}
+        gtm_target "$item" && gtm_key_of "$EP_IP" || return 0
+        excluded["$GTM_KEY/$EP_PORT/$EP_LAST"]=1
+    done
+    ((${#positions[@]} < ${#old[@]})) || return 0
+    IFS=, read -r -a targets <<< "$current"
+    for index in "${!targets[@]}"; do
+        gtm_target "${targets[index]}" && gtm_key_of "$EP_IP" || return 0
+        [[ ! ${excluded["$GTM_KEY/$EP_PORT/$EP_LAST"]+set} ]] || result+=("$((index+1))")
+    done
+    ((${#result[@]} < ${#targets[@]})) || return 0
+    local IFS=,
+    printf '%s' "${result[*]}"
+}
 
 # Sets GTM_ACTIVE to the 0-based indexes of the current record's destinations
 # that receive new flows.
 gtm_active_targets() {
     local count=$1 id saved list index file
-    local -a parts=()
+    local -a parts=() eligible=()
     local -A skip=()
     GTM_ACTIVE=()
     file=$(gtm_exclusions_file)
     if [[ -f $file && ! -L $file ]]; then
         while IFS=$'\t' read -r id saved list; do
-            [[ $id == "$R_ID" && $saved == "$R_TARGETS" ]] || continue
+            [[ $id == "$R_ID" ]] || continue
+            list=$(gtm_excluded_positions "$saved" "$list" "$R_TARGETS")
             IFS=, read -r -a parts <<< "$list"
             for index in "${parts[@]}"; do [[ $index =~ ^[0-9]{1,2}$ ]] && skip[$((10#$index))]=1; done
         done < "$file"
     fi
-    for ((index=1; index<=count; index++)); do [[ ${skip[$index]+set} ]] || GTM_ACTIVE+=("$((index-1))"); done
-    ((${#GTM_ACTIVE[@]})) || for ((index=0; index<count; index++)); do GTM_ACTIVE+=("$index"); done
+    for ((index=1; index<=count; index++)); do
+        [[ -z $R_STATES || ${R_STATES:index-1:1} == a ]] || continue
+        eligible+=("$((index-1))")
+        [[ ${skip[$index]+set} ]] || GTM_ACTIVE+=("$((index-1))")
+    done
+    ((${#GTM_ACTIVE[@]})) || GTM_ACTIVE=("${eligible[@]}")
+    if [[ $R_ROLES == *b* ]]; then
+        local -a primaries=()
+        for index in "${GTM_ACTIVE[@]}"; do
+            [[ ${R_ROLES:index:1} != p ]] || primaries+=("$index")
+        done
+        if ((${#primaries[@]})); then GTM_ACTIVE=("${primaries[@]}"); fi
+    fi
 }
 
 # Docker and UFW set the iptables FORWARD policy to DROP. nftables evaluates
@@ -446,13 +509,29 @@ gtm_nft_dnat() {
     printf ' }'
 }
 
+# An operator pause blocks even previously established DNAT in this forward.
+# Use both conntrack tuples so a different listener or backend port is untouched.
+gtm_nft_pause() {
+    local family=$1 proto=$2 listen=$3 origin=$4 direction iface
+    for direction in original reply; do
+        iface=''
+        if [[ $R_IFACE != any ]]; then
+            iface="iifname \"$R_IFACE\" "
+            [[ $direction == original ]] || iface="oifname \"$R_IFACE\" "
+        fi
+        printf 'add rule inet gre_manager forward %smeta l4proto %s ct status dnat ct direction %s %sct original proto-dst %s ct reply %s saddr %s ct reply proto-src %s counter drop comment "gtm-%s"\n' \
+            "$iface" "$proto" "$direction" "$origin" "$listen" "$family" "$EP_IP" "$EP_PORT" "$R_ID"
+    done
+}
+
 gtm_nft_render() {
+    local map buckets=4096
     local line family number proto target index total offset end entrance origin address mark listen remote source created=0
     local -a targets protocols
-    # One atomic batch replaces only our table. Deleting it (instead of flushing)
-    # also removes balancing chains left by deleted records or removed targets.
-    # Existing flows keep their conntrack NAT mappings.
-    printf 'add table inet gre_manager\ndelete table inet gre_manager\n'
+    local sticky_map='' stale
+    local -A stale_maps=() clean_maps=()
+    declare -gA GTM_PRUNE_MAPS=()
+    gtm_nft_begin "${1:-offline}" || return 1
     for line in "${GTM_RECORDS[@]}"; do
         gtm_record_validate "$line" || return 1
         [[ $R_ENGINE == nftables && $R_ENABLED == 1 ]] || continue
@@ -486,6 +565,11 @@ gtm_nft_render() {
         # Excluded destinations keep their chain (and their established flows)
         # but leave the distribution map until the panel restores them.
         gtm_active_targets "${#targets[@]}"
+        if (( R_STICKY )); then gtm_sticky_map "$family" || return 1; fi
+        map=''
+        if [[ $R_STRATEGY == stable || $R_STRATEGY == stable64 ]] && (( ${#GTM_ACTIVE[@]} > 1 )); then
+            map=$(gtm_affinity_map "$buckets") && [[ -n $map ]] || return 1
+        fi
         total=0; for index in "${GTM_ACTIVE[@]}"; do gtm_target "${targets[$index]}" || return 1; ((total+=EP_WEIGHT)); done
         protocols=("$R_PROTO"); [[ $R_PROTO == both ]] && protocols=(tcp udp)
         for proto in "${protocols[@]}"; do
@@ -493,6 +577,11 @@ gtm_nft_render() {
                 index=0
                 for target in "${targets[@]}"; do
                     gtm_target "$target" || return 1
+                    if (( R_STICKY )); then
+                        gtm_sticky_choice "$family" "$proto" "$index" || return 1
+                        ((index+=1))
+                        continue
+                    fi
                     # The counter sees each flow's first packet only (NAT hook),
                     # so it counts new connections per destination since apply.
                     printf 'add chain inet gre_manager b_%s_%s_%d\n' "$R_ID" "$proto" "$index"
@@ -501,6 +590,7 @@ gtm_nft_render() {
                     ((index+=1))
                 done
             fi
+            if (( R_STICKY )); then gtm_sticky_lookup "$family" "$proto" || return 1; fi
             while read -r address mark; do
                 printf 'add rule inet gre_manager pre %s daddr %s' "$family" "$address"
                 [[ $R_IFACE == any ]] || printf ' iifname "%s"' "$R_IFACE"
@@ -509,12 +599,20 @@ gtm_nft_render() {
             printf 'add rule inet gre_manager pre %s' "$entrance"
             [[ $R_IFACE == any ]] || printf ' iifname "%s"' "$R_IFACE"
             printf ' %s dport %s counter ' "$proto" "$listen"
+            if (( R_STICKY )); then
+                printf 'jump pick_%s_%s comment "gtm-%s"\n' "$R_ID" "$proto" "$R_ID"
+                printf 'add rule inet gre_manager pick_%s_%s ' "$R_ID" "$proto"
+            fi
             if (( ${#targets[@]} == 1 )); then
                 gtm_target "${targets[0]}" || return 1
                 gtm_nft_dnat "$family" "$proto"
+            elif [[ -n $map ]]; then
+                gtm_affinity_rule "$family" "$proto" "$buckets" "$map" || return 1
+            elif (( ${#GTM_ACTIVE[@]} == 1 )) && [[ $R_STRATEGY == stable || $R_STRATEGY == stable64 ]]; then
+                printf 'jump b_%s_%s_%d' "$R_ID" "$proto" "${GTM_ACTIVE[0]}"
             else
                 case $R_STRATEGY in
-                    source) printf 'jhash %s saddr mod %d seed 0 vmap { ' "$family" "$total";;
+                    source) printf 'jhash %s saddr mod %d seed %s vmap { ' "$family" "$total" "$R_HASH_SEED";;
                     roundrobin) printf 'numgen inc mod %d vmap { ' "$total";;
                     *) printf 'numgen random mod %d vmap { ' "$total";;
                 esac
@@ -528,8 +626,16 @@ gtm_nft_render() {
             fi
             printf ' comment "gtm-%s"\n' "$R_ID"
             [[ $proto != tcp ]] || gtm_nft_invalid entrance "$entrance"
-            for target in "${targets[@]}"; do
-                gtm_target "$target" || return 1
+            for index in "${!targets[@]}"; do
+                gtm_target "${targets[index]}" || return 1
+                if (( R_STICKY )); then
+                    remote=$(gtm_span_text "$EP_PORT" "$EP_LAST")
+                    printf 'add rule inet gre_manager post meta l4proto %s %s daddr %s %s dport %s ct status dnat %sct original proto-dst %s counter comment "flow-%s-%s-%d"\n' "$proto" "$family" "$EP_IP" "$proto" "$remote" "$origin" "$listen" "$R_ID" "$proto" "$index"
+                fi
+                if [[ ${R_STATES:index:1} == o ]]; then
+                    gtm_nft_pause "$family" "$proto" "$listen" "$origin"
+                    continue
+                fi
                 remote=$(gtm_span_text "$EP_PORT" "$EP_LAST")
                 if [[ $proto == tcp ]]; then
                     # Match only owned DNAT flows and reduce (never increase) an
@@ -537,10 +643,16 @@ gtm_nft_render() {
                     printf 'add rule inet gre_manager gtm_mss meta l4proto tcp %s daddr %s tcp dport %s ct status dnat ct direction original %sct original proto-dst %s tcp flags & (syn | rst) == syn tcp option maxseg size set rt mtu counter comment "gtm-%s"\n' "$family" "$EP_IP" "$remote" "$origin" "$listen" "$R_ID"
                     gtm_nft_invalid reply "$family" "$remote"
                 fi
-                if [[ $R_SNAT == masquerade ]]; then
-                    printf 'add rule inet gre_manager post meta l4proto %s %s daddr %s %s dport %s ct status dnat %sct original proto-dst %s counter ' "$proto" "$family" "$EP_IP" "$proto" "$remote" "$origin" "$listen"
-                    source=$(gtm_snat_source "$EP_IP")
-                    if [[ -n $source ]]; then printf 'snat ip to %s' "$source"; else printf 'masquerade'; fi
+                if [[ $R_SNAT != preserve ]]; then
+                    printf 'add rule inet gre_manager post '
+                    [[ $R_IFACE == any ]] || printf 'iifname "%s" ' "$R_IFACE"
+                    printf 'meta l4proto %s %s daddr %s %s dport %s ct status dnat %sct original proto-dst %s counter ' "$proto" "$family" "$EP_IP" "$proto" "$remote" "$origin" "$listen"
+                    if [[ $R_SNAT == pool:* ]]; then
+                        gtm_pool_render
+                    else
+                        source=$(gtm_snat_source "$EP_IP")
+                        if [[ -n $source ]]; then printf 'snat ip to %s' "$source"; else printf 'masquerade'; fi
+                    fi
                     printf ' comment "gtm-%s"\n' "$R_ID"
                 fi
                 printf 'add rule inet gre_manager forward meta l4proto %s %s daddr %s %s dport %s ct status dnat %sct original proto-dst %s counter accept comment "gtm-%s"\n' "$proto" "$family" "$EP_IP" "$proto" "$remote" "$origin" "$listen" "$R_ID"
@@ -548,6 +660,7 @@ gtm_nft_render() {
             done
         done
     done
+    for stale in "${!stale_maps[@]}"; do printf 'delete map inet gre_manager %s\n' "$stale"; done
 }
 
 # Deletes only the tracked flows that one kernel forward DNATed to its own
@@ -568,9 +681,19 @@ gtm_flows_ports() {
     done < <(conntrack -L -f "$family" -p "$proto" --reply-src "$EP_IP" 2>/dev/null)
 }
 
+# Browser action. Target 0 means every current literal destination. Keep
+# bounded to a single listener port. Never silently broaden a bad selection.
+gtm_pool_reset() {
+    local id=$1 revision=$2 index=$3 filter=$4
+    gtm_id "$id" && [[ $revision =~ ^[a-f0-9]{64}$ && $index =~ ^([0-9]|[12][0-9]|3[0-2])$ && $filter =~ ^(tcp|udp|both)$ ]] || return 2
+    [[ $index != 0 ]] || index=''
+    gtm_flows_reset "$id" "$index" "$revision" "$filter"
+}
+
 gtm_flows_reset() {
     local id=$1 only=${2:-} line proto target family output count total=0 matched=0 index port
     local -a targets protocols args
+    local revision=${3:-} filter=${4:-} digest
     gtm_id "$id" || { gtm_error 'Invalid connection ID.'; return 2; }
     [[ -z $only || $only =~ ^[0-9]{1,2}(,[0-9]{1,2}){0,31}$ ]] || { gtm_error 'Invalid destination list.'; return 2; }
     gtm_need conntrack || { printf 'Install conntrack (package conntrack) to reset tracked flows.\n' >&2; return 1; }
@@ -583,6 +706,15 @@ gtm_flows_reset() {
         [[ $R_ENABLED == 1 ]] || { gtm_error 'Connection is disabled.'; return 1; }
         family=ipv4; [[ $R_BIND == *:* ]] && family=ipv6
         protocols=("$R_PROTO"); [[ $R_PROTO == both ]] && protocols=(tcp udp)
+        if [[ -n $revision ]]; then
+            digest=$(printf '%s' "$line" | sha256sum) || return 1
+            [[ ${digest:0:64} == "$revision" && $R_FIRST == "$R_LAST" ]] || { gtm_error 'Connection changed or unsupported listener range.'; return 1; }
+            [[ $R_PROTO == both || $filter == "$R_PROTO" ]] || return 2
+            if [[ $filter != both ]]; then protocols=("$filter"); fi
+            IFS=, read -r -a targets <<< "$R_TARGETS"
+            (( ${only:-0} <= ${#targets[@]} )) || return 2
+            for target in "${targets[@]}"; do gtm_target "$target" && (( ! EP_HOST )) || return 2; done
+        fi
         gtm_resolve_targets || { gtm_error 'No resolved destination.'; return 1; }
         IFS=, read -r -a targets <<< "$R_TARGETS"
         for proto in "${protocols[@]}"; do
@@ -597,14 +729,19 @@ gtm_flows_reset() {
                 (( R_LAST == R_FIRST )) || mapfile -t ports < <(gtm_flows_ports "$family" "$proto")
                 for port in "${ports[@]}"; do
                     args=(-D -f "$family" -p "$proto" --orig-port-dst "$port" --reply-src "$EP_IP")
-                    (( EP_LAST > EP_PORT )) || args+=(--reply-port-src "$EP_PORT")
+                    if (( EP_LAST > EP_PORT )); then
+                        args+=(--reply-port-src "$((EP_PORT + port - R_FIRST))")
+                    else
+                        args+=(--reply-port-src "$EP_PORT")
+                    fi
                     gtm_wildcard "$R_BIND" || args+=(--orig-dst "$R_BIND")
+                    [[ -z $revision ]] || args+=(--dst-nat)
                     # conntrack exits non-zero when nothing matched; the count is authoritative.
-                    output=$(conntrack "${args[@]}" 2>&1 >/dev/null) || true
+                    output=$(LC_ALL=C conntrack "${args[@]}" 2>&1 >/dev/null) || true
                     if [[ $output =~ ([0-9]+)\ flow\ entries\ have\ been\ deleted ]]; then
                         count=${BASH_REMATCH[1]}; total=$((total + count))
                     else
-                        gtm_error "conntrack failed: ${output:0:200}"; return 1
+                        gtm_error "Cleared $total before conntrack failed: ${output:0:200}"; return 1
                     fi
                 done
             done
@@ -612,7 +749,8 @@ gtm_flows_reset() {
         break
     done
     ((matched)) || { gtm_error 'Connection not found.'; return 1; }
-    printf 'Cleared %d tracked flow(s) for %s; clients reconnect on their next packet.\n' "$total" "$id"
+    printf 'Cleared %d tracked flow(s) for %s; TCP clients must reconnect.\n' "$total" "$id"
+    if [[ ${GTM_FAILOVER_RECEIPT:-0} == 1 ]]; then printf 'flow-reset\t%d\n' "$total"; fi
 }
 
 # Health failover: replaces one forward's runtime exclusion list ("-" clears it),
@@ -620,6 +758,7 @@ gtm_flows_reset() {
 # destinations so their clients reconnect to a live one. Caller locks.
 gtm_forward_exclude() {
     local id=$1 list=$2 line matched=0 count index saved='' previous='' file tmp previous_targets previous_list
+    local qualifier='' expected=${3:-} normalized='' target rollback GTM_FAILOVER_RECEIPT=1
     local -a parts=() sorted=() fresh=()
     local -A seen=() before=()
     gtm_id "$id" && [[ $list == - || $list =~ ^[0-9]{1,2}(,[0-9]{1,2}){0,31}$ ]] || { gtm_error 'Invalid failover request.'; return 2; }
@@ -633,15 +772,29 @@ gtm_forward_exclude() {
     # Positions refer to the resolved destinations (a DNS name may be several).
     gtm_resolve_targets || { gtm_error 'No resolved destination.'; return 1; }
     saved=$R_TARGETS
+    [[ -z $R_STATES ]] || qualifier=" active"
     IFS=, read -r -a parts <<< "$saved"; count=${#parts[@]}
+    if [[ -n $expected ]]; then
+        for target in "${parts[@]}"; do
+            gtm_target "$target" || return 1
+            normalized+="${normalized:+,}${target%@*}@$EP_WEIGHT"
+        done
+        [[ -z $R_STATES ]] || normalized+="|$R_STATES"
+        [[ $expected == "$normalized" ]] || { gtm_error 'Destinations changed since the probe. Waiting for a fresh check.'; return 1; }
+    fi
     parts=()
     if [[ $list != - ]]; then
         IFS=, read -r -a parts <<< "$list"
         for index in "${parts[@]}"; do
             index=$((10#$index))
             ((index >= 1 && index <= count)) || { gtm_error 'Destination is not part of this connection.'; return 2; }
+            [[ -z $R_STATES || ${R_STATES:index-1:1} == a ]] || { gtm_error 'Destination is under maintenance.'; return 1; }
             [[ ${seen[$index]+set} ]] || { seen[$index]=1; sorted+=("$index"); }
         done
+        if [[ -n $R_STATES ]]; then
+            local active_states=${R_STATES//[do]/}
+            count=${#active_states}
+        fi
         ((${#sorted[@]} < count)) || { gtm_error 'At least one destination must keep receiving traffic.'; return 1; }
         mapfile -t sorted < <(printf '%s\n' "${sorted[@]}" | sort -n)
     fi
@@ -651,34 +804,42 @@ gtm_forward_exclude() {
     if [[ -f $file ]]; then
         while IFS=$'\t' read -r line previous_targets previous_list; do
             if [[ $line == "$id" ]]; then
-                [[ $previous_targets == "$saved" ]] && previous=$previous_list
+                previous=$(gtm_excluded_positions "$previous_targets" "$previous_list" "$saved")
                 continue
             fi
-            gtm_id "$line" && printf '%s\t%s\t%s\n' "$line" "$previous_targets" "$previous_list"
-        done < "$file" > "$tmp"
+            gtm_id "$line" || { rm -f "$tmp"; return 1; }
+            printf '%s\t%s\t%s\n' "$line" "$previous_targets" "$previous_list" || { rm -f "$tmp"; return 1; }
+        done < "$file" > "$tmp" || { rm -f "$tmp"; return 1; }
     fi
-    ((${#sorted[@]} == 0)) || printf '%s\t%s\t%s\n' "$id" "$saved" "$(IFS=,; printf '%s' "${sorted[*]}")" >> "$tmp"
-    chmod 600 "$tmp" && mv "$tmp" "$file" || { rm -f "$tmp"; return 1; }
-    gtm_kernel_apply || return 1
+    ((${#sorted[@]} == 0)) || printf '%s\t%s\t%s\n' "$id" "$saved" "$(IFS=,; printf '%s' "${sorted[*]}")" >> "$tmp" || { rm -f "$tmp"; return 1; }
+    rollback=$(mktemp "$GTM_RUN_DIR/excluded.rollback.XXXXXX") || { rm -f "$tmp"; return 1; }
+    if [[ -f $file ]] && ! cat "$file" > "$rollback"; then rm -f "$tmp" "$rollback"; return 1; fi
+    chmod 600 "$tmp" && mv "$tmp" "$file" || { rm -f "$tmp" "$rollback"; return 1; }
+    if ! gtm_kernel_apply reconcile; then
+        mv "$rollback" "$file" && gtm_kernel_apply || gtm_error 'Failover rollback needs attention.'
+        return 1
+    fi
+    rm -f "$rollback"
     IFS=, read -r -a parts <<< "$previous"
     for index in "${parts[@]}"; do before[$index]=1; done
     for index in "${sorted[@]}"; do [[ ${before[$index]+set} ]] || fresh+=("$index"); done
     if ((${#sorted[@]} == 0)); then
-        printf 'All destinations of %s receive new flows again.\n' "$id"
+        printf 'All%s destinations of %s receive new flows again.\n' "$qualifier" "$id"
     else
         printf 'Destinations %s of %s receive no new flows until they recover.\n' "$(IFS=,; printf '%s' "${sorted[*]}")" "$id"
     fi
     ((${#fresh[@]})) || return 0
     if command -v conntrack >/dev/null 2>&1; then
-        gtm_flows_reset "$id" "$(IFS=,; printf '%s' "${fresh[*]}")" || printf 'Stale flows were kept; they expire with the conntrack timeout.\n'
+        gtm_flows_reset "$id" "$(IFS=,; printf '%s' "${fresh[*]}")" || printf 'Some stale mappings may remain until expiry.\nflow-reset\tpartial\n'
     else
-        printf 'Install conntrack to move existing clients off a dead destination at once.\n'
+        printf 'Install conntrack to clear stale mappings for failed destinations.\nflow-reset\tmissing\n'
     fi
     return 0
 }
 
 gtm_kernel_apply() {
     local line v4=0 v6=0 ipt4=0 ipt6=0 nft=0 file
+    local -a GTM_RECORDS=()
     gtm_load_records && gtm_kernel_dependencies || return 1
     for line in "${GTM_RECORDS[@]}"; do
         gtm_record_validate "$line" || return 1
@@ -689,14 +850,14 @@ gtm_kernel_apply() {
     done
     GTM_RT_ADDRS=(); GTM_RT_RULES=()
     declare -gA GTM_SNAT_SRC=()
-    if (( v4 || v6 )); then gtm_return_routes_detect && gtm_snat_detect || return 1; fi
+    if (( v4 || v6 )); then gtm_return_routes_detect && gtm_snat_detect "${1:-reconcile}" || return 1; fi
     # iptables records, the forward guard of nftables records, and clearing
     # previously owned chains after disabling/deleting records.
     if (( ipt4 )) || gtm_iptables_wanted 4; then gtm_iptables_apply 4 || return 1; fi
     if (( ipt6 )) || gtm_iptables_wanted 6; then gtm_iptables_apply 6 || return 1; fi
-    if (( nft )) || { command -v nft >/dev/null && nft list table inet gre_manager >/dev/null 2>&1; }; then
+    if (( nft )) || { command -v nft >/dev/null && nft -t list table inet gre_manager >/dev/null 2>&1; }; then
         file=$(mktemp "$GTM_RUN_DIR/nft.XXXXXX") || return 1
-        gtm_nft_render > "$file" && nft -c -f "$file" && nft -f "$file" || { rm -f "$file"; return 1; }
+        gtm_nft_apply "$file" || { rm -f "$file"; return 1; }
         rm -f "$file"
     fi
     # Firewall guard rules and UFW openings follow the records (deleted

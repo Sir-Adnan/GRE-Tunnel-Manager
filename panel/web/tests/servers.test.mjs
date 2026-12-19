@@ -12,7 +12,7 @@ const node = (name, extra = {}) => ({
   name,
   local: false,
   status: "online",
-  version: "1.8.1",
+  version: "1.9.0",
   capabilities: ["inventory.read", "connections.pair.v1"],
   inventory: {
     host: {
@@ -27,7 +27,7 @@ const node = (name, extra = {}) => ({
 const row = (n) => ({
   node: n,
   tone: serverTone(n),
-  notes: serverNotes(n, "1.8.1"),
+  notes: serverNotes(n, "1.9.0"),
   load: serverLoad(n),
   links: [],
 });
@@ -61,7 +61,7 @@ test("a server's load is its last report; the panel's own tells its memory", () 
 });
 
 test("notes say what keeps a server from being used", () => {
-  const keys = (n) => serverNotes(n, "1.8.1").map((x) => x.key);
+  const keys = (n) => serverNotes(n, "1.9.0").map((x) => x.key);
   assert.deepEqual(keys(node("a")), []);
   assert.deepEqual(keys(node("a", { version: "1.8.0" })), ["serverOld"]);
   assert.deepEqual(keys(node("a", { capabilities: ["inventory.read"] })), [

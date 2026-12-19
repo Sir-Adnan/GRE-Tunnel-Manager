@@ -60,6 +60,27 @@ func TestBackupAuthenticatedEnvelope(t *testing.T) {
 		t.Fatal("UTF-8 bytes counted as characters")
 	}
 }
+func TestRecoveryNFTPolicy(t *testing.T) {
+	doc := backupFixture(t)
+	cs, _, err := model.ParseState("F000001\tDE\tnftables\tboth\t0.0.0.0\t4902\trandom\t1\tmasquerade\tany\t192.0.2.1:443@2,192.0.2.2:443@3\t6\tstates=aa;roles=pb;ttl=1800")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Connections = cs
+	archive, err := sealBackup(doc, "recovery-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, _, err := prepareRecovery(BackupInput{Archive: archive, Password: "recovery-password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := recoveryPayload(next, strings.Repeat("a", 64)+":0")
+	if err != nil || !strings.Contains(payload, "\trandom\t0\t") || !strings.Contains(payload, "\t6\tstates=aa;roles=pb;ttl=1800") {
+		t.Fatal(err, payload)
+	}
+}
+
 func TestRecoveryMigrationAndPausedPayload(t *testing.T) {
 	doc := backupFixture(t)
 	archive, _ := sealBackup(doc, "recovery-password")

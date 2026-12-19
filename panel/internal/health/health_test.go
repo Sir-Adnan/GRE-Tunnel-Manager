@@ -229,6 +229,41 @@ func TestDisablingClosesOutagesHonestly(t *testing.T) {
 	}
 }
 
+func TestConntrackSampleContinuity(t *testing.T) {
+	const header = "drop unrelated insert_failed early_drop\n"
+	var data string
+	h := &HostSampler{read: func(p string) ([]byte, error) {
+		if p == "/proc/net/stat/nf_conntrack" && data != "" {
+			return []byte(data), nil
+		}
+		return nil, net.ErrClosed
+	}}
+	for i, tc := range []struct {
+		sample              string
+		ready               bool
+		drop, early, failed uint64
+	}{
+		{header + "1 0 2 3", false, 0, 0, 0},
+		{header + "1 0 2 3", true, 0, 0, 0},
+		{header + "a 0 3 4\n1 0 1 2", true, 10, 3, 2},
+		{"", false, 0, 0, 0},
+		{header + "f 0 6 7", false, 0, 0, 0},
+		{header + "0 0 0 0", false, 0, 0, 0},
+		{header + "1 0 1 1", true, 1, 1, 1},
+		{header + "2 0 ? 2", false, 0, 0, 0},
+		{header + "3 0 3 3", false, 0, 0, 0},
+		{"drop insert_failed\n4 4", false, 0, 0, 0},
+		{header + "5 0 5 5", false, 0, 0, 0},
+		{header + "6 0 6", false, 0, 0, 0},
+	} {
+		data = tc.sample
+		s := h.Sample(epoch.Add(time.Duration(i) * time.Minute))
+		if s.ConntrackDeltasReady != tc.ready || s.Drops != tc.drop || s.EarlyDrops != tc.early || s.InsertFailed != tc.failed {
+			t.Fatalf("sample %d: %+v", i, s)
+		}
+	}
+}
+
 func TestHostSamplerDeltasAndHints(t *testing.T) {
 	files := map[string]string{
 		"/proc/sys/net/netfilter/nf_conntrack_count":                   "90000\n",

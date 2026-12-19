@@ -18,6 +18,7 @@ gtm_component_publish() (
     shift
     local -a names=("$@") published=() candidates=()
     local directory="$GTM_CONFIG_DIR/engine-backups"
+    [[ ! -L $directory ]] || return 1
     mkdir -p "$directory" && chmod 700 "$directory" || return 1
     backup=$(mktemp -d "$directory/update.XXXXXX") || return 1
     trap 'for staged in "${candidates[@]}"; do [[ ! -f $staged ]] || rm -f "$staged"; done' EXIT
@@ -31,10 +32,18 @@ gtm_component_publish() (
         install -m 755 "$source/$binary" "$staged" || return 1
         printf '%s\n' "$staged" > "$backup/$binary.staged" || return 1
     done
+    # Check the exact files staged on the executable filesystem. The source
+    # may be a recovery point under a noexec configuration mount.
+    if [[ $* == "frpc frps" ]]; then
+        gtm_frp_preflight "${candidates[0]}" "${candidates[1]}" || return 1
+    fi
     for binary in "${names[@]}"; do
         IFS= read -r staged < "$backup/$binary.staged" || { result=1; break; }
         if mv -f "$staged" "/usr/local/bin/$binary"; then published+=("$binary"); else result=1; break; fi
     done
+    if ((result==0)) && [[ -n ${GTM_PREVIOUS_VERSION:-} ]]; then
+        gtm_engine_record "$backup" "$1" || { gtm_error 'Cannot record engine recovery point.'; result=1; }
+    fi
     if ((result)); then
         for binary in "${published[@]}"; do
             if [[ -f $backup/$binary ]]; then
@@ -48,6 +57,7 @@ gtm_component_publish() (
 
 gtm_component_update() (
     set -o pipefail
+    local GTM_PREVIOUS_VERSION=""
     local component=$1 expected=${2:-} expected_peer=${3:-} actual binary current candidate package_version
     [[ $component =~ ^(iptables|nftables|haproxy|realm|frp|rathole|backhaul|gost)$ ]] && gtm_prepare && gtm_lock || return 1
     trap gtm_unlock EXIT
@@ -79,6 +89,22 @@ gtm_component_update() (
                 [[ $(command -v frps) == /usr/local/bin/frps && $expected_peer =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || return 1
                 actual=$(/usr/local/bin/frps --version) && [[ $actual == "$expected_peer" ]] || { gtm_error 'FRP server binary changed; check versions again.'; return 1; }
             fi
+            if [[ $component != frp || $expected == "$expected_peer" ]]; then GTM_PREVIOUS_VERSION=$expected; fi
             gtm_install_component "$component" update;;
+    esac
+)
+
+# Fixed dry runs only. No caller-provided rule text, certificate or address.
+gtm_component_probe() (
+    set -o pipefail
+    case $1 in
+        nftables)
+            printf '%s\n' 'add table inet gtm_feature_probe' 'add map inet gtm_feature_probe hits { type ipv4_addr : ipv4_addr; flags dynamic,timeout; timeout 60s; size 128; }' | timeout 2 nft --check -f -;;
+        haproxy)
+            printf '%s\n' 'listen probe' '    bind 127.0.0.1:10001' '    mode tcp' '    timeout client 5s' '    timeout connect 5s' '    timeout server 5s' '    balance source' '    hash-type consistent' '    server test 192.0.2.1:443 hash-key addr' | timeout 2 haproxy -c -f /dev/stdin;;
+        frp)
+            printf '%s\n' 'transport.wireProtocol = "v2"' 'metricsServer.addr = "127.0.0.1"' 'metricsServer.port = 9911' | timeout 2 frpc verify -c /dev/stdin &&
+            printf '%s\n' 'metricsServer.addr = "127.0.0.1"' 'metricsServer.port = 9911' | timeout 2 frps verify -c /dev/stdin;;
+        *) return 1;;
     esac
 )

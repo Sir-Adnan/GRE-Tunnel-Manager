@@ -28,7 +28,8 @@ type HealthInput struct {
 	// Owner selects one connection or resource for on-demand reads.
 	Owner string `json:"owner,omitempty"`
 	// Range selects a latency history range (health.LatencyRanges).
-	Range string `json:"range,omitempty"`
+	Range  string `json:"range,omitempty"`
+	Target string `json:"target,omitempty"`
 }
 
 // MaintenanceInput carries one maintenance change. Exactly the fields an
@@ -42,8 +43,10 @@ type MaintenanceInput struct {
 
 type HealthView struct {
 	health.View
-	Timezone string                    `json:"timezone"`
-	Failover map[string]FailoverStatus `json:"failover"`
+	Ports        *portObservation          `json:"port_watch,omitempty"`
+	ConntrackCLI bool                      `json:"conntrack_cli"`
+	Timezone     string                    `json:"timezone"`
+	Failover     map[string]FailoverStatus `json:"failover"`
 }
 
 type MaintenanceView struct {
@@ -86,6 +89,8 @@ type Operations struct {
 	// runDir holds HAProxy stats sockets and the failover exclusion file.
 	runDir   string
 	failover failover
+	ports    portWatch
+	activity pathActivity
 
 	mu          sync.Mutex
 	inventory   Inventory
@@ -191,7 +196,7 @@ func (o *Operations) healthRound(ctx context.Context, m *Manager, now time.Time,
 	if e != nil {
 		return Inventory{}, e
 	}
-	targets := healthTargets(inventory)
+	targets := monitoredTargets(inventory, settings)
 	if ignore := settings.IgnoreSet(); len(ignore) > 0 {
 		kept := targets[:0:0]
 		for _, t := range targets {
@@ -200,6 +205,9 @@ func (o *Operations) healthRound(ctx context.Context, m *Manager, now time.Time,
 			}
 		}
 		targets = kept
+	}
+	if full {
+		o.activity.sample(ctx, m, targets)
 	}
 	probe := targets
 	if !full {
@@ -240,11 +248,16 @@ func (o *Operations) healthRound(ctx context.Context, m *Manager, now time.Time,
 		host.ConntrackCLI = o.conntrackCLI()
 	}
 	before, loads := o.Health.OwnerStates(), o.Health.HighLoads()
+	var previous health.Signals
+	if full {
+		previous = o.Health.Signals()
+	}
 	changed := o.Health.Record(now, targets, results, host)
 	if changed && o.Notify != nil {
 		healthEvents(o.Notify, now, before, o.Health.OwnerStates())
 	}
 	if full && o.Notify != nil {
+		signalEvents(o.Notify, now, previous, o.Health.Signals(), host)
 		loadEvents(o.Notify, now, settings.Load.Minutes, loads, o.Health.HighLoads())
 	}
 	return inventory, o.Health.Flush(now, changed)
@@ -252,7 +265,8 @@ func (o *Operations) healthRound(ctx context.Context, m *Manager, now time.Time,
 
 func (o *Operations) healthView(now time.Time) HealthView {
 	loc := o.Maintenance.Location()
-	return HealthView{View: o.Health.View(now, loc), Timezone: loc.String(), Failover: o.failover.view()}
+	view := o.Health.View(now, loc)
+	return HealthView{View: view, Ports: o.ports.view(view.Settings), Timezone: loc.String(), Failover: o.failover.view(), ConntrackCLI: o.conntrackCLI()}
 }
 
 func (o *Operations) report(now time.Time, input HealthInput, metrics *Metrics) (HealthReport, error) {
@@ -316,10 +330,14 @@ func (o *Operations) execute(now time.Time, r Request, metrics *Metrics) (any, e
 	case "health-report":
 		return o.report(now, r.Health, metrics)
 	case "health-latency":
-		return o.Health.Latency(r.Health.Owner, r.Health.Range, now, o.Maintenance.Location())
+		return o.Health.TargetLatency(r.Health.Owner, r.Health.Target, r.Health.Range, now, o.Maintenance.Location())
 	case "health-configure":
+		prior := o.Health.Settings()
 		if e := o.Health.Configure(now, r.Health.Settings, r.Health.Revision); e != nil {
 			return nil, e
+		}
+		if !r.Health.Settings.Enabled || prior.SNATWatch != r.Health.Settings.SNATWatch {
+			o.ports.reset()
 		}
 		o.Notify.SetQuiet(o.Health.Settings().Quiet)
 		return o.healthView(now), nil

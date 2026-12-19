@@ -8,7 +8,8 @@ import (
 
 type TargetView struct {
 	TargetState
-	Uptime24h *float64 `json:"uptime_24h"`
+	ReturnAfter time.Time `json:"return_after,omitzero"`
+	Uptime24h   *float64  `json:"uptime_24h"`
 	// Loss24h is the share of lost pings (or failed connects) in the last 24
 	// hours; nil for service states and targets without checks.
 	Loss24h *float64 `json:"loss_24h,omitempty"`
@@ -112,7 +113,8 @@ type View struct {
 	Outages  []Outage      `json:"outages"`
 	Host     *HostSnapshot `json:"host,omitempty"`
 	// Load lists what is under sustained load (processor, memory, disk).
-	Load []HighLoad `json:"load"`
+	Signals Signals    `json:"signals"`
+	Load    []HighLoad `json:"load"`
 	// Line is how this server's own connection did over the last hour.
 	Line *LineView `json:"line,omitempty"`
 }
@@ -183,7 +185,7 @@ func (m *Monitor) View(now time.Time, loc *time.Location) View {
 	if loc == nil {
 		loc = time.UTC
 	}
-	v := View{Settings: m.data.Settings, Revision: m.data.Revision, Time: now, Owners: []OwnerView{}, Outages: []Outage{}, Host: m.host, Load: m.load.list()}
+	v := View{Settings: m.data.Settings, Revision: m.data.Revision, Time: now, Owners: []OwnerView{}, Outages: []Outage{}, Host: m.host, Signals: m.signals.current, Load: m.load.list()}
 	byOwner := map[string]*OwnerView{}
 	keys := map[string][]string{}
 	order := []string{}
@@ -196,6 +198,9 @@ func (m *Monitor) View(now time.Time, loc *time.Location) View {
 		}
 		up, total := m.sums([]string{key}, now.Add(-24*time.Hour), now.Add(time.Hour))
 		t := TargetView{TargetState: *st, Uptime24h: ratio(up, total)}
+		if st.Recovery.Held && !st.Recovery.Since.IsZero() {
+			t.ReturnAfter = st.Recovery.Since.Add(st.Recovery.delay(m.data.Settings))
+		}
 		if st.Kind != KindService {
 			t.Loss24h = m.loss(key, now.Add(-24*time.Hour), now.Add(time.Hour))
 		}

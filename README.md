@@ -13,6 +13,8 @@
 
 </div>
 
+**New in v1.9.0** · Preview how an outage affects a pool, drain one destination while existing flows finish, or redistribute new connections. [Release notes](panel/RELEASE.md) · [Upgrade and rollback](docs/INSTALL.md#upgrading-to-v190)
+
 ## Install in one minute
 
 On Debian or Ubuntu:
@@ -44,14 +46,20 @@ All options, updates and removal: **[Installation guide](docs/INSTALL.md)**.
 
 - **Two servers in one form.** Enter the foreign server's IP and your ports: the panel builds the GRE tunnel and the forward through it, and lists what to enter on the other side.
 - **Every method in one place.** iptables and nftables in the kernel, GRE/ip6gre, HAProxy, Realm, FRP, rathole, Backhaul and GOST, on one **Connections** page.
+- **[Tunnel engines](docs/ENGINE-CAPABILITIES.md).** See which connections use an engine, check compatibility and compare upstream releases with available updates. Restore the previous local binary after a recorded upgrade.
+- **Control [ping replies](docs/FIREWALL.md#ping-replies)** by IP family and choose a [scheduled health check](docs/HEALTH-AND-MAINTENANCE.md#scheduled-method-per-forward) for each forward.
 - **See problems before users do.** Health checks with uptime and latency history, a packet-path **Check** for each connection, firewall diagnosis with one-click fixes, alerts by Telegram or webhook.
 - **Safe by design.** Trusted HTTPS that renews itself, two-factor sign-in, automatic revert for risky firewall changes, encrypted backups, and verified updates that roll back on failure.
+- **[Share destinations](docs/USER-GUIDE.md#destination-groups).** Edit one nftables list across several listeners, schedule a drain or copy the list once. Review each affected route before applying.
+- **Check [Health → Pulse](docs/USER-GUIDE.md#reading-the-health-page).** Compare paths within a shared group, open individual charts and review sustained traffic changes, repeated outages and port pressure.
+- **[Simulate destination failures](docs/USER-GUIDE.md#simulate-destination-failures).** Compare source affinity methods and check backup takeover without changing live nftables rules.
+- **Find busy exits.** Compare server load, check nftables traffic by destination and inspect [SNAT port pressure](docs/USER-GUIDE.md#checking-exit-load). Plan for one failed destination and optionally distribute new flows across local IPv4 addresses.
 - **Light on the server.** One prebuilt Go binary and a Bash engine. Traffic stays in the kernel; the panel can stop without touching a tunnel.
-- **Persian and English**, right-to-left and left-to-right, on desktop and phone.
+- **Persian and English** on desktop and mobile. The panel loads the selected language on entry. Use [Search and commands](docs/USER-GUIDE.md#search-and-commands) with **Ctrl/Cmd+K** or the magnifier to find a connection by group, protocol, address or port.
 
 | Method | Best for |
 | --- | --- |
-| **iptables / nftables** | Fast kernel TCP/UDP forwarding, port ranges, load balancing |
+| **iptables / nftables** | Kernel TCP/UDP forwarding, port ranges and [load balancing](docs/USER-GUIDE.md#load-balancing). nftables also supports stable or timed source affinity, drain, backup destinations and [per-destination rates and memory controls](docs/USER-GUIDE.md#checking-exit-load). |
 | **GRE / ip6gre** | A private link between two servers (needs IP protocol 47) |
 | **HAProxy** | TCP relays with health checks, failover and IP affinity |
 | **Realm** | TCP/UDP relays with several destinations |

@@ -161,7 +161,7 @@ exit 0
 GTM_PROC_NET=$GTM_CONFIG_DIR/proc
 nft() {
     case "$*" in
-        'list table inet gre_manager') cat <<'NFT'
+        '-t list table inet gre_manager') cat <<'NFT'
 table inet gre_manager {
 	chain pre {
 		type nat hook prerouting priority dstnat + 5; policy accept;

@@ -11,6 +11,7 @@ The bell in the panel header lists events, newest first, grouped by day, with an
 | A connection goes down / comes back | Health monitoring (owner status changes) | critical / info |
 | A Node stops reporting / reports again | The Controller's Node watcher ([below](#node-offline-notifications)) | warning / info |
 | Failover changes destinations | Health failover for kernel forwards | warning |
+| High conntrack or SNAT use, traffic surge or dip, repeated path outages | [Pulse](HEALTH-AND-MAINTENANCE.md#pulse) full monitoring rounds and optional SNAT watch | warning |
 | The server stays busy / is back to normal | [Server load](HEALTH-AND-MAINTENANCE.md#server-load-warning): CPU, memory or disk above its limit on average | warning / info |
 | Optimization undone automatically / kept | The optimization watch (see [Optimization](OPTIMIZATION.md#automatic-undo)) | warning / info |
 | Maintenance finished / failed | Maintenance runs (dry runs excluded) | info / warning |
@@ -27,6 +28,8 @@ Each event carries its kind, an optional connection name, arguments for a locali
 - Messages leave from this server through its default route; `HTTPS_PROXY` in the broker's environment is honored.
 - Delivery: three attempts (now, after 10 s, after 1 min), 15 s each. At most 20 messages per 10 minutes; the rest stay in the panel and one summary follows. Each event shows Sent, Not delivered or Rate limited.
 - The webhook URL, signing secret and bot token are stored root-only and never returned to the browser; leaving a field empty keeps the stored value, **Forget** removes it. **Send test** delivers a test event at once and reports failures per channel without echoing secrets.
+
+Pulse kinds are selectable separately and start unselected. A new incident adds an event. An ongoing condition does not generate one per check. For ten minutes after a queued or sent alert of the same kind and owner, duplicates stay in the panel. Unstable paths and failover changes also require matching detail. This comparison uses the retained notification list, so clearing or evicting events can end suppression early. Failed deliveries do not silence fresh events. Ordinary outage and recovery deliveries are unaffected. Owner quiet mode still applies.
 
 ### Node offline notifications
 

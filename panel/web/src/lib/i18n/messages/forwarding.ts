@@ -1,8 +1,181 @@
 // Connection editor: steps, port ranges and mapping, domain destinations,
 // health and protection, the route map and drag-and-drop ordering.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const forwarding = {
+  sourcePool: ["SNAT address pool", "استخر آدرس‌های SNAT"],
+  sourcePoolHelp: [
+    "Rotate this server’s source IPv4 for new flows to each destination. The VPN exit seen by sites is unchanged by this setting.",
+    "برای اتصال‌های جدید به هر مقصد، آی‌پی مبدأ این سرور به‌نوبت انتخاب می‌شود. این تنظیم به‌خودی‌خود آی‌پی خروجی VPN را برای سایت‌ها عوض نمی‌کند.",
+  ],
+  sourcePick: [
+    "Select outgoing IPv4 addresses",
+    "آدرس‌های IPv4 خروجی را انتخاب کنید",
+  ],
+  sourceVerify: [
+    "All addresses must belong to the outgoing interface for every destination. Check provider routing and allowlists first.",
+    "همهٔ آدرس‌ها باید روی رابط خروجی تمام مقصدها باشند. ابتدا مسیریابی ارائه‌دهنده و فهرست مجاز مقصدها را بررسی کنید.",
+  ],
+  sourceMissing: ["Missing from inventory", "در فهرست سرور نیست"],
+  engNote_sourceLost: [
+    "Changing engine removes the SNAT pool.",
+    "با تغییر موتور، استخر SNAT حذف می‌شود.",
+  ],
+  poolCapacity: ["Remembered IPs", "ظرفیت حافظهٔ آی‌پی"],
+  poolCapacityHelp: [
+    "A larger limit can use more kernel memory. Changing the limit resets this listener’s saved choices.",
+    "سقف بالاتر می‌تواند حافظهٔ بیشتری از هسته بگیرد. تغییر ظرفیت، انتخاب‌های ذخیره‌شدهٔ این ورودی را پاک می‌کند.",
+  ],
+  poolBind: ["Bind address", "آدرس ورودی"],
+  poolPorts: ["Listen ports", "پورت‌های ورودی"],
+  poolInterface: ["Interface", "رابط شبکه"],
+  poolImpact: ["Impact on this listener", "اثر تغییرات روی این ورودی"],
+  poolTo: ["to", "به"],
+  poolAdded: ["Added", "افزوده می‌شود"],
+  poolRemoved: ["Removed", "حذف می‌شود"],
+  poolReordered: [
+    "The destination order has changed.",
+    "ترتیب مقصدها تغییر کرده است.",
+  ],
+  poolRetain: [
+    "Choices for eligible destinations are kept. Only choices for destinations leaving rotation are removed.",
+    "انتخاب‌های مقصدهای مجاز حفظ می‌شوند. فقط انتخاب‌های مقصدهایی که از مدار خارج می‌شوند پاک خواهند شد.",
+  ],
+  poolReset: [
+    "This change can reset remembered IPs. New connections may get a different exit.",
+    "این تغییر می‌تواند حافظهٔ آی‌پی را پاک کند. اتصال‌های جدید ممکن است خروجی دیگری بگیرند.",
+  ],
+  poolUnchanged: [
+    "No forwarding change detected. Saving an identical rule skips reapply and preserves counters. Health settings are separate.",
+    "تغییری در هدایت ترافیک دیده نشد. ذخیرهٔ قانون یکسان، شمارنده‌ها را حفظ می‌کند و قوانین را دوباره اعمال نمی‌کند. تنظیمات سلامت جداگانه ذخیره می‌شوند.",
+  ],
+  poolDisruptive: [
+    "Some open connections may lose their route. Drain a destination before removing or stopping it.",
+    "ممکن است بعضی اتصال‌های باز قطع شوند. پیش از توقف یا حذف مقصد، آن را در حالت تخلیه بگذارید.",
+  ],
+  poolNewOnly: [
+    "Existing NAT mappings normally continue. Reapplying rules resets their counters and affects the next selections.",
+    "نگاشت‌های فعلی NAT معمولاً ادامه پیدا می‌کنند. اعمال دوباره، شمارنده‌های قوانین را صفر می‌کند و بر انتخاب‌های بعدی اثر می‌گذارد.",
+  ],
+  nftMemory: ["Remember each source IP", "ماندگاری زمان‌دار آی‌پی مبدأ"],
+  nftMemoryHelp: [
+    "The first connection chooses an exit. New connections from that IP share it on this listener.",
+    "اولین اتصال مقصد را انتخاب می‌کند. اتصال‌های جدید از همان آی‌پی روی این ورودی، همان مقصد را می‌گیرند.",
+  ],
+  nftDuration: ["Remember for", "مدت ماندگاری"],
+  nftCustom: ["Custom duration", "زمان دلخواه"],
+  nftCapacity: [
+    "Each rule remembers up to 131072 source IPs by default. When full, new sources can still connect but may use different exits.",
+    "هر قانون به‌صورت پیش‌فرض تا 131072 آی‌پی مبدأ را نگه می‌دارد. اگر حافظه پر شود، مبدأهای جدید همچنان وصل می‌شوند ولی ممکن است خروجی متفاوت بگیرند.",
+  ],
+  nftRenew: [
+    "Each new flow restarts the timer. Failover forgets only destinations leaving rotation. Expiry allows a fresh choice and keeps open flows on their route.",
+    "هر اتصال جدید زمان را از نو شروع می‌کند. در جایگزینی خودکار فقط انتخاب‌های مقصدهای خارج‌شده از مدار پاک می‌شوند. انقضا انتخاب تازه را ممکن می‌کند و مسیر اتصال‌های باز را تغییر نمی‌دهد.",
+  ],
+  nftDays: ["{n} d", "{n} روز"],
+  nftHours: ["{n} h", "{n} ساعت"],
+  nftMinutes: ["{n} min", "{n} دقیقه"],
+  nftSeconds: ["{n} s", "{n} ثانیه"],
+  nftTTLRange: [
+    "Duration in seconds (5–604800)",
+    "زمان به ثانیه (5 تا 604800)",
+  ],
+  nftMakePrimary: ["Make primary", "تعیین به‌عنوان اصلی"],
+  nftMakeBackup: ["Make backup", "تعیین به‌عنوان پشتیبان"],
+  nftResetRoles: ["Make all primary", "همه را اصلی کن"],
+  nftPrimaryRequired: [
+    "Keep at least one primary destination.",
+    "حداقل یک مقصد را اصلی نگه دارید.",
+  ],
+  nftOrderHelp: [
+    "Use ⋯ to assign backups. Moving a destination keeps its role.",
+    "از منوی ⋯ پشتیبان تعیین کنید. با جابه‌جایی مقصد، نقش آن حفظ می‌شود.",
+  ],
+  nftEditHelp: [
+    "Select a destination to edit it. Use the handle or ⋯ to reorder.",
+    "برای ویرایش، روی مقصد بزنید. با دستگیره یا منوی ⋯ ترتیب را عوض کنید.",
+  ],
+  nftBackupHelp: [
+    "Backups take new flows only when no primary is available. Enable automatic failover to respond to outages.",
+    "پشتیبان‌ها فقط وقتی اتصال جدید می‌گیرند که هیچ مقصد اصلی در مدار نباشد. برای واکنش به قطعی، جایگزینی خودکار را روشن کنید.",
+  ],
+  nftAutomatic: [
+    "If all primaries leave rotation, available backups share new flows. The first primary to return takes new flows again.",
+    "اگر همهٔ مقصدهای اصلی از مدار خارج شوند، اتصال‌های جدید بین پشتیبان‌های در دسترس تقسیم می‌شوند. با بازگشت اولین مقصد اصلی، اتصال‌های جدید به آن می‌روند.",
+  ],
+  nftBackupOnly: [
+    "All primaries are under maintenance. New flows go to backups.",
+    "همهٔ مقصدهای اصلی در حال تعمیرند. اتصال‌های جدید به پشتیبان‌ها می‌روند.",
+  ],
+  nftNoSpare: [
+    "All backups are under maintenance. None can take over.",
+    "همهٔ پشتیبان‌ها در حال تعمیرند و امکان جایگزینی ندارند.",
+  ],
+  nftManual: [
+    "Automatic failover is off. An outage alone will not activate backups. You can still drain the primaries manually.",
+    "جایگزینی خودکار خاموش است. با قطعی، پشتیبان فعال نمی‌شود. می‌توانید مقصدهای اصلی را دستی از مدار خارج کنید.",
+  ],
+  stable: ["Stable source IP affinity", "ثبات پایدار آی‌پی مبدأ"],
+  stable64: ["Stable IPv6 affinity (/64)", "ثبات پایدار پیشوند IPv6 (/64)"],
+  stableTitle: [
+    "Keep unaffected sources on their exit",
+    "ثبات مسیر هنگام تغییر مقصدها",
+  ],
+  stableBody: [
+    "Reordering keeps every assignment. Removing an exit only redirects its share of new flows. IPv6 uses the full address.",
+    "با تغییر ترتیب، مسیرها ثابت می‌مانند. با حذف یک مقصد، فقط اتصال‌های جدید مربوط به سهم همان مقصد جابه‌جا می‌شوند. در IPv6 آدرس کامل ملاک است.",
+  ],
+  stablePrefixBody: [
+    "All sources in the same IPv6 /64 share an exit, even after an address change within that prefix. This can group several users.",
+    "همهٔ آدرس‌های یک پیشوند /64 از یک مقصد استفاده می‌کنند، حتی اگر بخش پایانی آدرس تغییر کند. ممکن است چند کاربر یک خروجی داشته باشند.",
+  ],
+  affinityTitle: ["Planned distribution", "توزیع پیش‌بینی‌شده"],
+  affinityChange: [
+    "Hash space changing destination",
+    "سهم مسیرهایی که تغییر می‌کنند",
+  ],
+  affinityIPChange: [
+    "Of all buckets, those changing IP",
+    "سهم کل بخش‌ها با تغییر آی‌پی مقصد",
+  ],
+  affinityPorts: [
+    "The highest configured port weight in each role sets the IP share. Healthy ports split it by weight. Losing one port keeps the same IP while another eligible port remains.",
+    "بیشترین وزن پورت‌های تعریف‌شده در هر نقش، سهم آی‌پی را تعیین می‌کند. پورت‌های سالم این سهم را به نسبت وزن تقسیم می‌کنند. تا وقتی پورت مجاز دیگری باقی بماند، قطع یک پورت آی‌پی را عوض نمی‌کند.",
+  ],
+  affinityScope: [
+    "Based on 4096 buckets for new flows, assuming all active targets are healthy. This does not count users or traffic.",
+    "بر اساس 4096 بخش هش برای اتصال‌های جدید، با فرض سلامت مقصدهای فعال. درصد کاربران یا حجم ترافیک را نشان نمی‌دهد.",
+  ],
+  affinitySwitch: [
+    "Changing the method can send new flows to a different exit while existing ones keep their mapping.",
+    "با تغییر روش، اتصال‌های جدید ممکن است از خروجی دیگری عبور کنند. نگاشت اتصال‌های قبلی حفظ می‌شود.",
+  ],
+  affinityUnavailable: [
+    "The preview needs literal IPs and one valid port mapping per destination.",
+    "برای پیش‌نمایش، آی‌پی مستقیم و یک نگاشت پورت معتبر برای هر مقصد لازم است.",
+  ],
+  affinityShares: ["View each destination’s share", "مشاهدهٔ سهم هر مقصد"],
+  affinityZero: [
+    "A target received no buckets. Increase its weight to give it traffic.",
+    "سهم یک مقصد صفر است. برای دریافت ترافیک وزن آن را بیشتر کنید.",
+  ],
+  targetDrainAction: [
+    "Drain · keep existing flows",
+    "تخلیه و حفظ اتصال‌های باز",
+  ],
+  targetStopAction: ["Block destination traffic", "توقف فوری ترافیک مقصد"],
+  targetResume: ["Return to service", "بازگرداندن به مدار"],
+  targetRestoreAll: ["Activate all destinations", "فعال‌سازی همهٔ مقصدها"],
+  targetDraining: ["Draining", "در حال تخلیه"],
+  targetStopped: ["Paused", "متوقف"],
+  targetDrainHelp: [
+    "Draining keeps existing mappings. New flows skip this destination until you reactivate it.",
+    "در تخلیه، نگاشت اتصال‌های قبلی حفظ می‌شود. تا زمان فعال‌سازی دوباره، اتصال جدید به این مقصد نمی‌رود.",
+  ],
+  targetStopHelp: [
+    "Saving blocks existing traffic to paused destinations too. Clients may need to reconnect.",
+    "با ذخیره، ترافیک اتصال‌های بازِ مقصدهای متوقف هم مسدود می‌شود. ممکن است کاربران مجبور به اتصال مجدد شوند.",
+  ],
   safeRetryFailed: [
     "Automatic revert needs attention. Check the error and retry, or keep the change explicitly.",
     "بازگردانی خودکار نیاز به بررسی دارد. خطا را بررسی و دوباره تلاش کنید، یا تغییر را صریحاً نگه دارید.",
@@ -123,8 +296,8 @@ export const forwarding = {
 
   protectTitle: ["Health and protection", "سلامت و محافظت"],
   protectHelp: [
-    "Checks run from this server in the background; nothing changes in the data path.",
-    "بررسی‌ها از همین سرور در پس‌زمینه انجام می‌شوند؛ مسیر داده تغییری نمی‌کند.",
+    "Choose how this server monitors the connection.",
+    "روش پایش این اتصال را روی سرور تعیین کنید.",
   ],
   protectAdvanced: ["Health settings", "تنظیمات سلامت"],
   protectHealthOff: [
@@ -132,8 +305,8 @@ export const forwarding = {
     "بررسی سلامت روی این سرور خاموش است",
   ],
   protectHealthOffHelp: [
-    "Turn them on to watch this connection: a check every {s} s, down after {n} failures.",
-    "برای پایش این اتصال روشنش کنید: هر {s} ثانیه یک بررسی، و بعد از {n} خطا قطع اعلام می‌شود.",
+    "Enable server health checks to monitor this connection.",
+    "برای پایش این اتصال، بررسی سلامت سرور را روشن کنید.",
   ],
   protectTurnOn: ["Turn on health checks", "روشن کردن بررسی سلامت"],
   protectMonitor: ["Monitor this connection", "پایش این اتصال"],
@@ -147,8 +320,16 @@ export const forwarding = {
   ],
   protectFailover: ["Automatic failover", "جایگزینی خودکار"],
   protectFailoverHelp: [
-    "A dead destination gets no new connections until it recovers",
-    "مقصد از کار افتاده تا وقتی برگردد اتصال جدید نمی‌گیرد",
+    "If a destination fails, new connections go to the remaining healthy destinations.",
+    "اگر مقصدی قطع شود، اتصال‌های جدید به مقصدهای سالم می‌روند.",
+  ],
+  probeInterval: ["Check interval", "فاصلهٔ بررسی"],
+  probeSeconds: ["{s} s", "{s} ثانیه"],
+  probeFailures: ["Failures in a row to remove", "خطای پیاپی تا خروج"],
+  probeSuccesses: ["Passes in a row to restore", "موفقیت پیاپی تا بازگشت"],
+  protectNoConntrack: [
+    "The conntrack tool is missing. New connections can switch, but old mappings must expire on their own.",
+    "ابزار conntrack نصب نیست. اتصال‌های جدید به مقصد سالم می‌روند، اما نگاشت‌های قبلی تا پایان اعتبارشان باقی می‌مانند.",
   ],
   protectFailoverNeeds: [
     "Needs two or more destinations",
@@ -246,6 +427,24 @@ export const forwarding = {
     "How new connections are shared and how often domains are looked up.",
     "اتصال‌های جدید چطور تقسیم شوند و دامنه‌ها هر چند وقت بررسی شوند.",
   ],
+  spreadWeightHelp: [
+    "Weights set relative shares. Actual bandwidth can vary.",
+    "وزن‌ها سهم نسبی مقصدها را تعیین می‌کنند. مصرف پهنای باند می‌تواند متفاوت باشد.",
+  ],
+  spreadFlowTitle: ["Exit IPs may vary", "ممکن است آی‌پی خروجی متفاوت باشد"],
+  spreadFlowBody: [
+    "Each new connection gets its own destination. If the exits have different IPs, two apps on the same VPN can show different addresses.",
+    "مقصد هر اتصال جدید جداگانه انتخاب می‌شود. اگر آی‌پی خروجی سرورها متفاوت باشد، دو برنامه روی یک VPN ممکن است آی‌پی‌های متفاوتی ببینند.",
+  ],
+  spreadSourceTitle: [
+    "Same source IP, same destination",
+    "یک مقصد برای هر آی‌پی مبدأ",
+  ],
+  spreadSourceBody: [
+    "Reconnecting with the same source IP keeps the destination. Changing the active list, its order or weights can redirect new connections.",
+    "با همان آی‌پی مبدأ، پس از اتصال دوباره هم به همان مقصد می‌روید. تغییر فهرست مقصدهای فعال، ترتیب یا وزن آن‌ها می‌تواند مسیر اتصال‌های جدید را عوض کند.",
+  ],
+  spreadUseSource: ["Use source IP affinity", "انتخاب ثبات بر اساس آی‌پی مبدأ"],
   sectionReview: ["Review", "بازبینی"],
   sectionReviewHelp: [
     "One look before saving.",

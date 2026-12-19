@@ -10,7 +10,10 @@ import { useT } from "@/lib/i18n";
 import { isKernel } from "@/lib/kernel-engines";
 import { isHostname, parseSpans } from "@/lib/ports";
 import type { Inventory, Target } from "@/lib/api";
-import { mixedFamilies } from "./checks";
+import { AffinityPreview } from "./AffinityPreview";
+import { PoolRoles } from "./PoolRoles";
+import { MaintenanceNote } from "./Maintenance";
+import { mixedFamilies, singleRemotePorts } from "./checks";
 import { ConnectionAdvanced } from "./ConnectionAdvanced";
 import { DestinationPicks } from "./DestinationPicks";
 import { SpreadSection } from "./SpreadSection";
@@ -113,6 +116,12 @@ export function DestinationsStep({
     draft.addTarget();
   }
   const hosts = value.targets.some((target) => isHostname(target.ip));
+  const maintenance =
+    value.engine === "nftables" &&
+    capability.strategies.includes("stable") &&
+    !hosts;
+  const roles = Boolean(capability.nft_policy && several && !hosts);
+  const active = value.targets.filter((target) => !target.maintenance).length;
   const balancing =
     value.targets.length > 1 || (hosts && policy.mode === "all");
   const portShown = !value.port_mode;
@@ -124,74 +133,137 @@ export function DestinationsStep({
         title={t("stepDestinations")}
         description={t("sectionTargetsHelp")}
       >
-        {value.routing === undefined && (
-          <DestinationPicks
-            inventory={inventory}
-            targets={value.targets}
-            onToggle={toggle}
-          />
-        )}
-        <SortableArea
-          ids={ids}
-          pressToDrag={false}
-          onMove={(next) => move(next.map((id) => Number(id.slice(7))))}
-        >
-          <ol
-            className="target-list"
-            data-several={several || undefined}
-            aria-label={t("destinations")}
-          >
-            {value.targets.map((target, index) => (
-              <TargetRow
-                key={ids[index]}
-                id={ids[index]}
-                index={index}
-                target={target}
-                count={value.targets.length}
-                failover={value.strategy === "failover"}
-                open={isOpen(index)}
-                onOpenChange={(open) => setOpen(index, open)}
-                portShown={portShown}
-                portText={portText}
-                resolved={
-                  isHostname(target.ip) ? resolved[target.ip] : undefined
-                }
-                onResolve={onResolve}
-                onBlurIP={(v) => {
-                  draft.parseCombinedIP(index, v);
-                  onCheck();
-                }}
-                onBlurPort={onCheck}
-                answers={answersOf(target)}
-                onChange={(next) =>
-                  patch(
-                    "targets",
-                    value.targets.map((item, i) => (i === index ? next : item)),
-                  )
-                }
-                onRemove={() => remove(index)}
-              />
+        {value.destination_group ? (
+          <div className="grid gap-2 text-sm">
+            <p>
+              {t("dgLocked")} ·{" "}
+              <bdi className="font-medium">{value.destination_group}</bdi>
+            </p>
+            {value.targets.map((target) => (
+              <div
+                key={target.ip + ":" + target.port}
+                className="flex flex-wrap justify-between gap-2 border-t py-2"
+              >
+                <bdi dir="ltr" className="font-mono text-xs wrap-anywhere">
+                  {target.ip.includes(":") ? "[" + target.ip + "]" : target.ip}:
+                  {target.port}
+                </bdi>
+                <span className="text-xs text-muted-foreground">
+                  {t("weight")} {target.weight}
+                </span>
+              </div>
             ))}
-          </ol>
-        </SortableArea>
-        {mixedFamilies(value) && (
-          <p id="mixed-families" className="field-error" role="alert">
-            {t("mixedFamilies")}
-          </p>
-        )}
-        {value.targets.length > 1 && (
-          <p className="field-hint">{t("targetOrderHelp")}</p>
-        )}
-        {value.targets.length < 32 && value.routing === undefined && (
-          <Button
-            type="button"
-            variant="outline"
-            className="self-start"
-            onClick={add}
-          >
-            <Plus data-icon="inline-start" />
-            {t("addTarget")}
-          </Button>
+          </div>
+        ) : (
+          <>
+            {value.routing === undefined && (
+              <DestinationPicks
+                inventory={inventory}
+                targets={value.targets}
+                onToggle={toggle}
+              />
+            )}
+            <SortableArea
+              ids={ids}
+              pressToDrag={false}
+              onMove={(next) => move(next.map((id) => Number(id.slice(7))))}
+            >
+              <ol
+                className="target-list"
+                data-several={several || undefined}
+                aria-label={t("destinations")}
+              >
+                {value.targets.map((target, index) => (
+                  <TargetRow
+                    key={ids[index]}
+                    id={ids[index]}
+                    index={index}
+                    target={target}
+                    count={value.targets.length}
+                    canMaintain={
+                      maintenance && (active > 1 || Boolean(target.maintenance))
+                    }
+                    roles={roles}
+                    canPause={singleRemotePorts(value)}
+                    failover={value.strategy === "failover"}
+                    open={isOpen(index)}
+                    onOpenChange={(open) => setOpen(index, open)}
+                    portShown={portShown}
+                    portText={portText}
+                    resolved={
+                      isHostname(target.ip) ? resolved[target.ip] : undefined
+                    }
+                    onResolve={onResolve}
+                    onBlurIP={(v) => {
+                      draft.parseCombinedIP(index, v);
+                      onCheck();
+                    }}
+                    onBlurPort={onCheck}
+                    answers={answersOf(target)}
+                    onChange={(next) =>
+                      patch(
+                        "targets",
+                        value.targets.map((item, i) =>
+                          i === index ? next : item,
+                        ),
+                      )
+                    }
+                    onRemove={() => remove(index)}
+                  />
+                ))}
+              </ol>
+            </SortableArea>
+            <PoolRoles
+              value={value}
+              clear={() =>
+                draft.setTargets(
+                  value.targets.map((target) => ({
+                    ...target,
+                    backup: undefined,
+                  })),
+                )
+              }
+            />
+            <MaintenanceNote
+              value={value}
+              restore={() =>
+                draft.setTargets(
+                  value.targets.map((target) => ({
+                    ...target,
+                    maintenance: undefined,
+                    return_at: undefined,
+                  })),
+                )
+              }
+            />
+            {mixedFamilies(value) && (
+              <p id="mixed-families" className="field-error" role="alert">
+                {t("mixedFamilies")}
+              </p>
+            )}
+            {value.targets.length > 1 && (
+              <p className="field-hint">
+                {t(
+                  roles
+                    ? "nftOrderHelp"
+                    : value.strategy === "failover"
+                      ? "targetOrderHelp"
+                      : "nftEditHelp",
+                )}
+              </p>
+            )}
+            {value.targets.length < 32 && value.routing === undefined && (
+              <Button
+                type="button"
+                variant="outline"
+                className="self-start"
+                onClick={add}
+              >
+                <Plus data-icon="inline-start" />
+                {t("addTarget")}
+              </Button>
+            )}
+          </>
         )}
       </FormSection>
       {(hosts || strategyShown) && (
@@ -204,6 +276,7 @@ export function DestinationsStep({
           onPolicy={onPolicy}
         />
       )}
+      <AffinityPreview value={value} before={draft.original} />
       <details className="advanced-block">
         <summary>
           <span className="form-section-icon" aria-hidden>

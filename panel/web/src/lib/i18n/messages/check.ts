@@ -1,6 +1,6 @@
 // Connection check: the live packet path, the check after saving and the
 // source-address and firewall badges on connection cards.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const check = {
   chkTab: ["Check", "بررسی"],

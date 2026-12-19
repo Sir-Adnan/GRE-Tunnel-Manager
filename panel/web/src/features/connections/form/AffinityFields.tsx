@@ -4,8 +4,12 @@ import { HelpTip } from "@/components/help";
 import { useT } from "@/lib/i18n";
 export function AffinityFields({
   options,
+  source,
+  hashKey,
   onChange,
 }: {
+  source: boolean;
+  hashKey: boolean;
   options: Record<string, string>;
   onChange: (o: Record<string, string>) => void;
 }) {
@@ -24,6 +28,20 @@ export function AffinityFields({
         <HelpTip>{t("affinityHelp")}</HelpTip>
       </FieldLegend>
       <FieldGroup>
+        {source && (hashKey || options.hash_key) && (
+          <Choice
+            id="option-hash-key"
+            label={t("engHashKey")}
+            help={t("engHashHelp")}
+            value={options.hash_key || "default"}
+            choices={[
+              { value: "default", label: t("engOrder") },
+              { value: "addr", label: "IP", disabled: !hashKey },
+              { value: "addr-port", label: "IP + Port", disabled: !hashKey },
+            ]}
+            onChange={(v) => set("hash_key", v === "default" ? "" : v)}
+          />
+        )}
         <Choice
           id="option-stick"
           label={t("stick")}

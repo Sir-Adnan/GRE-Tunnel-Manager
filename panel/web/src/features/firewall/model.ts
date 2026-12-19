@@ -10,7 +10,16 @@ export type FirewallAccess = {
   per_ip: number;
   rate: number;
 };
+export type EchoFamily = "4" | "6";
+export type EchoPolicy = {
+  mode: "allow" | "block" | "limit";
+  rate?: number;
+  interface?: string;
+  destination?: string;
+  sources?: string[];
+};
 export type FirewallSettings = {
+  echo?: Partial<Record<EchoFamily, EchoPolicy>>;
   private_ranges: boolean;
   smtp: boolean;
   exceptions: string[];
@@ -32,6 +41,8 @@ export type FirewallPort = {
   ufw: "" | "tagged" | "open" | "closed";
 };
 export type FirewallStatus = {
+  echo_ignore?: Partial<Record<EchoFamily, boolean>>;
+  echo_interfaces?: string[];
   revision: string;
   nft: boolean;
   applied?: boolean;
@@ -131,6 +142,8 @@ export function findings(
 
 export function wantsRules(s: FirewallSettings) {
   return (
+    s.echo?.["4"] !== undefined ||
+    s.echo?.["6"] !== undefined ||
     s.private_ranges ||
     s.smtp ||
     s.access.some((a) => a.mode !== "off" || a.per_ip > 0 || a.rate > 0)
@@ -180,6 +193,18 @@ export function withUFW(
 export function sameSettings(a: FirewallSettings, b: FirewallSettings) {
   const key = (s: FirewallSettings) =>
     JSON.stringify({
+      echo: (["4", "6"] as const).map((f) => {
+        const p = s.echo?.[f];
+        return p
+          ? [
+              p.mode,
+              p.rate || 0,
+              p.interface || "",
+              p.destination || "",
+              [...(p.sources || [])].sort(),
+            ]
+          : null;
+      }),
       p: s.private_ranges,
       m: s.smtp,
       e: [...s.exceptions].sort(),

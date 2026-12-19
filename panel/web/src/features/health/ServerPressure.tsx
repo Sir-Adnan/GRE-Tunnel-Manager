@@ -7,14 +7,15 @@ import {
   Lightbulb,
   TriangleAlert,
 } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HelpTip } from "@/components/help";
+import { MetricStrip } from "@/components/MetricStrip";
 import { routeURL } from "@/lib/navigation";
 import { bitRate, number } from "@/lib/format";
 import { LocaleContext, useT } from "@/lib/i18n";
 import type { HostPressure, ServerLine } from "@/features/operations/types";
+import { EventTotals } from "./EventTotals";
 import { Meter } from "./Indicators";
 import { duration, milliseconds, percent } from "./format";
 
@@ -55,7 +56,13 @@ export function ServerPressure({
     );
   const pct = (v?: number) => (v == null ? "—" : `${number(v, locale, 1)}%`);
   const n = (v?: number) => (v == null ? "—" : number(v, locale));
+  const event = (label: string, count: number) => ({
+    label,
+    value: <bdi dir="ltr">{host.conntrack_deltas_ready ? n(count) : "—"}</bdi>,
+    highlight: host.conntrack_deltas_ready && count > 0,
+  });
   const rate = (bps?: number) => bitRate(bps == null ? bps : bps / 8, locale);
+  const network = host.network;
   const tuning = host.hints.filter(
     (h) => h.startsWith("conntrack") || h === "cpuSoftIRQ",
   );
@@ -85,6 +92,40 @@ export function ServerPressure({
               value={host.conntrack_percent}
               label={t("healthConntrack")}
             />
+            {host.conntrack_percent != null && host.conntrack_percent >= 70 && (
+              <p
+                role="status"
+                className={
+                  host.conntrack_percent >= 90
+                    ? "text-sm text-(--destructive-text)"
+                    : "text-sm text-(--warning-text)"
+                }
+              >
+                {t(
+                  host.conntrack_percent >= 90
+                    ? "capacityCritical"
+                    : "capacityEarlyCT",
+                )}{" "}
+                · {t("capacityFree")}{" "}
+                <bdi dir="ltr">
+                  {host.conntrack_max != null && host.conntrack_count != null
+                    ? n(Math.max(0, host.conntrack_max - host.conntrack_count))
+                    : "—"}
+                </bdi>
+              </p>
+            )}
+            {host.conntrack_deltas_ready &&
+              (host.conntrack_percent ?? 0) >= 90 &&
+              (host.drops > 0 ||
+                host.early_drops > 0 ||
+                host.insert_failed > 0) && (
+                <p
+                  className="text-sm leading-relaxed text-(--warning-text)"
+                  role="status"
+                >
+                  {t("paPressure")}
+                </p>
+              )}
             <dl className="flex flex-col gap-2">
               <Row
                 label={t("healthBuckets")}
@@ -99,11 +140,24 @@ export function ServerPressure({
                     : duration(host.tcp_established_timeout, locale)
                 }
               />
-              <Row
-                label={`${t("healthDrops")} (${t("healthSinceLast")})`}
-                value={n(host.drops + host.early_drops + host.insert_failed)}
-              />
             </dl>
+            <div className="space-y-2">
+              <p className="text-xs font-medium">{t("healthSinceLast")}</p>
+              <MetricStrip
+                label={t("healthSinceLast")}
+                items={[
+                  event(t("healthPacketDrops"), host.drops),
+                  event(t("healthEarlyDrops"), host.early_drops),
+                  event(t("healthInsertFailed"), host.insert_failed),
+                ]}
+              />
+              {!host.conntrack_deltas_ready && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t("healthDeltasUnavailable")}
+                </p>
+              )}
+            </div>
+            {host.conntrack_cli && <EventTotals />}
           </CardContent>
         </Card>
         <Card>
@@ -140,6 +194,36 @@ export function ServerPressure({
                 />
               </div>
             ))}
+            {network && (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  {t("capacityQueue")}
+                  <HelpTip>{t("capacityQueueHelp")}</HelpTip>
+                </div>
+                <MetricStrip
+                  label={t("capacityQueue")}
+                  items={[
+                    {
+                      label:
+                        network.core == null
+                          ? t("capacityCore")
+                          : t("capacityCore") + " " + network.core,
+                      value: <bdi dir="ltr">{pct(network.peak_softirq)}</bdi>,
+                      highlight: (network.peak_softirq ?? 0) >= 60,
+                    },
+                    {
+                      label: t("capacityDrop"),
+                      value: <bdi dir="ltr">{n(network.dropped)}</bdi>,
+                      highlight: !!network.dropped,
+                    },
+                    {
+                      label: t("capacityBudget"),
+                      value: <bdi dir="ltr">{n(network.squeezed)}</bdi>,
+                    },
+                  ]}
+                />
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -183,12 +267,6 @@ export function ServerPressure({
             </dl>
           </CardContent>
         </Card>
-      )}
-      {!host.conntrack_cli && (
-        <Alert>
-          <TriangleAlert />
-          <AlertDescription>{t("healthConntrackCliMissing")}</AlertDescription>
-        </Alert>
       )}
       <Card>
         <CardHeader>

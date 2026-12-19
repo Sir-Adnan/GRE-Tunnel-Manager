@@ -40,6 +40,21 @@ class FirewallTests(unittest.TestCase):
                 (folder/'connections.tsv').write_text('\n'.join(rows)+'\n', newline='\n')
             return bash(paths(folder)+STUBS+code)
 
+    def test_echo_filters_and_revert(self):
+        result = self.run_in(r"""
+for bad in $'4\tallow\t0\t-\t-\t-' $'6\tallow\t0\t-\t-\t192.0.2.1' $'4\tlimit\t0\t-\t-\t-' $'4\tlimit\t1001\t-\t-\t-' $'6\tblock\t0\tbad"\t-\t-' $'4\tblock\t0\t-\t::1\t-' $'4\tblock\t0\t-\t-\t-\textra'; do
+    if gtm_guard_line_valid $'echo\t'"$bad"; then exit 20; fi
+done
+gtm_guard_change 60 <<< $'none\necho\t4\tallow\t0\teth0\t192.0.2.1\t192.0.2.2,198.51.100.0/24\necho\t6\tlimit\t8\t-\t-\t-' || exit 21
+gtm_guard_load && gtm_guard_wanted || exit 22
+rules=$(gtm_guard_render)
+[[ $rules == *'icmp type echo-request ip saddr != @echo4'* && $rules == *'icmpv6 type echo-request limit rate over 8/second'* ]] || exit 23
+[[ $rules != *'hook forward'* && $rules != *'hook output'* ]] || exit 24
+gtm_guard_restore_prev && gtm_guard_load || exit 25
+if gtm_guard_wanted; then exit 26; fi
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_cidrs_and_settings_validate(self):
         result = self.run_in(r'''
 for ok in 203.0.113.0/24 203.0.113.7 2001:db8::/32 2001:db8::1 10.0.0.0/8 2001:db8:8000::/33; do gtm_guard_cidr "$ok" || { echo "rejected $ok"; exit 9; }; done

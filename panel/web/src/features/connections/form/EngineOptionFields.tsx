@@ -24,6 +24,7 @@ const specializedHA = new Set([
   "check_host",
   "check_status",
   "stick",
+  "hash_key",
   "stick_size",
   "stick_expire",
 ]);

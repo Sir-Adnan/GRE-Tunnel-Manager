@@ -12,13 +12,9 @@ import type {
 } from "@/features/operations/types";
 import { StatusPill, Sparkline, UptimeBars } from "./Indicators";
 import { DiagnoseDialog } from "@/features/diagnose/DiagnoseDialog";
-import {
-  FailoverNotice,
-  FlowDistribution,
-  MTUTest,
-  QualityTest,
-} from "./TunnelTools";
+import { FailoverNotice, MTUTest, QualityTest } from "./TunnelTools";
 import type { FarSideCheck } from "./farSide";
+import { FlowDistribution } from "./FlowDistribution";
 import { LatencyHistory } from "./LatencyHistory";
 import { DailyPattern } from "./DailyPattern";
 import { QualityFigures, QualityPill } from "./QualityPill";
@@ -27,7 +23,17 @@ import { barTime, type HealthSpan } from "./timeline";
 import { useFlip } from "@/lib/use-flip";
 import { dayLabel, milliseconds, percent, stamp, uptimeTone } from "./format";
 
+const activityKeys = {
+  both: "probeBoth",
+  one: "probeOne",
+  idle: "probeIdle",
+  unknown: "probeUnknown",
+} as const;
 const kindKey = {
+  tls: "probeTLS",
+  http: "probeHTTP",
+  https: "probeHTTPS",
+  passive: "probePassive",
   tcp: "healthKindTcp",
   icmp: "healthKindIcmp",
   service: "healthKindService",
@@ -103,6 +109,13 @@ function Targets({
           />
         </div>
       )}
+      {owner.engine === "gre" &&
+        owner.targets.some((t) => t.kind === "service" && t.status === "up") &&
+        owner.targets.some((t) => t.kind === "icmp" && t.status === "down") && (
+          <p className="rounded-lg bg-muted p-3 text-xs leading-6">
+            {t("greEchoMissing")}
+          </p>
+        )}
       <FailoverNotice
         status={failover}
         endpoints={endpoints}
@@ -123,7 +136,27 @@ function Targets({
           <li key={target.key}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <StatusPill status={target.status} />
+              {target.recovery?.held && (
+                <span className="failover-chip">
+                  {target.return_after
+                    ? t("healthReturnAfter").replace(
+                        "{t}",
+                        stamp(target.return_after, locale, timezone),
+                      )
+                    : t("healthWaitProbe")}
+                </span>
+              )}
               <Badge variant="outline">{t(kindKey[target.kind])}</Badge>
+              {target.activity && (
+                <Badge variant="secondary">
+                  {t(activityKeys[target.activity])}
+                </Badge>
+              )}
+              {target.server_name && (
+                <bdi className="truncate text-caption" dir="ltr">
+                  {target.server_name}
+                </bdi>
+              )}
               <code className="truncate text-xs" dir="ltr">
                 {endpoint(target)}
               </code>
@@ -186,8 +219,8 @@ function Targets({
           </li>
         ))}
       </ul>
-      {owner.engine === "nftables" && endpoints.length > 1 && (
-        <FlowDistribution owner={owner.owner} endpoints={endpoints} />
+      {owner.engine === "nftables" && (
+        <FlowDistribution key={owner.owner} owner={owner.owner} />
       )}
       {owner.engine === "gre" && <QualityTest owner={owner.owner} />}
       {owner.engine === "gre" && <MTUTest owner={owner.owner} />}

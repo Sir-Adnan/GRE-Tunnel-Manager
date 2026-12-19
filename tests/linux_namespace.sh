@@ -34,7 +34,7 @@ gtm_nft_render > "$test_dir/rules.nft"
 nft -c -f "$test_dir/rules.nft"
 nft -f "$test_dir/rules.nft"
 # Weighted incremental and stable source-IP selectors, accepted by the kernel.
-for selector in roundrobin source; do
+for selector in roundrobin source stable stable64; do
     GTM_RECORDS=("${GTM_RECORDS[0]/$'\trandom\t'/$'\t'${selector}$'\t'}")
     gtm_nft_render > "$test_dir/rules.nft"
     nft -c -f "$test_dir/rules.nft"
@@ -235,6 +235,260 @@ if command -v ip6tables-restore >/dev/null; then
     GTM_RECORDS=()
     gtm_iptables_apply 6
 fi
+# Per-protocol SNAT pools. Only sources assigned to the actual egress
+# device are accepted. A failed preflight leaves working routes in place.
+ip addr add 203.0.113.9/24 dev tm_out
+pool_row=$'F000025\tPool\tnftables\tboth\t192.0.2.10\t28469\tsingle\t1\tpool:203.0.113.1,203.0.113.9\ttm_in\t203.0.113.20:28001@1\t1'
+GTM_RECORDS=("$pool_row")
+gtm_preflight
+gtm_nft_render live > "$test_dir/pool.nft"
+nft -f "$test_dir/pool.nft"
+GTM_RECORDS=("${pool_row/203.0.113.9/192.0.2.10}")
+if gtm_preflight; then exit 1; fi
+for i in 1 2 3 4; do
+    nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28469 both
+done
+if command -v conntrack >/dev/null; then
+    for proto in tcp udp; do
+        tracked=$(conntrack -L -p "$proto" --orig-port-dst 28469 2>/dev/null)
+        for source in 203.0.113.1 203.0.113.9; do
+            [[ $tracked == *"dst=$source "* ]] || exit 1
+        done
+    done
+fi
+ip addr del 203.0.113.9/24 dev tm_out
+echo "PASS: nftables SNAT pool egress validation and TCP/UDP replies"
+# Regression: a missing address during boot must not suppress other listeners.
+(
+    GTM_STATE=$test_dir/missing-pool.tsv
+    healthy=$'F000027\tOther\tnftables\tboth\t192.0.2.10\t28474\troundrobin\t1\tmasquerade\ttm_in\t203.0.113.20:28001@1,203.0.113.21:28001@1\t1'
+    printf '%s\n%s\n' "$pool_row" "$healthy" > "$GTM_STATE"
+    gtm_load_records
+    if gtm_preflight; then exit 1; fi
+    gtm_kernel_apply 2>"$test_dir/pool.log"
+    grep -Eq 'Warning: .*F000025' "$test_dir/pool.log"
+    rules=$(nft -t list table inet gre_manager)
+    [[ $rules == *gtm-F000027* && $rules != *gtm-F000025* ]]
+    gtm_forward_exclude F000027 2
+    nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28474 both
+    if gtm_snat_drift; then exit 1; fi
+    ip addr add 203.0.113.9/24 dev tm_out
+    gtm_snat_drift
+    gtm_kernel_apply
+    [[ $(nft -t list table inet gre_manager) == *gtm-F000025* ]]
+    ip addr del 203.0.113.9/24 dev tm_out
+    gtm_snat_drift
+    gtm_kernel_apply
+    [[ $(nft -t list table inet gre_manager) != *gtm-F000025* ]]
+    : > "$test_dir/excluded.tsv"
+    echo "PASS: isolated missing SNAT pool during boot, failover and refresh"
+)
+# Timed assignment is shared across protocols.
+memory4=$'F000022\tMemory\tnftables\tboth\t192.0.2.10\t28468\troundrobin\t1\tmasquerade\ttm_in\t203.0.113.20:28001@1,203.0.113.21:28001@1\t6\tstates=aa;roles=pp;ttl=5'
+memory6=$'F000023\tMemory6\tnftables\tboth\t2001:db8:1::10\t28468\trandom\t1\tmasquerade\ttm_in\t[2001:db8:2::20]:28001@1,[2001:db8:2::21]:28001@1\t6\tstates=aa;roles=pb;ttl=60'
+memory_apply() {
+    gtm_nft_apply "$test_dir/memory.nft"
+}
+memory_probe() { nsenter -t "$client_ns" -n python3 tests/packet_probe.py client "$1" 28468 "${2:-both}"; }
+# Regression: only the failed endpoint loses its leases, even across rejoin.
+(
+    GTM_RECORDS=("${memory4/ttl=5/ttl=300}" "$memory6")
+    memory_apply
+    name=$(nft -t list table inet gre_manager | awk '$1=="map" && $2~/^mem_F000022_/ {print $2}')
+    nft "add element inet gre_manager $name { 192.0.2.4 : 203.0.113.20 . 28001, 192.0.2.5 : 203.0.113.21 . 28001 }"
+    printf 'F000022\t203.0.113.20:28001@1,203.0.113.21:28001@1\t2\n' > "$test_dir/excluded.tsv"
+    memory_apply
+    kept=$(nft -nn list map inet gre_manager "$name")
+    [[ $kept == *192.0.2.4* && $kept != *192.0.2.5* ]]
+    : > "$test_dir/excluded.tsv"
+    memory_apply
+    kept=$(nft -nn list map inet gre_manager "$name")
+    [[ $kept == *192.0.2.4* && $kept != *192.0.2.5* ]]
+    # IPv6 has an address-only value and can include an explicit timeout.
+    name6=$(nft -t list table inet gre_manager | awk '$1=="map" && $2~/^mem_F000023_/ {print $2}')
+    memory_probe 2001:db8:1::10 tcp
+    nft "add element inet gre_manager $name6 { 2001:db8:1::5 : 2001:db8:2::21 }"
+    printf 'F000023\t[2001:db8:2::20]:28001@1,[2001:db8:2::21]:28001@1\t1\n' > "$test_dir/excluded.tsv"
+    memory_apply
+    kept=$(nft -nn list map inet gre_manager "$name6")
+    [[ $kept != *2001:db8:1::2* && $kept == *2001:db8:1::5* ]]
+    : > "$test_dir/excluded.tsv"
+    memory_apply
+    kept=$(nft -nn list map inet gre_manager "$name6")
+    [[ $kept != *2001:db8:1::5* ]]
+    echo "PASS: timed memory retains healthy assignments across loss and return"
+)
+GTM_RECORDS=("$memory4" "$memory6")
+memory_apply
+memory_probe 2001:db8:1::10
+memory_probe 192.0.2.10
+sleep 3
+memory_probe 192.0.2.10 udp
+sleep 3
+# A new UDP tuple extended the original TCP choice.
+nft list table inet gre_manager | grep '192.0.2.2 .*expires.*203.0.113.20'
+counts=$(gtm_api forward-counters F000022)
+grep -Fxq $'flows\ttcp\t0\t1' <<< "$counts"
+grep -Fxq $'flows\tudp\t0\t2' <<< "$counts"
+sleep 3
+nsenter -t "$backend_ns" -n ip addr add 203.0.113.21/24 dev tm_backend
+memory_probe 192.0.2.10 tcp
+memory_probe 192.0.2.10 tcp
+# An expired timer advances the rotation exactly once, and the second
+# destination survives a repeat lookup and a rebuild with a renamed rule.
+grep -Fxq $'flows\ttcp\t1\t2' <<< "$(gtm_api forward-counters F000022)"
+swapped=${memory4/203.0.113.20:28001@1,203.0.113.21:28001@1/203.0.113.21:28001@1,203.0.113.20:28001@1}
+GTM_RECORDS=("${swapped/Memory/Renamed}" "$memory6")
+memory_apply
+nft list table inet gre_manager | grep '192.0.2.2 .*expires.*203.0.113.21'
+memory_probe 192.0.2.10 tcp
+grep -Fxq $'flows\ttcp\t0\t1' <<< "$(gtm_api forward-counters F000022)"
+nft list table inet gre_manager | grep '192.0.2.2 .*expires.*203.0.113.21'
+nft list table inet gre_manager | grep '2001:db8:1::2 .*expires.*2001:db8:2::20'
+# Verify counts and clearing in isolation. The saved row must still match.
+(
+    gtm_load_records() { :; }
+    gtm_prepare() { :; }; gtm_lock() { :; }; gtm_unlock() { :; }
+    rev=$(printf '%s' "${GTM_RECORDS[0]}" | sha256sum); rev=${rev:0:64}
+    memory_usage() {
+        local name capacity n
+        IFS=$'\t' read -r name capacity < <(gtm_api memory-info "$@") || return 1
+        n=$(nft -nn list map inet gre_manager "$name" | awk '{n+=gsub(/ expires /,"")} END {print n+0}') || return 1
+        if [[ -n ${GTM_MAP_TEST_BINARY:-} ]]; then
+            GTM_TEST_NFT_MAP=$name GTM_TEST_NFT_COUNT=$n "$GTM_MAP_TEST_BINARY" -test.run '^TestMapCountNamespace$' >&2 || return 1
+        fi
+        printf '%d\t%d\n' "$n" "$capacity"
+    }
+    rev6=$(printf '%s' "$memory6" | sha256sum); rev6=${rev6:0:64}
+    [[ $(memory_usage F000022 "$rev") == $'1\t131072' ]]
+    if gtm_api memory-clear F000022 "$rev6"; then exit 1; fi
+    counters=$(gtm_api forward-counters F000022)
+    grep -q '^epoch' <<< "$counters"
+    printf '%s\n%s\n' "${GTM_RECORDS[0]}" "${GTM_RECORDS[0]}" | gtm_api update | grep -Fxq unchanged
+    [[ $(gtm_api forward-counters F000022) == "$counters" ]]
+    gtm_api memory-clear F000022 "$rev"
+    [[ $(memory_usage F000022 "$rev") == $'0\t131072' ]]
+    [[ $(memory_usage F000023 "$rev6") == $'1\t131072' ]]
+    GTM_RECORDS=("$memory4;cap=8192" "$memory6")
+    memory_apply
+    memory_probe 192.0.2.10 both
+    rev=$(printf '%s' "${GTM_RECORDS[0]}" | sha256sum); rev=${rev:0:64}
+    [[ $(memory_usage F000022 "$rev") == $'1\t8192' ]]
+    if command -v conntrack >/dev/null; then
+        gtm_api forward-active F000022 "$rev" | awk '$1=="active"{n+=$5} END{exit n<1}'
+        if gtm_api pool-reset F000022 "$rev6" 0 udp; then exit 1; fi
+        if gtm_api pool-reset F000022 "$rev" 3 udp; then exit 1; fi
+        gtm_api pool-reset F000022 "$rev" 0 udp | grep -E '^Cleared [1-9]'
+        gtm_api forward-active F000022 "$rev" | awk '$1=="active"{udp+=$7; tcp+=$6} END{exit udp!=0 || tcp<1}'
+        [[ $(memory_usage F000022 "$rev") == $'1\t8192' ]]
+        echo "PASS: revision-bound UDP reset preserved TCP and timed memory"
+    fi
+    echo "PASS: scoped timed map count, resize and clear"
+)
+# A metadata-only group link keeps the timed map and shares endpoints
+# with a stable member. A maintenance window leaves only the second endpoint.
+(
+    group_a=${memory4/$'\t6\t'/$'\t7\t'}$'\tDE'
+    group_b=$'F000026\tSecond\tnftables\ttcp\t192.0.2.10\t28473\tstable\t1\tmasquerade\ttm_in\t203.0.113.20:28001@1,203.0.113.21:28001@1\t7\t-\tDE'
+    GTM_RECORDS=("$memory4" "$memory6")
+    memory_apply
+    memory_probe 192.0.2.10 tcp
+    GTM_RECORDS=("$group_a" "$group_b" "$memory6")
+    memory_apply
+    nft list table inet gre_manager | grep '192.0.2.2 .*expires.*203.0.113.'
+    GTM_RECORDS=("${group_a/states=aa/states=da}@0:1800000000:1800000600" "${group_b/$'\t-\t'/$'\tstates=da\t'}@0:1800000000:1800000600" "$memory6")
+    memory_apply
+    memory_probe 192.0.2.10 tcp
+    nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28473 tcp
+    for member in F000022 F000026; do
+        grep -Fxq $'flows\ttcp\t1\t1' <<< "$(gtm_api forward-counters "$member")"
+    done
+    echo "PASS: shared group, preserved timed assignment and drained destination"
+)
+# Changing the active set invalidates only that listener. A backup is
+# selectable once all primaries are excluded, and retires upon recovery.
+GTM_RECORDS=("${memory4/roles=pp/roles=pb}" "$memory6")
+memory_apply
+memory_probe 192.0.2.10 tcp
+grep -Fxq $'flows\ttcp\t0\t1' <<< "$(gtm_api forward-counters F000022)"
+printf 'F000022\t203.0.113.20:28001@1,203.0.113.21:28001@1\t1\n' > "$test_dir/excluded.tsv"
+memory_apply
+memory_probe 192.0.2.10 tcp
+grep -Fxq $'flows\ttcp\t1\t1' <<< "$(gtm_api forward-counters F000022)"
+: > "$test_dir/excluded.tsv"
+memory_apply
+memory_probe 192.0.2.10 tcp
+grep -Fxq $'flows\ttcp\t0\t1' <<< "$(gtm_api forward-counters F000022)"
+[[ $(nft -t list table inet gre_manager | grep -c 'map mem_') == 2 ]]
+GTM_RECORDS=("${memory4/roles=pp/roles=pb}")
+memory_apply
+[[ $(nft -t list table inet gre_manager | grep -c 'map mem_') == 1 ]]
+# Exercise a full map without generating 131072 clients. The second source
+# must still reach a backend, and the stored first choice must survive.
+gtm_nft_render | sed 's/size 131072/size 1/' | nft -f -
+memory_probe 192.0.2.10 tcp
+nsenter -t "$client_ns" -n ip addr add 192.0.2.3/24 dev tm_client
+nsenter -t "$client_ns" -n python3 - <<'PY'
+import socket
+with socket.create_connection(('192.0.2.10', 28468), timeout=3, source_address=('192.0.2.3', 0)) as sock:
+    sock.sendall(b'\x00\x00\x00\x04full')
+    assert sock.makefile('rb').read(8) == b'tcp:full'
+PY
+nsenter -t "$client_ns" -n ip addr del 192.0.2.3/24 dev tm_client
+nft list table inet gre_manager | grep '192.0.2.2 .*expires.*203.0.113.20'
+if nft list table inet gre_manager | grep -q '192.0.2.3 .*expires'; then exit 1; fi
+printf 'PASS: timed IPv4/IPv6 memory, expiry, refresh, reapply, backup takeover, recovery and map cleanup.\n'
+
+# Real stable maps. Two literal backend addresses share the echo server.
+# Both protocols must choose the same chain, even after a reorder.
+nsenter -t "$backend_ns" -n ip -6 addr add 2001:db8:2::21/64 dev tm_backend nodad
+nsenter -t "$client_ns" -n ip -6 addr add 2001:db8:1::3/64 dev tm_client nodad
+for strategy in stable stable64; do
+    bind=192.0.2.10
+    left=203.0.113.20:28001@1 right=203.0.113.21:28001@1
+    if [[ $strategy == stable64 ]]; then
+        bind=2001:db8:1::10
+        left='[2001:db8:2::20]:28001@1' right='[2001:db8:2::21]:28001@1'
+    fi
+    for order in "$left,$right" "$right,$left"; do
+        GTM_RECORDS=($'F000021\tStable\tnftables\tboth\t'"$bind"$'\t28462\t'"$strategy"$'\t1\tmasquerade\ttm_in\t'"$order"$'\t1')
+        gtm_nft_render > "$test_dir/rules.nft"
+        nft -f "$test_dir/rules.nft"
+        nsenter -t "$client_ns" -n python3 tests/packet_probe.py client "$bind" 28462
+        if [[ $strategy == stable64 ]]; then
+            nsenter -t "$client_ns" -n python3 - <<'PY'
+import socket
+for source in ['2001:db8:1::2','2001:db8:1::3']:
+    with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(3)
+        sock.bind((source,0))
+        sock.sendto(b'check', ('2001:db8:1::10',28462))
+        assert sock.recv(64) == b'udp:check'
+PY
+        fi
+        counts=$(gtm_api forward-counters F000021)
+        awk -F '\t' '$1=="flows" {f+=$4} $1=="bytes" && $3=="saddr" {b+=$6} $1=="bytes" && $3=="daddr" {o+=$6} END {exit !(f>=2 && b>0 && o>0)}' <<< "$counts" || { printf 'Missing counters: %s\n' "$counts" >&2; exit 1; }
+        winner=$(nft -j list table inet gre_manager | python3 -c '
+import json,sys
+hits={r["chain"] for item in json.load(sys.stdin)["nftables"]
+      if (r:=item.get("rule")) and r["chain"].startswith("b_F000021_")
+      and any(x.get("counter",{}).get("packets") for x in r["expr"])}
+assert len(hits)==2 and len({name[-1] for name in hits})==1,hits
+print(hits.pop()[-1])')
+        if [[ $order == "$left,$right" ]]; then previous=$winner; else [[ $winner != "$previous" ]]; fi
+        GTM_RECORDS=("${GTM_RECORDS[0]%$'\t1'}"$'\t6\tstates=aa;roles=pp;ttl=0;seed=4294967295;swap=512')
+        gtm_nft_render > "$test_dir/rotated.nft"
+        grep -q 'seed 4294967295 vmap' "$test_dir/rotated.nft"
+        nft -f "$test_dir/rotated.nft"
+        nsenter -t "$client_ns" -n python3 tests/packet_probe.py client "$bind" 28462
+        echo "PASS: persistent hash seed and partial slot rotation for $strategy"
+    done
+done
+nsenter -t "$backend_ns" -n ip addr del 203.0.113.21/24 dev tm_backend
+nsenter -t "$backend_ns" -n ip -6 addr del 2001:db8:2::21/64 dev tm_backend
+nsenter -t "$client_ns" -n ip -6 addr del 2001:db8:1::3/64 dev tm_client
+printf 'PASS: stable IPv4 and IPv6 /64 keep the same TCP and UDP exit after reorder.\n'
+
 GTM_RECORDS=()
 gtm_nft_render | nft -f -
 sysctl -qw net.ipv6.conf.all.forwarding=0
@@ -313,6 +567,11 @@ time.sleep(30)'
     [[ $(flows 28458) == 2 && $(flows 28459) == 1 ]] || { printf 'Held flows missing: %s/%s\n' "$(flows 28458)" "$(flows 28459)" >&2; exit 1; }
     gtm_kernel_apply >/dev/null
     [[ $(flows 28458) == 2 && $(flows 28459) == 1 ]] || { printf 'Rule refresh dropped established flows\n' >&2; exit 1; }
+    pressure=$(gtm_api snat-pressure F000017)
+    awk -F '\t' '$1=="tcp" && $2=="203.0.113.20" && $3==28001 && $4=="203.0.113.1" && $5>=3 {seen=1} END {exit !seen}' <<< "$pressure" || { printf 'SNAT group missing: %s\n' "$pressure" >&2; exit 1; }
+    [[ $pressure != *192.0.2.2* ]] || exit 1
+    [[ $(gtm_api conntrack-events) == *insert_failed=* ]] || exit 1
+    printf 'PASS: scoped SNAT pressure includes shared translated ports without exposing client IPs.\n'
     result=$(gtm_flows_reset F000017)
     [[ $result == 'Cleared 2 tracked flow(s) for F000017;'* ]] || { printf 'Unexpected reset result: %s\n' "$result" >&2; exit 1; }
     [[ $(flows 28458) == 0 && $(flows 28459) == 1 ]] || { printf 'Flow reset touched other forwards: %s/%s\n' "$(flows 28458)" "$(flows 28459)" >&2; exit 1; }
@@ -341,6 +600,15 @@ result=$(gtm_forward_exclude F000019 2)
 for _ in 1 2 3 4; do nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28460 tcp; done
 packets=$(nft -j list chain inet gre_manager b_F000019_tcp_0 | python3 -c 'import json,sys; print(sum(e["counter"]["packets"] for i in json.load(sys.stdin)["nftables"] if "rule" in i for e in i["rule"]["expr"] if "counter" in e))')
 ((packets >= 4)) || { printf 'Destination counter did not count new connections: %s\n' "$packets" >&2; exit 1; }
+# A reordered and reweighted list must keep the failed endpoint out even
+# before the next probe, and reject a delayed result for the previous order.
+sed -i 's/203.0.113.20:28001@1,203.0.113.20:28009@1/203.0.113.20:28009@2,203.0.113.20:28001@2/' "$GTM_STATE"
+gtm_kernel_apply >/dev/null
+if gtm_forward_exclude F000019 2 '203.0.113.20:28001@1,203.0.113.20:28009@1' 2>/dev/null; then
+    printf 'Accepted stale failover positions\n' >&2; exit 1
+fi
+for _ in 1 2 3 4; do nsenter -t "$client_ns" -n python3 tests/packet_probe.py client 192.0.2.10 28460 tcp; done
+gtm_forward_exclude F000019 1 '203.0.113.20:28009@2,203.0.113.20:28001@2' >/dev/null
 gtm_forward_exclude F000019 - >/dev/null
 [[ ! -s $(gtm_exclusions_file) ]] || { printf 'Exclusion survived the restore\n' >&2; exit 1; }
 failed=0
@@ -350,6 +618,26 @@ for _ in 1 2 3 4; do nsenter -t "$client_ns" -n python3 tests/packet_probe.py cl
 gtm_kernel_apply >/dev/null
 GTM_STATE=$saved_state
 printf 'PASS: failover keeps new connections off an excluded destination; per-destination counters count them.\n'
+
+# Same UDP tuple across three atomic applies. Draining preserves its mapping.
+# A new socket must reach the other (unserved) port. Pause then blocks the
+# held tuple too, and resuming the target restores it without a global reset.
+pool=$'F000020\tMaintenance\tnftables\tboth\t192.0.2.10\t28461\tstable\t1\tmasquerade\ttm_in\t203.0.113.20:28001@1,203.0.113.20:28009@1\t5\tstates='
+GTM_RECORDS=("${pool}ad")
+gtm_nft_render > "$test_dir/rules.nft"
+nft -f "$test_dir/rules.nft"
+nsenter -t "$client_ns" -n python3 tests/maintenance_probe.py "$test_dir" &
+held=$!
+for state in da oa ad; do
+    for _ in {1..120}; do [[ -f $test_dir/ready-$state ]] && break; sleep 0.05; done
+    [[ -f $test_dir/ready-$state ]] || exit 1
+    GTM_RECORDS=("$pool$state")
+    gtm_nft_render > "$test_dir/rules.nft"
+    nft -f "$test_dir/rules.nft"
+    touch "$test_dir/applied-$state"
+done
+wait "$held"
+printf 'PASS: draining keeps established UDP, pause blocks it and resume restores it.\n'
 
 # Real GRE encapsulation using the retained key/address/MTU contracts.
 ip tunnel add gre10 mode gre local 203.0.113.1 remote 203.0.113.20 key 10
@@ -472,6 +760,8 @@ if command -v haproxy >/dev/null; then
     gtm_haproxy_render > "$test_dir/haproxy.conf"
     haproxy -c -f "$test_dir/haproxy.conf"
     haproxy -W -db -f "$test_dir/haproxy.conf" > "$test_dir/haproxy.log" 2>&1 & relay_pid=$!
+    # A refused connection during worker startup is not a failed health check.
+    listening 28443
     # Health checks run every second; a loaded host may need a few rounds.
     for attempt in {1..50}; do
         python3 tests/packet_probe.py client 127.0.0.1 28443 tcp > "$test_dir/http-unready.log" 2>&1 || break
@@ -500,7 +790,14 @@ if command -v haproxy >/dev/null; then
     cat "$test_dir/route.crt" "$test_dir/route.key" > "$test_dir/certificates/test.pem"
     chmod 600 "$test_dir/certificates/test.pem"
     nsenter -t "$backend_ns" -n python3 tests/routing_probe.py serve "$test_dir/route.crt" "$test_dir/route.key" > "$test_dir/routing-server.log" 2>&1 & routing_pid=$!
-    sleep 0.3
+    # HTTPServer may still be resolving its name under load. The last
+    # listener starts only once both HTTP and both TLS sockets have bound.
+    for attempt in {1..100}; do
+        if nsenter -t "$backend_ns" -n ss -Hltn "sport = :28008" | grep -q .; then break; fi
+        kill -0 "$routing_pid" || exit 1
+        sleep .1
+    done
+    nsenter -t "$backend_ns" -n ss -Hltn "sport = :28008" | grep -q . || { echo 'Routing fixture did not start' >&2; exit 1; }
     for routing_mode in http sni https; do
         route_cert=-; route_path=/special; target_a=28005; target_b=28006; request_mode=http
         if [[ $routing_mode == sni ]]; then route_path=-; target_a=28007; target_b=28008; request_mode=https; fi
@@ -675,7 +972,7 @@ if command -v rathole >/dev/null; then
     fi
     kill "$rathole_client_pid"; wait "$rathole_client_pid" || true; rathole_client_pid=''
     RUST_LOG=warn rathole "$test_dir/rathole-client.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
-    sleep 0.7
+    listening 28555
     python3 tests/packet_probe.py client 127.0.0.1 28555 tcp 131072
     python3 tests/packet_probe.py client 127.0.0.1 28555 udp 1200
     kill "$rathole_client_pid" "$rathole_server_pid"; wait "$rathole_client_pid" "$rathole_server_pid" || true
@@ -688,7 +985,7 @@ if command -v rathole >/dev/null; then
     RUST_LOG=warn rathole "$test_dir/rathole-plain-server.toml" > "$test_dir/rathole-server.log" 2>&1 & rathole_server_pid=$!
     sleep 0.2
     RUST_LOG=warn rathole "$test_dir/rathole-plain-client.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
-    sleep 0.7
+    listening 28555
     python3 tests/packet_probe.py client 127.0.0.1 28555 tcp 131072
     python3 tests/packet_probe.py client 127.0.0.1 28555 udp 1200
     kill "$rathole_client_pid" "$rathole_server_pid"; wait "$rathole_client_pid" "$rathole_server_pid" || true
@@ -701,7 +998,7 @@ if command -v rathole >/dev/null; then
         RUST_LOG=warn rathole "$test_dir/rathole-ws-server.toml" > "$test_dir/rathole-server.log" 2>&1 & rathole_server_pid=$!
         sleep 0.3
         RUST_LOG=warn rathole "$test_dir/rathole-ws-client.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
-        sleep 3
+        listening 28555
         python3 tests/packet_probe.py client 127.0.0.1 28555 tcp 131072
         python3 tests/packet_probe.py client 127.0.0.1 28555 udp 1200
         kill "$rathole_client_pid" "$rathole_server_pid"; wait "$rathole_client_pid" "$rathole_server_pid" || true
@@ -738,7 +1035,7 @@ if command -v rathole >/dev/null; then
             RATH_CERT=$(rathole_der x509 "$test_dir/namespace-test.crt.pem")
             gtm_rathole_tls_files "$test_dir" gtm-rathole-destination-namespace-test
             RUST_LOG=warn rathole "$test_dir/rathole-tls-client.toml" > "$test_dir/rathole-client.log" 2>&1 & rathole_client_pid=$!
-            sleep 3
+            listening 28555
             python3 tests/packet_probe.py client 127.0.0.1 28555 tcp 131072
             python3 tests/packet_probe.py client 127.0.0.1 28555 udp 1200
             kill "$rathole_client_pid" "$rathole_server_pid"; wait "$rathole_client_pid" "$rathole_server_pid" || true

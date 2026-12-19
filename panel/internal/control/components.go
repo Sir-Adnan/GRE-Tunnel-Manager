@@ -95,7 +95,7 @@ func compatibility(id, version string) string {
 		}
 		return "unsupported"
 	case "frp":
-		if base == "0.71.1" {
+		if version == pinnedEngines["frp"].version {
 			return "pinned"
 		}
 		return "unverified"

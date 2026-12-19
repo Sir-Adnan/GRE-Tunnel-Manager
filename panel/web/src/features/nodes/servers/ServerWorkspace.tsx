@@ -31,6 +31,7 @@ import {
   serverTone,
   type ServerRow,
 } from "./server-model";
+import { ServerComparison } from "./ServerComparison";
 import { ServerTable } from "./ServerTable";
 
 const sortLabels = {
@@ -208,6 +209,10 @@ export function ServerWorkspace({
                       ]
                     : undefined
                 }
+              />
+              <ServerComparison
+                rows={shown}
+                open={(node) => act("details", node)}
               />
               {shown.length === 0 ? (
                 <Blank

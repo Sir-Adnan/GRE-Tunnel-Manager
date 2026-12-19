@@ -1,5 +1,5 @@
 // Optimization → DNS (suggestion, backup, encryption, answer check), the safe-apply banner and the Port Forward Manager import.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const serverdns = {
   dnsConfiguredServers: ["Configured by this manager", "تنظیم‌شده توسط مدیر"],

@@ -8,6 +8,7 @@ HAProxy Community is an optional local TCP relay. It forwards TCP bytes unchange
 | --- | --- |
 | Destinations | 1–32 IPv4/IPv6 addresses or [domain names](PORTS-AND-DNS.md#domain-destinations), each with its own port and a weight of 1–256 |
 | Balancing | Single, weighted round robin, least connections, consistent source hash, primary with ordered backups |
+| Source hash identity | On HAProxy 3.x choose the original server ID (default), `hash-key addr` for unique IPs, or `hash-key addr-port` for distinct endpoints. Applied to the primary source-hash backend only. Native validation is mandatory. A change can redistribute new connections. |
 | Health checks | Off, TCP connect, or plain HTTP readiness on a separate port; failover requires checks |
 | Timeouts | Connect, client/server inactivity and queue, each on its own |
 | Limits | `maxconn` for the listener and, optionally, per destination; the unit's file-descriptor budget follows it |

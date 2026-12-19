@@ -13,20 +13,22 @@ import (
 
 // HostSnapshot is read from the kernel only; no subprocess is started.
 type HostSnapshot struct {
-	Time               time.Time `json:"time"`
-	ConntrackCount     *uint64   `json:"conntrack_count,omitempty"`
-	ConntrackMax       *uint64   `json:"conntrack_max,omitempty"`
-	ConntrackPercent   *float64  `json:"conntrack_percent,omitempty"`
-	Hashsize           *uint64   `json:"conntrack_buckets,omitempty"`
-	EstablishedTimeout *uint64   `json:"tcp_established_timeout,omitempty"`
+	Network            *NetworkPressure `json:"network,omitempty"`
+	Time               time.Time        `json:"time"`
+	ConntrackCount     *uint64          `json:"conntrack_count,omitempty"`
+	ConntrackMax       *uint64          `json:"conntrack_max,omitempty"`
+	ConntrackPercent   *float64         `json:"conntrack_percent,omitempty"`
+	Hashsize           *uint64          `json:"conntrack_buckets,omitempty"`
+	EstablishedTimeout *uint64          `json:"tcp_established_timeout,omitempty"`
 	// Drops, EarlyDrops and InsertFailed are increases since the previous sample.
-	Drops        uint64   `json:"drops"`
-	EarlyDrops   uint64   `json:"early_drops"`
-	InsertFailed uint64   `json:"insert_failed"`
-	CPU          *float64 `json:"cpu_percent,omitempty"`
-	Steal        *float64 `json:"steal_percent,omitempty"`
-	SoftIRQ      *float64 `json:"softirq_percent,omitempty"`
-	IOWait       *float64 `json:"iowait_percent,omitempty"`
+	ConntrackDeltasReady bool     `json:"conntrack_deltas_ready"`
+	Drops                uint64   `json:"drops"`
+	EarlyDrops           uint64   `json:"early_drops"`
+	InsertFailed         uint64   `json:"insert_failed"`
+	CPU                  *float64 `json:"cpu_percent,omitempty"`
+	Steal                *float64 `json:"steal_percent,omitempty"`
+	SoftIRQ              *float64 `json:"softirq_percent,omitempty"`
+	IOWait               *float64 `json:"iowait_percent,omitempty"`
 	// Memory is the part of memory in use, Disk how full the system disk is.
 	Memory       *float64 `json:"memory_percent,omitempty"`
 	Disk         *float64 `json:"disk_percent,omitempty"`
@@ -51,11 +53,13 @@ type cpuTimes struct {
 
 // HostSampler keeps the previous counters so each sample reports deltas.
 type HostSampler struct {
-	mu    sync.Mutex
-	read  func(string) ([]byte, error)
-	disk  func() *float64
-	cpu   cpuTimes
-	stats map[string]uint64
+	mu     sync.Mutex
+	read   func(string) ([]byte, error)
+	disk   func() *float64
+	cores  map[int]cpuTimes
+	queues []queues
+	cpu    cpuTimes
+	stats  map[string]uint64
 }
 
 func NewHostSampler() *HostSampler { return &HostSampler{read: readSmall, disk: diskShare} }
@@ -97,17 +101,24 @@ func (h *HostSampler) Sample(now time.Time) *HostSnapshot {
 		p := round1(100 * float64(*s.ConntrackCount) / float64(*s.ConntrackMax))
 		s.ConntrackPercent = &p
 	}
+	// A missing sample breaks the interval. Never attribute several rounds
+	// of events to the first check after a gap or counter reset.
+	var next map[string]uint64
 	if data, e := h.read("/proc/net/stat/nf_conntrack"); e == nil {
-		next := conntrackStats(string(data))
-		if h.stats != nil {
-			s.Drops = grow(h.stats["drop"], next["drop"])
-			s.EarlyDrops = grow(h.stats["early_drop"], next["early_drop"])
-			s.InsertFailed = grow(h.stats["insert_failed"], next["insert_failed"])
-		}
-		h.stats = next
+		next = conntrackStats(string(data))
 	}
-	if data, e := h.read("/proc/stat"); e == nil {
-		next := parseCPU(string(data))
+	if next != nil && h.stats != nil && next["drop"] >= h.stats["drop"] &&
+		next["early_drop"] >= h.stats["early_drop"] && next["insert_failed"] >= h.stats["insert_failed"] {
+		s.ConntrackDeltasReady = true
+		s.Drops = next["drop"] - h.stats["drop"]
+		s.EarlyDrops = next["early_drop"] - h.stats["early_drop"]
+		s.InsertFailed = next["insert_failed"] - h.stats["insert_failed"]
+	}
+	h.stats = next
+	raw, err := h.read("/proc/stat")
+	s.Network = h.network(string(raw))
+	if err == nil {
+		next := parseCPU(string(raw))
 		if next.valid && h.cpu.valid && next.total > h.cpu.total {
 			d := float64(next.total - h.cpu.total)
 			share := func(a, b uint64) *float64 {
@@ -127,6 +138,8 @@ func (h *HostSampler) Sample(now time.Time) *HostSnapshot {
 			s.IOWait = share(next.iowait, h.cpu.iowait)
 		}
 		h.cpu = next
+	} else {
+		h.cpu = cpuTimes{}
 	}
 	if data, e := h.read("/proc/meminfo"); e == nil {
 		s.Memory = memoryShare(string(data))
@@ -138,30 +151,32 @@ func (h *HostSampler) Sample(now time.Time) *HostSnapshot {
 	return s
 }
 
-func grow(old, next uint64) uint64 {
-	if next < old {
-		return 0
-	}
-	return next - old
-}
-
 // conntrackStats sums the per-CPU hexadecimal columns named by the header line.
 func conntrackStats(text string) map[string]uint64 {
 	lines := strings.Split(strings.TrimSpace(text), "\n")
-	out := map[string]uint64{}
 	if len(lines) < 2 {
-		return out
+		return nil
 	}
 	names := strings.Fields(lines[0])
+	out := map[string]uint64{}
 	for _, line := range lines[1:] {
-		for i, field := range strings.Fields(line) {
-			if i >= len(names) {
-				break
-			}
-			if v, e := strconv.ParseUint(field, 16, 64); e == nil {
-				out[names[i]] += v
+		fields := strings.Fields(line)
+		if len(fields) != len(names) {
+			return nil
+		}
+		for i, name := range names {
+			switch name {
+			case "drop", "early_drop", "insert_failed":
+				v, err := strconv.ParseUint(fields[i], 16, 64)
+				if err != nil {
+					return nil
+				}
+				out[name] += v
 			}
 		}
+	}
+	if len(out) != 3 {
+		return nil
 	}
 	return out
 }
@@ -205,6 +220,14 @@ func hints(s *HostSnapshot) []string {
 	}
 	if s.Steal != nil && *s.Steal >= 10 {
 		out = append(out, HintSteal)
+	}
+	if n := s.Network; n != nil {
+		if n.Peak != nil && *n.Peak >= 60 {
+			out = append(out, "coreSoftIRQ")
+		}
+		if n.Dropped != nil && *n.Dropped > 0 {
+			out = append(out, "backlogDrops")
+		}
 	}
 	if s.SoftIRQ != nil && *s.SoftIRQ >= 25 {
 		out = append(out, HintSoftIRQ)

@@ -60,6 +60,7 @@ gtm_guard_cidr() {
 gtm_guard_line_valid() {
     local line=$1 kind a b c d e extra cidr count=0
     [[ $line != *$'\r'* && $line != *$'\n'* ]] || return 1
+    if [[ $line == echo$'\t'* ]]; then gtm_echo_valid "$line"; return; fi
     IFS=$'\t' read -r kind a b c d e extra <<< "$line"
     [[ -z $extra ]] || return 1
     case $kind in
@@ -82,7 +83,7 @@ gtm_guard_load() {
     local source=${1:-$GTM_GUARD_FILE} line kind a b c d e
     GTM_GUARD_PRIVATE=0 GTM_GUARD_SMTP=0
     GTM_GUARD_EXCEPT=()
-    declare -gA GTM_GUARD_ACCESS=() GTM_GUARD_UFW=()
+    declare -gA GTM_GUARD_ECHO=() GTM_GUARD_ACCESS=() GTM_GUARD_UFW=()
     [[ -e $source || -L $source ]] || return 0
     [[ -f $source && ! -L $source && -r $source ]] || { gtm_error "Firewall settings are unreadable: $source"; return 1; }
     while IFS= read -r line || [[ -n $line ]]; do
@@ -90,6 +91,7 @@ gtm_guard_load() {
         gtm_guard_line_valid "$line" || { gtm_error "Invalid firewall setting in $source"; return 1; }
         IFS=$'\t' read -r kind a b c d e <<< "$line"
         case $kind in
+            echo) [[ -z ${GTM_GUARD_ECHO[$a]:-} ]] || return 1; GTM_GUARD_ECHO[$a]=$line ;;
             protect) if [[ $a == private ]]; then GTM_GUARD_PRIVATE=$b; else GTM_GUARD_SMTP=$b; fi ;;
             except) GTM_GUARD_EXCEPT+=("$a") ;;
             ufw) GTM_GUARD_UFW[$a]=1 ;;
@@ -106,6 +108,7 @@ gtm_guard_emit() {
     for line in ${GTM_RECORDS[@]+"${GTM_RECORDS[@]}"}; do known[${line%%$'\t'*}]=1; done
     printf '# Traffic Manager firewall v1\n'
     printf 'protect\tprivate\t%s\nprotect\tsmtp\t%s\n' "$GTM_GUARD_PRIVATE" "$GTM_GUARD_SMTP"
+    gtm_echo_emit
     for cidr in ${GTM_GUARD_EXCEPT[@]+"${GTM_GUARD_EXCEPT[@]}"}; do printf 'except\t%s\n' "$cidr"; done
     for id in $(printf '%s\n' "${!GTM_GUARD_ACCESS[@]}" | LC_ALL=C sort); do
         [[ ${known[$id]+set} ]] || continue
@@ -237,6 +240,11 @@ gtm_guard_render() {
             ((perip == 0)) || printf 'add rule inet gtm_guard access %s ct state new add @c_%s { %s saddr ct count over %d } counter drop comment "gtm-%s-conn"\n' "$match" "$id" "$family" "$perip" "$id"
         done
     done
+    if [[ -n ${GTM_GUARD_ECHO[4]:-}${GTM_GUARD_ECHO[6]:-} ]]; then
+        ((created)) || printf 'add table inet gtm_guard\n'
+        created=1
+        gtm_echo_render || return 1
+    fi
     ((GTM_GUARD_PRIVATE || GTM_GUARD_SMTP)) || return 0
     uplinks=$(gtm_guard_uplinks | awk '{printf "%s\"%s\"", (NR > 1 ? ", " : ""), $0}')
     [[ -n $uplinks ]] || { gtm_error 'No default route: abuse protection has no uplink to watch.'; return 0; }
@@ -271,6 +279,7 @@ gtm_guard_render() {
 # Succeeds when the settings ask for any guard rule at all.
 gtm_guard_wanted() {
     local id mode perip rate
+    [[ -n ${GTM_GUARD_ECHO[4]:-}${GTM_GUARD_ECHO[6]:-} ]] && return 0
     ((GTM_GUARD_PRIVATE || GTM_GUARD_SMTP)) && return 0
     for id in "${!GTM_GUARD_ACCESS[@]}"; do
         IFS='|' read -r mode perip rate _ <<< "${GTM_GUARD_ACCESS[$id]}"
@@ -422,6 +431,10 @@ gtm_guard_change() {
     printf '%s\n' ${lines[@]+"${lines[@]}"} > "$candidate" && gtm_guard_load "$candidate" || { rm -f "$candidate"; gtm_unlock; return 1; }
     gtm_guard_allow_check || { rm -f "$candidate"; gtm_unlock; return 1; }
     gtm_guard_emit > "$candidate" && chmod 600 "$candidate" || { rm -f "$candidate"; gtm_unlock; return 1; }
+    # An echo-only policy can be the first change on a server without forwards.
+    if ((10#$seconds == 0)) && [[ -n ${GTM_GUARD_ECHO[4]:-}${GTM_GUARD_ECHO[6]:-} ]]; then
+        gtm_install_runner || { rm -f "$candidate"; gtm_unlock; return 1; }
+    fi
     if ((10#$seconds > 0)) && [[ ! -f $GTM_GUARD_PREV ]]; then
         first=1
         if [[ -f $GTM_GUARD_FILE ]]; then cp -p "$GTM_GUARD_FILE" "$GTM_GUARD_PREV"; else printf '# Traffic Manager firewall v1\n' > "$GTM_GUARD_PREV"; fi || { rm -f "$candidate"; gtm_unlock; return 1; }
@@ -498,6 +511,7 @@ gtm_guard_status() {
     gtm_guard_paths
     gtm_load_records || return 1
     gtm_guard_load || return 1
+    gtm_echo_status
     printf 'revision\t%s\n' "$(gtm_guard_revision)"
     if command -v nft >/dev/null 2>&1; then printf 'nft\tavailable\n'; else printf 'nft\tmissing\n'; fi
     if [[ -f $GTM_GUARD_PREV && -f $GTM_GUARD_DEADLINE ]]; then printf 'pending\t%s\n' "$(head -n 1 "$GTM_GUARD_DEADLINE")"; fi

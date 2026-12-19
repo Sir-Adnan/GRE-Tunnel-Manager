@@ -177,7 +177,7 @@ export function EntranceStep({
           </p>
         )}
         <PortNote engine={value.engine} check={portCheck} />
-        {several && (
+        {several && !value.destination_group && (
           <fieldset className="flex min-w-0 flex-col gap-3">
             <legend className="mb-2 flex items-center gap-1 text-sm font-medium">
               {t("portMapping")}

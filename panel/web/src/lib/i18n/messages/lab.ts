@@ -1,5 +1,5 @@
 // Tunnel Lab: tries methods between this server and its exits and ranks them.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const lab = {
   lab: ["Lab", "آزمایشگاه"],

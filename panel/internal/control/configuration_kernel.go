@@ -19,6 +19,9 @@ var nftNative = regexp.MustCompile(`(?m)^add rule inet gre_manager pre (?:(?:ip|
 // entire regenerated excerpt, including forward/reply/MSS/SNAT companion rules.
 // Submitted firewall text is NEVER passed to nft or iptables directly.
 func importKernelNative(c model.Connection, input string) (model.Connection, error) {
+	if len(c.SNATPool) > 0 {
+		return c, errors.New("use the form or managed JSON for SNAT pools")
+	}
 	if len(c.Targets) != 1 {
 		return c, errors.New("use the form or managed JSON for multiple firewall destinations")
 	}

@@ -1,5 +1,5 @@
 // The server list: what a row says, its filters and its dialogs.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const servers = {
   serverSearch: ["Name or address", "نام یا آدرس"],

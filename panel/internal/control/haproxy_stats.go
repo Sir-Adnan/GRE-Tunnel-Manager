@@ -134,7 +134,7 @@ func (o *Operations) haproxyResults(ctx context.Context, inventory Inventory, ta
 	}
 	for _, t := range targets {
 		servers := stats[t.Owner]
-		if servers == nil || t.Kind != health.KindTCP {
+		if servers == nil || t.Kind != health.KindTCP || t.Method != "" {
 			continue
 		}
 		for _, index := range t.Indexes {

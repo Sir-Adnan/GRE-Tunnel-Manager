@@ -11,6 +11,15 @@ from test_manager import ROOT, bash, record
 
 
 class Phase5ManagementTests(unittest.TestCase):
+    def test_address_hash_keys_are_explicit_and_only_used_for_source(self):
+        for method in ['source', 'roundrobin']:
+            row = record(engine='haproxy', strategy=method, targets='203.0.113.20:443@1,203.0.113.21:443@1', version='2')
+            for key in ['addr', 'addr-port', 'default', 'arbitrary']:
+                result = bash('IFS= read -r row\ngtm_record_validate "$row" && gtm_haproxy_render', row+'\thash_key='+key+'\n')
+                self.assertEqual(result.returncode == 0, key != 'arbitrary', result.stderr)
+                expected = 2 if method == 'source' and key in ['addr', 'addr-port'] else 0
+                self.assertEqual(result.stdout.count(' hash-key '+key), expected)
+
     def test_haproxy_affinity_is_bounded_optional_and_roundtrips(self):
         row = record(engine='haproxy', strategy='roundrobin', targets='203.0.113.20:443@1,203.0.113.21:443@1', version='2')
         result = bash('IFS= read -r row\ngtm_record_validate "$row" || exit 1\n'

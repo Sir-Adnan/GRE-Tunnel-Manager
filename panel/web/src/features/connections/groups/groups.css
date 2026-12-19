@@ -1,0 +1,45 @@
+.dg-dialog .dg-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.875rem;
+  text-align: start;
+  cursor: pointer;
+}
+.dg-member:hover {
+  background: var(--muted);
+}
+.dg-member:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.dg-member[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.dg-member > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.dg-member[aria-pressed="true"] > svg {
+  color: var(--primary-text);
+}
+.dg-dialog input[type="datetime-local"] {
+  min-inline-size: 0;
+  max-width: 100%;
+}
+.dg-dialog [data-slot="dialog-footer"] {
+  flex-wrap: wrap;
+}
+@media (max-width: 40rem) {
+  .dg-dialog [data-slot="dialog-footer"] button,
+  .dg-dialog button[data-slot="button"] {
+    min-height: 2.75rem;
+  }
+}

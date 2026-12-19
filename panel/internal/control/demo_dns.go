@@ -242,6 +242,9 @@ func (d *Demo) demoExpire(now time.Time) {
 
 // guarded mirrors Manager.executeGuarded in the demo.
 func (d *Demo) guarded(ctx context.Context, r Request) (json.RawMessage, error) {
+	if err := validateCheck(r); err != nil {
+		return nil, err
+	}
 	if r.SafeMinutes != 0 && (!safeActions[r.Action] || r.SafeMinutes < 2 || r.SafeMinutes > 30) {
 		return nil, errors.New("safe apply needs a forwarding change and 2–30 minutes")
 	}
@@ -303,6 +306,9 @@ func (d *Demo) guarded(ctx context.Context, r Request) (json.RawMessage, error) 
 						eligible = failoverEligible(c.Engine, c.Enabled, len(effectiveTargets(c)))
 					}
 				}
+				if r.Protect.Check != nil {
+					s = s.WithCheck(id, *r.Protect.Check)
+				}
 				s.Failover = setMember(s.Failover, id, r.Protect.Failover && r.Protect.Monitor && eligible)
 			}
 		}
@@ -310,7 +316,7 @@ func (d *Demo) guarded(ctx context.Context, r Request) (json.RawMessage, error) 
 			return nil, e
 		}
 	}
-	if r.SafeMinutes != 0 {
+	if r.SafeMinutes != 0 && string(out) != `"unchanged"` {
 		x := d.extras()
 		now := time.Now().UTC()
 		summary := strings.TrimSpace(r.Connection.Name + " " + r.Connection.Ports)

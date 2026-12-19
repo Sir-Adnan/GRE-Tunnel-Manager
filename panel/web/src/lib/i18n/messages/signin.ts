@@ -1,4 +1,4 @@
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 /** Sign-in security, panel updates and the getting-started checklist. */
 export const signin = {

@@ -4,6 +4,7 @@ import { TextField, Choice } from "@/components/shared";
 import { LocaleContext, useT } from "@/lib/i18n";
 import { isKernel } from "@/lib/kernel-engines";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { SourcePool } from "./SourcePool";
 import { HealthCheckFields } from "./HealthCheckFields";
 import { AffinityFields } from "./AffinityFields";
 import { RoutingFields } from "./RoutingFields";
@@ -59,6 +60,8 @@ export function ConnectionAdvanced({ draft }: { draft: ConnectionDraft }) {
 
             {value.engine === "haproxy" && (
               <AffinityFields
+                source={value.strategy === "source"}
+                hashKey={draft.supportsHashKey}
                 options={value.options}
                 onChange={(next) => patch("options", next)}
               />
@@ -129,6 +132,11 @@ export function ConnectionAdvanced({ draft }: { draft: ConnectionDraft }) {
             onChange={(next) => patch("options", next)}
           />
         </FieldGroup>
+        {capability.source_pool &&
+          value.snat === "masquerade" &&
+          (!value.bind.includes(":") || value.snat_pool) && (
+            <SourcePool draft={draft} />
+          )}
       </TabsContent>
       <TabsContent
         forceMount

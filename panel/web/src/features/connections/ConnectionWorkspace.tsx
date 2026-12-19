@@ -1,8 +1,8 @@
 import { useContext, useState, lazy, Suspense } from "react";
-import { Code2, Plus, FileUp, Waypoints } from "lucide-react";
+import { Code2, Plus, FileUp, Waypoints, Layers3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ActionButton } from "@/components/help";
+import { ActionButton, HelpTip } from "@/components/help";
 import { PageTitle } from "@/components/shared";
 import { Segmented } from "@/components/Segmented";
 import { LocaleContext, useT } from "@/lib/i18n";
@@ -19,6 +19,7 @@ import {
 import type { Connection, Inventory } from "@/lib/api";
 import { ConnectionTable } from "./ConnectionTable";
 import { LiveTrafficProvider } from "@/features/traffic/live";
+const DestinationGroups = lazy(() => import("./groups/DestinationGroups"));
 const ConfigurationImport = lazy(() =>
   import("../configuration/ConfigurationImport").then((m) => ({
     default: m.ConfigurationImport,
@@ -57,6 +58,8 @@ export function ConnectionWorkspace({
   // The two-server wizard lives in the URL (?wizard=gre), so the overview,
   // the command palette and this page can all open it.
   const wizard = params.get("wizard") === "gre";
+  const grouped = inventory.capabilities.some((c) => c.destination_groups);
+  const groupOpen = grouped && params.get("groups") === "1";
   const [importing, setImporting] = useState(false);
   const engine = engineFilter(params.get("engine"));
   const counts = engineCounts(inventory.connections);
@@ -104,21 +107,49 @@ export function ConnectionWorkspace({
           </div>
         }
       />
-      <Segmented
-        label={t("engine")}
-        value={engine}
-        onChange={(value) =>
-          updateParams({ engine: value === "all" ? "" : value, connection: "" })
-        }
-        options={engineFilters.map((id) => ({
-          value: id,
-          label:
-            id === "haproxy" || id === "realm"
-              ? engineLabels[id]
-              : t(engineLabels[id]),
-          count: number(counts[id], locale),
-        }))}
-      />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <Segmented
+          label={t("engine")}
+          value={engine}
+          onChange={(value) =>
+            updateParams({
+              engine: value === "all" ? "" : value,
+              connection: "",
+            })
+          }
+          options={engineFilters.map((id) => ({
+            value: id,
+            label:
+              id === "haproxy" || id === "realm"
+                ? engineLabels[id]
+                : t(engineLabels[id]),
+            count: number(counts[id], locale),
+          }))}
+        />
+        {grouped && (
+          <div className="flex items-center gap-1 max-sm:w-full">
+            <Button
+              variant="outline"
+              size="sm"
+              className="max-sm:min-h-11 max-sm:flex-1"
+              onClick={() => updateParams({ groups: "1" })}
+            >
+              <Layers3 data-icon="inline-start" />
+              {t("dgTitle")}
+            </Button>
+            <HelpTip label={t("dgWhy")}>{t("dgExample")}</HelpTip>
+          </div>
+        )}
+      </div>
+      {groupOpen && (
+        <Suspense fallback={null}>
+          <DestinationGroups
+            inventory={inventory}
+            run={run}
+            close={() => updateParams({ groups: "" })}
+          />
+        </Suspense>
+      )}
       <Card className="list-shell">
         <CardContent>
           <LiveTrafficProvider>

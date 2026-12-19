@@ -39,6 +39,10 @@ const (
 
 // Target is one probed endpoint. Key is stable across inventory refreshes.
 type Target struct {
+	ServerName string `json:"server_name,omitempty"`
+	Method     string `json:"method,omitempty"`
+	Activity   string `json:"activity,omitempty"`
+
 	Key     string `json:"key"`
 	Owner   string `json:"owner"`
 	Name    string `json:"name"`
@@ -133,6 +137,7 @@ func (p Point) packets() (sent, lost int) {
 
 type TargetState struct {
 	Target
+	Recovery  Recovery  `json:"recovery,omitzero"`
 	Status    string    `json:"status"`
 	Since     time.Time `json:"since"`
 	Checked   time.Time `json:"checked,omitzero"`
@@ -217,14 +222,15 @@ type state struct {
 
 // Monitor is safe for concurrent use. Path "" keeps everything in memory.
 type Monitor struct {
-	mu    sync.Mutex
-	path  string
-	data  state
-	host  *HostSnapshot
-	load  loadWatch
-	line  lineWatch
-	dirty bool
-	saved time.Time
+	mu      sync.Mutex
+	path    string
+	data    state
+	host    *HostSnapshot
+	load    loadWatch
+	line    lineWatch
+	signals signalWatch
+	dirty   bool
+	saved   time.Time
 }
 
 func New() *Monitor {
@@ -308,6 +314,13 @@ func (m *Monitor) Configure(now time.Time, s Settings, revision uint64) error {
 		m.host = nil
 		m.load = loadWatch{}
 		m.line = lineWatch{}
+		m.signals = signalWatch{}
+	}
+	selected := s.FailoverSet()
+	for _, t := range m.data.Targets {
+		if !s.Enabled || !selected[t.Owner] || s.FailbackDelay == 0 {
+			t.Recovery = Recovery{}
+		}
 	}
 	m.data.Settings = s
 	m.data.Revision++
@@ -330,6 +343,10 @@ func (m *Monitor) Record(now time.Time, targets []Target, results map[string]Res
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	present := make(map[string]bool, len(targets))
+	var selected map[string]bool
+	if m.data.Settings.FailbackDelay > 0 {
+		selected = m.data.Settings.FailoverSet()
+	}
 	changed := false
 	for _, t := range targets {
 		if len(present) >= MaxTargets {
@@ -341,11 +358,33 @@ func (m *Monitor) Record(now time.Time, targets []Target, results map[string]Res
 			st = &TargetState{Status: StatusUnknown, Since: now, Recent: []Point{}}
 			m.data.Targets[t.Key] = st
 		}
+		if t.Method == Hybrid && t.Activity == "" {
+			t.Activity = st.Activity
+		}
 		st.Target = t
 		m.data.Labels[t.Key] = Label{Owner: t.Owner, Name: t.Name, Engine: t.Engine, Endpoint: t.Endpoint()}
-		if r, ok := results[t.Key]; ok && m.apply(st, r, now) {
-			changed = true
+		if t.Kind == KindPassive {
+			if t.Activity == "" {
+				continue
+			}
+			// Silence says nothing about availability. Never invent latency or outages.
+			st.Status = StatusUnknown
+			if t.Activity == "both" {
+				st.Status = StatusUp
+			}
+			st.Checked = now
+			continue
 		}
+		if r, ok := results[t.Key]; ok {
+			wasDown, checked := st.Status == StatusDown, st.Checked
+			changed = m.apply(st, r, now) || changed
+			if selected[t.Owner] && (t.Engine == "nftables" || t.Engine == "iptables") {
+				changed = st.Recovery.observe(m.data.Settings, now, checked, wasDown, st.Status == StatusDown, r.OK) || changed
+			}
+		}
+	}
+	if len(selected) > 0 {
+		changed = releaseLastResort(m.data.Targets, present) || changed
 	}
 	for key := range m.data.Targets {
 		if !present[key] {
@@ -355,6 +394,7 @@ func (m *Monitor) Record(now time.Time, targets []Target, results map[string]Res
 		}
 	}
 	if host != nil {
+		m.signals.observe(now, m.data.Settings, host, m.line.samples, m.data.Outages, m.data.Targets)
 		m.host = host
 		m.addHost(now, host)
 		m.load.observe(now, m.data.Settings.Load, time.Duration(m.data.Settings.Interval)*time.Second, host)

@@ -1,5 +1,5 @@
 // Shell, navigation, shared controls, statuses and words used by several features.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const common = {
   feature_kcp_transport: ["Local KCP transport", "انتقال KCP محلی"],
@@ -114,7 +114,10 @@ export const common = {
     "Incremental flow distribution",
     "تقسیم نوبتی اتصال‌ها",
   ],
-  feature_source_hash: ["Stable source-IP hash", "نگاشت پایدار آی‌پی مبدأ"],
+  feature_source_hash: [
+    "Source IP affinity and stable weighted hashing",
+    "ثبات آی‌پی مبدأ و هش وزن‌دار پایدار",
+  ],
 
   feature_sni_routing: ["Exact SNI routing", "مسیر‌دهی دقیق SNI"],
   feature_http_routing: [
@@ -190,8 +193,8 @@ export const common = {
     "نسخهٔ مخزن سیستم‌عامل؛ پشتیبانی کرنل و اعتبارسنجی موتور لازم است.",
   ],
   versionPolicy_frp: [
-    "Pinned to FRP 0.71.1. Client and server must match; both must pass native validation.",
-    "نسخهٔ انتخاب‌شده FRP 0.71.1 است. کلاینت و سرور باید هم‌نسخه باشند و بررسی موتور را بگذرانند.",
+    "Pinned to FRP 0.72.1. Client and server must match; both must pass native validation.",
+    "نسخهٔ انتخاب‌شده FRP 0.72.1 است. کلاینت و سرور باید هم‌نسخه باشند و بررسی موتور را بگذرانند.",
   ],
   versionPolicy_rathole: [
     "Pinned to rathole 0.5.0 with Noise NK over TCP, or plain TCP or WebSocket for already-encrypted traffic.",
@@ -494,6 +497,24 @@ export const common = {
   ],
   defaultTheme: ["Default", "پیش‌فرض"],
   engine: ["Engine", "موتور"],
+  languageLoadFailed: [
+    "Could not load the language. Try again.",
+    "زبان بارگیری نشد. دوباره تلاش کنید.",
+  ],
+  skipToContent: ["Skip to content", "رفتن به محتوای اصلی"],
+  commandAll: ["All", "همه"],
+  commandPages: ["Pages", "صفحه‌ها"],
+  commandClear: ["Clear search", "پاک کردن جست‌وجو"],
+  commandPrevious: ["Previous results", "نتایج قبلی"],
+  commandNext: ["Next results", "نتایج بعدی"],
+  commandCount: ["{n} results", "{n} نتیجه"],
+  commandEmpty: ["No results", "نتیجه‌ای پیدا نشد"],
+  commandTry: [
+    "Try a name, address or port, or change the filter.",
+    "نام، نشانی یا پورت را امتحان کنید یا فیلتر را تغییر دهید.",
+  ],
+  commandFind: ["Name, IP, port or command…", "نام، آی‌پی، پورت یا فرمان…"],
+  commandFindAction: ["Find an action…", "جست‌وجوی عملیات…"],
   commandPalette: ["Search and commands", "جستجو و فرمان‌ها"],
   commandPaletteHelp: [
     "Search pages, connections and actions. Use the arrow keys and Enter.",

@@ -26,6 +26,8 @@ export type ReverseValue = {
   protocol: string;
   transport: string;
   mux: boolean;
+  wire?: string;
+  metrics_port?: number;
   /** Empty in an edit: the saved token stays. */
   token: string;
   group: string;
@@ -126,6 +128,7 @@ export function copyOf(saved: SavedReverse, token: string): ReverseValue {
   const value = savedValue(saved);
   return {
     ...value,
+    metrics_port: undefined,
     name: "",
     token,
     public: value.public || 443,
@@ -200,6 +203,19 @@ export function reverseChanges(
     add("localPort", had && before.local_port, after.local_port, false);
   }
   if (engine === "frp") {
+    if (role === "destination")
+      add(
+        "frpWire",
+        before.wire || word("frpDefault"),
+        after.wire || word("frpDefault"),
+        false,
+      );
+    add(
+      "frpMetrics",
+      before.metrics_port || word("off"),
+      after.metrics_port || word("off"),
+      false,
+    );
     if (role === "destination") add("group", before.group, after.group, false);
     if (after.transport === "wss") {
       add("certificate", before.certificate, after.certificate, false);

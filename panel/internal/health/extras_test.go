@@ -31,6 +31,9 @@ func TestFailoverSettingsNormalizeAndValidate(t *testing.T) {
 	for _, bad := range []func(*Settings){
 		func(s *Settings) { s.FailoverInterval = 1 },
 		func(s *Settings) { s.FailoverInterval = 31 },
+		func(s *Settings) { s.FailbackDelay = -1 },
+		func(s *Settings) { s.FailbackDelay = 901 },
+		func(s *Settings) { s.FlapGuard = true },
 		func(s *Settings) { s.Failover = []string{"F000001", "F000001"} },
 		func(s *Settings) { s.Failover = []string{"gre-tun-1"} },
 	} {

@@ -1,5 +1,5 @@
 // Traffic usage, quotas and accounting.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const traffic = {
   autoPause: ["Pause traffic at quota", "توقف ترافیک پس از رسیدن به سقف"],

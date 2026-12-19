@@ -1,6 +1,9 @@
 // The destination stop of a route line: one address (tap to copy) or the
 // first with a count that opens the full list, each with its state and
 // copyable there.
+import { DestinationActions } from "./pool/DestinationActions";
+import { policyLabel } from "./nft-policy";
+import { MaintenanceLabel } from "./MaintenanceLabel";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy, Server } from "lucide-react";
 import { toast } from "sonner";
@@ -84,7 +87,7 @@ export function Destinations({
   const { copied, copy } = useCopied();
   const [open, setOpen] = useState(false);
   const { targets } = connection;
-  const first = targets[0];
+  const first = targets.find((t) => !t.maintenance);
   if (!first) return <span className="route-stop is-target">—</span>;
   const stop = (
     <>
@@ -124,7 +127,13 @@ export function Destinations({
     );
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) toast.dismiss("pool-completed");
+        setOpen(next);
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -138,14 +147,15 @@ export function Destinations({
       {/* Focus the list itself, not its first control: that is the weight
           help, whose tooltip would otherwise open on top of the list. */}
       <PopoverContent
-        className="target-sheet"
+        className="target-sheet w-88"
+        collisionPadding={10}
         align="start"
         onOpenAutoFocus={focusContainer}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-2 font-medium">
             {t("destinations")}
-            <Badge variant="secondary">{t(connection.strategy)}</Badge>
+            <Badge variant="secondary">{policyLabel(connection, t)}</Badge>
           </span>
           <HelpTip>{t("weightHelp")}</HelpTip>
         </div>
@@ -155,9 +165,10 @@ export function Destinations({
             const state = states[i];
             const status = isOut(state) ? "down" : state.status;
             return (
-              <li key={i}>
+              <li className="flex items-center" key={i}>
                 <button
                   type="button"
+                  className="min-w-0 flex-1"
                   aria-label={`${t("copy")} ${text}`}
                   onClick={() => void copy(text)}
                 >
@@ -171,7 +182,12 @@ export function Destinations({
                       {t("weight")}:{" "}
                       <bdi dir="ltr">{number(target.weight, locale)}</bdi>
                     </span>
-                    {state.excluded ? (
+                    {target.backup && !target.maintenance && (
+                      <MaintenanceLabel target={target} />
+                    )}
+                    {target.maintenance ? (
+                      <MaintenanceLabel target={target} />
+                    ) : state.excluded ? (
                       <span data-status="down">{t("routeSetAside")}</span>
                     ) : (
                       status !== "unknown" && (
@@ -190,6 +206,11 @@ export function Destinations({
                     )}
                   </span>
                 </button>
+                <DestinationActions
+                  row={connection}
+                  index={i + 1}
+                  close={() => setOpen(false)}
+                />
               </li>
             );
           })}
@@ -235,7 +256,7 @@ function TargetsNote({
   return (
     <>
       <span>{t("routeTargets").replace("{n}", total)}</span>
-      <span>· {t(connection.strategy)}</span>
+      <span>· {policyLabel(connection, t)}</span>
     </>
   );
 }

@@ -90,9 +90,25 @@
   .connection-editor-footer > :last-child > button {
     flex: 1;
   }
+  .connection-editor-footer .connection-editor-actions > button[type="submit"] {
+    flex-grow: 1.35;
+    white-space: normal;
+    height: auto;
+    min-height: 44px;
+    padding-block: 0.5rem;
+  }
+  .spread-note > button {
+    min-height: 44px;
+  }
 }
 
-/* v1.5.0 editor: steps beside a live route map, port-mapping cards, sortable
+@media (max-width: 359px) {
+  .connection-editor-actions > button[type="submit"] > svg {
+    display: none;
+  }
+}
+
+/* Editor: steps beside a live route map, port-mapping cards, sortable
    destinations and the health and protection panel. */
 @layer components {
   .form-step-button {
@@ -381,11 +397,56 @@
   .advanced-block > :not(summary) {
     @apply px-4 pb-4;
   }
+  .affinity-preview {
+    @apply grid min-w-0 gap-2 rounded-xl border bg-muted/30 px-4 pt-3 pb-1;
+  }
+  .affinity-track {
+    @apply h-1.5 overflow-hidden rounded-full bg-muted;
+  }
+  .affinity-track > span {
+    @apply block h-full rounded-full bg-primary;
+  }
+  .nft-memory {
+    @apply min-w-0 rounded-xl border px-3;
+    container-type: inline-size;
+  }
+  .nft-memory[data-on] {
+    border-color: color-mix(in srgb, var(--primary-text) 35%, var(--border));
+    background: color-mix(in srgb, var(--primary-text) 4%, transparent);
+  }
+  .nft-presets {
+    @apply grid grid-cols-3 gap-1.5;
+  }
+  @container (min-width: 31rem) {
+    .nft-presets {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+  .nft-presets button {
+    @apply min-h-11 cursor-pointer rounded-lg border bg-background px-1 text-xs font-medium tabular-nums hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .nft-presets button[aria-pressed="true"] {
+    @apply border-primary bg-primary font-semibold text-primary-foreground;
+  }
+  .spread-note {
+    --note-color: var(--warning-text);
+    @apply grid min-w-0 grid-cols-[auto_1fr] items-start gap-x-2.5 gap-y-2 rounded-xl border p-3;
+    border-color: color-mix(in srgb, var(--note-color) 28%, var(--border));
+    background: color-mix(in srgb, var(--note-color) 5%, transparent);
+  }
+  .spread-note[data-affinity] {
+    --note-color: var(--primary-text);
+  }
+  .spread-note > svg {
+    @apply mt-0.5 size-4;
+    color: var(--note-color);
+  }
   .protect-panel .protect-rows {
     @apply flex flex-col;
   }
   .protect-row {
     @apply flex min-w-0 cursor-pointer items-center gap-3 border-t py-3 first:border-t-0;
+    text-wrap: pretty;
   }
   .protect-row[data-disabled] {
     @apply cursor-default opacity-60;

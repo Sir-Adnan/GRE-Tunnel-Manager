@@ -1,3 +1,4 @@
+import { textFilter } from "../../../lib/search-text.ts";
 // The tunnels between this panel's servers, as both of their inventories tell
 // it: one row per tunnel, whoever has the panel and however it was made.
 // Framework-free (relative imports only); unit-tested in tests/links.test.mjs.
@@ -370,7 +371,7 @@ export function listLinks(
     locale?: string;
   },
 ): LinkRow[] {
-  const needle = query.trim().toLowerCase();
+  const match = textFilter(query);
   const found = rows.filter(({ link, tone }) => {
     const facts = linkFacts(link);
     return (
@@ -379,19 +380,18 @@ export function listLinks(
         group[tone] === state) &&
       (engine === "all" || link.engine === engine) &&
       (server === "all" || sidesOf(link).some((s) => s.node.id === server)) &&
-      (!needle ||
-        [
-          link.name,
-          link.engine,
-          facts.transport,
-          facts.public,
-          facts.address,
-          facts.exitAddress,
-          ...sidesOf(link).flatMap((s) => [s.node.name, s.service]),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(needle))
+      (!query ||
+        match(
+          [
+            link.name,
+            link.engine,
+            facts.transport,
+            facts.public,
+            facts.address,
+            facts.exitAddress,
+            ...sidesOf(link).flatMap((s) => [s.node.name, s.service]),
+          ].join(" "),
+        ))
     );
   });
   const { compare } = new Intl.Collator(locale, {

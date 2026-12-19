@@ -1,12 +1,65 @@
 // Firewall page: host firewall status, ports and UFW, per-connection access
 // rules, abuse protection and the automatic revert of unconfirmed changes.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const firewall = {
+  echoTitle: ["Ping replies", "پاسخ به پینگ"],
+  echoIntro: [
+    "Control incoming echo requests on this server. Outgoing checks, forwarded traffic and ICMP error messages stay unchanged.",
+    "پاسخ به درخواست‌های پینگ ورودی این سرور را مدیریت کنید. پایش خروجی، ترافیک عبوری و پیام‌های خطای ICMP تغییر نمی‌کنند.",
+  ],
+  echoEnabled: ["Kernel replies enabled", "پاسخ در کرنل فعال است"],
+  echoIgnored: ["Kernel ignores ping", "پاسخ در کرنل بسته است"],
+  echoUnknown: ["Kernel state unknown", "وضعیت کرنل نامشخص"],
+  echoConflict: [
+    "The system ignores echo requests. A firewall exception cannot enable replies.",
+    "سیستم درخواست پینگ را نادیده می‌گیرد. استثنای فایروال نمی‌تواند پاسخ را فعال کند.",
+  ],
+  echoPolicy: ["Ping policy", "سیاست پینگ"],
+  echoDefault: ["System default", "پیش‌فرض سیستم"],
+  echoLimit: ["Limit reply rate", "محدود کردن نرخ پاسخ"],
+  echoBlock: ["Block ping", "بستن پینگ"],
+  echoAllow: ["Trusted sources only", "فقط مبدأهای مجاز"],
+  echoSystem: [
+    "No extra filter. Other firewall rules still apply.",
+    "پنل محدودیت اضافه‌ای اعمال نمی‌کند. قوانین دیگر فایروال همچنان برقرارند.",
+  ],
+  echoTrusted: ["Allowed IPs or networks", "آی‌پی‌ها یا شبکه‌های مجاز"],
+  echoPrivate: ["Add private networks", "افزودن شبکه‌های خصوصی"],
+  echoRate: ["Requests per second", "درخواست در ثانیه"],
+  echoRateHint: [
+    "One shared limit for this address family and scope.",
+    "این سقف بین همهٔ مبدأهای این محدوده و خانوادهٔ آدرس مشترک است.",
+  ],
+  echoScope: ["Apply to", "محدودهٔ اعمال"],
+  echoInterface: ["Incoming interface", "رابط ورودی"],
+  echoAddress: ["Local address", "آدرس محلی"],
+  echoAny: ["All", "همه"],
+  echoScopeHint: [
+    "Both filters must match. Choose the public interface to leave internal GRE checks alone.",
+    "هر دو شرط باید برقرار باشند. برای حفظ پینگ داخلی GRE فقط رابط عمومی را انتخاب کنید.",
+  ],
+  echoImpact: [
+    "Other servers may report a UDP-only destination or GRE peer as down. Include monitoring sources and verify from another host before confirming. Loopback is exempt.",
+    "ممکن است سرورهای دیگر یک مقصد فقط UDP یا همتای GRE را قطع‌شده ببینند. مبدأهای پایش را مجاز کنید و قبل از تأیید از سرور دیگری آزمایش کنید. رابط محلی lo مستثناست.",
+  ],
+  echoRateError: [
+    "Choose 1–1000 whole requests per second.",
+    "عددی صحیح از 1 تا 1000 وارد کنید.",
+  ],
+  echoSourcesError: [
+    "Enter 1–128 addresses or networks of this family.",
+    "بین 1 تا 128 آدرس یا شبکه از همین خانواده وارد کنید.",
+  ],
+  echoStale: [
+    "Settings changed elsewhere. Discard and review the latest settings.",
+    "تنظیمات جای دیگری تغییر کرده است. پیش‌نویس را کنار بگذارید و تنظیمات تازه را ببینید.",
+  ],
+  echoFix: ["Review the ping settings", "تنظیمات پینگ را بررسی کنید"],
   firewall: ["Firewall", "فایروال"],
   fwIntro: [
-    "See how this server's firewall treats your connections, open their ports in UFW, limit who may use each one and stop abuse reports. Only the manager's own rules change.",
-    "ببینید فایروال این سرور با اتصال‌های شما چه می‌کند. پورت‌ها را در UFW باز کنید، مشخص کنید چه کسانی از هر اتصال استفاده کنند و جلوی گزارش abuse را بگیرید. فقط قوانین خود برنامه تغییر می‌کنند.",
+    "Manage port access and protection. Only rules owned by the panel change.",
+    "مدیریت دسترسی به پورت‌ها و محافظت از اتصال‌ها. فقط قوانین خود پنل تغییر می‌کنند.",
   ],
   fwLoadFailed: [
     "The firewall report could not be read.",

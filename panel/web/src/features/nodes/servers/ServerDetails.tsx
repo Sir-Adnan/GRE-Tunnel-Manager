@@ -173,7 +173,19 @@ export function ServerDetails({
           )}
         </DialogHeader>
         <DialogBody className="connection-panel-body" key={node.id}>
-          {row.notes.length > 0 && <ServerNotes notes={row.notes} />}
+          {row.notes.length > 0 && (
+            <div className="grid gap-2">
+              <ServerNotes notes={row.notes} />
+              {row.notes.map(({ key }) => (
+                <p
+                  key={key}
+                  className="text-body leading-relaxed text-muted-foreground"
+                >
+                  {t(`${key}Title`)}
+                </p>
+              ))}
+            </div>
+          )}
           {node.status === "offline" && (
             <p className="text-xs leading-6 text-muted-foreground">
               {t("nodeOfflineHelp")}

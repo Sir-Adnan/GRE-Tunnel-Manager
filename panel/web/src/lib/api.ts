@@ -4,8 +4,14 @@ export type Target = {
   port: number;
   port_last?: number;
   weight: number;
+  backup?: boolean;
+  return_at?: number;
+  maintenance?: "drain" | "off";
 };
+export type DrainWindow = { index: number; start: number; end: number };
 export type Connection = {
+  destination_group?: string;
+  drain_window?: DrainWindow;
   id: string;
   name: string;
   engine: string;
@@ -13,8 +19,13 @@ export type Connection = {
   bind: string;
   ports: string;
   strategy: string;
+  sticky_seconds?: number;
+  hash_seed?: number;
+  hash_swap?: number;
+  sticky_capacity?: number;
   enabled: boolean;
   snat: string;
+  snat_pool?: string[];
   interface: string;
   targets: Target[];
   options: Record<string, string>;
@@ -101,6 +112,11 @@ export type EngineProfile = {
   limitations: string[];
 };
 export type Capability = {
+  nft_policy?: boolean;
+  pool_actions?: boolean;
+  nft_capacity?: boolean;
+  source_pool?: boolean;
+  destination_groups?: boolean;
   id: string;
   protocols: string[];
   strategies: string[];

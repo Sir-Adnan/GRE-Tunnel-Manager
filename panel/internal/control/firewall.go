@@ -39,6 +39,7 @@ type FirewallAccess struct {
 
 // FirewallSettings mirrors firewall.tsv.
 type FirewallSettings struct {
+	Echo map[string]EchoPolicy `json:"echo,omitempty"`
 	// PrivateRanges drops new uplink traffic to private ranges (abuse reports);
 	// SMTP drops new uplink connections to port 25.
 	PrivateRanges bool             `json:"private_ranges"`
@@ -92,8 +93,10 @@ type FirewallCounter struct {
 }
 
 type FirewallStatus struct {
-	Revision string `json:"revision"`
-	NFT      bool   `json:"nft"`
+	EchoInterfaces []string        `json:"echo_interfaces,omitempty"`
+	EchoIgnore     map[string]bool `json:"echo_ignore,omitempty"`
+	Revision       string          `json:"revision"`
+	NFT            bool            `json:"nft"`
 	// Applied is set while settings ask for rules: whether the table is loaded.
 	Applied        *bool             `json:"applied,omitempty"`
 	Pending        *time.Time        `json:"pending,omitempty"`
@@ -206,6 +209,17 @@ func parseFirewallStatus(out string) FirewallStatus {
 					v.Counters = append(v.Counters, FirewallCounter{Rule: strings.TrimPrefix(f[1], "gtm-"), Packets: p, Bytes: b})
 				}
 			}
+		case "echo-iface":
+			if len(f) == 2 && firewallIface.MatchString(f[1]) && f[1] != "lo" && f[1] != "any" && len(v.EchoInterfaces) < 128 {
+				v.EchoInterfaces = append(v.EchoInterfaces, f[1])
+			}
+		case "echo-ignore":
+			if len(f) == 3 && oneOf(f[1], "4", "6") && oneOf(f[2], "0", "1") {
+				if v.EchoIgnore == nil {
+					v.EchoIgnore = map[string]bool{}
+				}
+				v.EchoIgnore[f[1]] = f[2] == "1"
+			}
 		case "setting":
 			readFirewallSetting(&v.Settings, f[1:])
 		}
@@ -229,7 +243,7 @@ func validUFWPort(s string) bool {
 // firewallRule accepts the engine's counter comments: gtm-private, gtm-smtp
 // and gtm-<ID>-allow|deny|rate|conn.
 func firewallRule(s string) bool {
-	if s == "gtm-private" || s == "gtm-smtp" {
+	if oneOf(s, "gtm-private", "gtm-smtp", "gtm-echo4", "gtm-echo6") {
 		return true
 	}
 	id, kind, ok := strings.Cut(strings.TrimPrefix(s, "gtm-"), "-")
@@ -238,6 +252,8 @@ func firewallRule(s string) bool {
 
 func readFirewallSetting(s *FirewallSettings, f []string) {
 	switch {
+	case len(f) == 7 && f[0] == "echo":
+		readEcho(s, f)
 	case len(f) == 3 && f[0] == "protect" && f[1] == "private":
 		s.PrivateRanges = f[2] == "1"
 	case len(f) == 3 && f[0] == "protect" && f[1] == "smtp":
@@ -312,6 +328,20 @@ func (s FirewallSettings) lines(connections []model.Connection) ([]string, error
 		byID[c.ID] = c
 	}
 	out := []string{fmt.Sprintf("protect\tprivate\t%s", boolDigit(s.PrivateRanges)), fmt.Sprintf("protect\tsmtp\t%s", boolDigit(s.SMTP))}
+	for f := range s.Echo {
+		if !oneOf(f, "4", "6") {
+			return nil, errors.New("invalid ping family")
+		}
+	}
+	for _, f := range []string{"4", "6"} {
+		if p, ok := s.Echo[f]; ok {
+			line, e := p.line(f)
+			if e != nil {
+				return nil, e
+			}
+			out = append(out, line)
+		}
+	}
 	exceptions, e := firewallSources(s.Exceptions, firewallExceptionsMax)
 	if e != nil {
 		return nil, e

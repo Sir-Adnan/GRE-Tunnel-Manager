@@ -1,5 +1,11 @@
 import { isKernel, kernelEngines } from "./kernel-engines.ts";
-import { portIn } from "./ports.ts";
+import {
+  connectionTerms,
+  indexCommand,
+  matchRank,
+  searchQuery,
+  type SearchConnection,
+} from "./command-search.ts";
 
 // Connection list filters shared by the Connections page, the overview and the command palette.
 // Framework-free; the filtered list is only ever a view and is never what a mutation saves.
@@ -14,16 +20,7 @@ export const statusFilters = [
 ] as const;
 export type StatusFilter = (typeof statusFilters)[number];
 
-type Listable = {
-  id: string;
-  name: string;
-  engine: string;
-  ports: string;
-  enabled: boolean;
-  status?: string;
-  targets: { ip: string }[];
-  resolved?: { ip: string }[];
-};
+type Listable = SearchConnection & { enabled: boolean; status?: string };
 
 export function engineFilter(value: string | null): EngineFilter {
   return engineFilters.includes(value as EngineFilter)
@@ -55,18 +52,21 @@ export function filterConnections<T extends Listable>(
     query = "",
   }: { engine?: EngineFilter; status?: StatusFilter; query?: string },
 ): T[] {
-  const needle = query.trim().toLowerCase();
-  // A port number also finds the ranges that contain it.
-  const port = /^\d{1,5}$/.test(needle) ? Number(needle) : 0;
+  const search = searchQuery(query);
   return rows.filter(
     (row) =>
       matchesEngine(row.engine, engine) &&
       (status === "all" || connectionStatus(row) === status) &&
-      (!needle ||
-        (port > 0 && portIn(row.ports, port)) ||
-        `${row.name} ${row.id} ${row.engine} ${row.ports} ${[...row.targets, ...(row.resolved || [])].map((target) => target.ip).join(" ")}`
-          .toLowerCase()
-          .includes(needle)),
+      (!search.text ||
+        matchRank(
+          indexCommand({
+            label: row.name,
+            group: "",
+            keywords: connectionTerms(row),
+            connection: row,
+          }),
+          search,
+        ) >= 0),
   );
 }
 

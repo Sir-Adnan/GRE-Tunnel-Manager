@@ -1,7 +1,130 @@
 // Health monitoring: status, uptime, outages, weekly report and server pressure.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const health = {
+  grePeerProbe: ["GRE peer checks", "بررسی سمت مقابل GRE"],
+  grePeerProbeHint: [
+    "The local service and the inner peer are checked separately. If Echo is blocked, choose a TCP port that listens on the peer’s inner address. A closed port will count as a failure.",
+    "سرویس محلی و سمت مقابل جداگانه بررسی می‌شوند. اگر پینگ بسته است، پورت TCP سرویسی را انتخاب کنید که روی آی‌پی داخلی سمت مقابل پاسخ می‌دهد. پورت بسته خطا محسوب می‌شود.",
+  ],
+  greCheckPort: ["Inner TCP port", "پورت TCP داخلی"],
+  greEchoMissing: [
+    "The local service is running. The inner peer did not answer ping. If Echo is blocked, select a TCP service in Health settings.",
+    "سرویس محلی فعال است. سمت مقابل به پینگ داخلی پاسخ نداده است. اگر پینگ بسته است، در تنظیمات سلامت یک سرویس TCP انتخاب کنید.",
+  ],
+  probeManual: [
+    "Test before saving and Diagnostics still use the standard check for the protocol.",
+    "«آزمایش پیش از ذخیره» و عیب‌یابی همچنان از بررسی استاندارد پروتکل استفاده می‌کنند.",
+  ],
+  probeMethod: ["Health check method", "روش بررسی سلامت"],
+  probeAuto: ["Automatic", "خودکار"],
+  probePassive: ["Traffic only", "فقط مشاهدهٔ ترافیک"],
+  probeHybrid: ["Automatic + traffic", "خودکار و مشاهدهٔ ترافیک"],
+  probeTLS: ["TLS handshake", "بررسی TLS"],
+  probeHTTP: ["HTTP", "HTTP"],
+  probeHTTPS: ["HTTPS", "HTTPS"],
+  probePort: ["Check port", "پورت بررسی"],
+  probePortDefault: ["Destination port", "پورت مقصد"],
+  probeHost: ["Server name", "نام سرور"],
+  probeAutoHint: [
+    "Use the usual {method} check. This setting only affects scheduled monitoring.",
+    "پایش دوره‌ای با روش معمول {method} انجام می‌شود. این انتخاب فقط روی پایش دوره‌ای اثر دارد.",
+  ],
+  probeTCPHint: [
+    "Connect and close without sending data. Leave the port empty to check each destination port.",
+    "اتصال بدون ارسال داده بسته می‌شود. برای بررسی پورت هر مقصد، پورت بررسی را خالی بگذارید.",
+  ],
+  probeICMPHint: [
+    "Ping each IP. Firewalls can block replies even when the service works.",
+    "از هر آی‌پی پینگ می‌گیرد. ممکن است فایروال پاسخ را ببندد و سرویس همچنان سالم باشد.",
+  ],
+  probeTLSHint: [
+    "Verify the certificate using the name or destination IP. Use TCP for services without standard TLS.",
+    "گواهی با نام سرور یا آی‌پی مقصد بررسی می‌شود. برای سرویس‌های فاقد TLS استاندارد از TCP استفاده کنید.",
+  ],
+  probeHTTPHint: [
+    "Send HEAD / to the destination IP. Accept 200–399 without following redirects. The name sets Host only.",
+    "درخواست HEAD / به آی‌پی مقصد می‌رود. کدهای 200 تا 399 پذیرفته می‌شوند. نام فقط برای Host است و تغییر مسیر دنبال نمی‌شود.",
+  ],
+  probeHTTPSHint: [
+    "Verify TLS, then send HEAD / and accept 200–399. The name sets Host and certificate identity. No redirects are followed.",
+    "پس از تأیید TLS، درخواست HEAD / ارسال می‌شود. کدهای 200 تا 399 مجازند. نام برای Host و گواهی است و تغییر مسیر دنبال نمی‌شود.",
+  ],
+  probePassiveHint: [
+    "Read traffic counters on full rounds without probing the destination. Silence is unknown. Automatic failover is unavailable.",
+    "در هر دور کامل، شمارنده‌های ترافیک بدون ارسال درخواست به مقصد خوانده می‌شوند. سکوت یعنی وضعیت نامشخص. جایگزینی خودکار در این روش غیرفعال است.",
+  ],
+  probeHybridHint: [
+    "Keep {method} for health and failover. Show traffic direction alongside it on full rounds. Traffic never changes routing.",
+    "سلامت و جایگزینی با {method} بررسی می‌شود. جهت ترافیک هم در هر دور کامل نمایش داده می‌شود و روی مسیریابی اثر ندارد.",
+  ],
+  probeShared: [
+    "Ports on one IP share this result. A failed check can exclude them together.",
+    "پورت‌های یک آی‌پی نتیجهٔ مشترک می‌گیرند و ممکن است با هم از مدار خارج شوند.",
+  ],
+  probeBoth: ["Two-way traffic", "ترافیک دوطرفه"],
+  probeOne: ["One-way traffic", "ترافیک یک‌طرفه"],
+  probeIdle: ["No traffic", "بدون ترافیک"],
+  probeUnknown: ["No sample yet", "هنوز نمونه‌ای نیست"],
+  capacityTitle: ["Plan SNAT capacity", "برآورد ظرفیت SNAT"],
+  capacityFlows: [
+    "Concurrent flows for one protocol",
+    "اتصال‌های هم‌زمان برای یک پروتکل",
+  ],
+  capacityNow: ["Busiest port group", "پرترافیک‌ترین گروه پورت"],
+  capacityFailure: [
+    "Worst case after one destination fails",
+    "بدترین حالت با قطع یک مقصد",
+  ],
+  capacityNone: ["No alternate destination", "مقصد جایگزین ندارد"],
+  capacityIPs: [
+    "Configured source IPs · {n}. Estimated total for at most 80% use · {need}.",
+    "تعداد آی‌پی مبدأ فعلی {n} است. برای مصرف حداکثر 80٪، در مجموع حدود {need} آی‌پی لازم است.",
+  ],
+  capacityOver: [
+    "Above the 16-address limit. Consider more destination ports or servers.",
+    "بیش از سقف 16 آدرس است. افزایش تعداد پورت‌ها یا سرورهای مقصد را بررسی کنید.",
+  ],
+  capacityInvalid: [
+    "Enter a whole number from 1 to 1000000000.",
+    "عددی صحیح بین 1 و 1000000000 وارد کنید.",
+  ],
+  capacityScope: [
+    "Estimate for the configured weights and standby roles, assuming even source use and 64,512 high ports per source and destination endpoint. Excludes other traffic, current outages, uneven client loads and conntrack limits. No traffic is generated.",
+    "برآورد بر اساس وزن‌ها و نقش پشتیبان، با توزیع یکسان بین مبدأها و 64,512 پورت برای هر مبدأ و آدرس و پورت مقصد است. ترافیک دیگر، قطعی فعلی، تفاوت بار کاربران و سقف conntrack لحاظ نمی‌شوند. ترافیکی تولید نمی‌شود.",
+  ],
+  capacityEarly: [
+    "At least 70% of this group is in use. Review headroom before adding traffic.",
+    "حداقل 70٪ از این گروه مصرف شده است. پیش از افزایش ترافیک، ظرفیت باقی‌مانده را بررسی کنید.",
+  ],
+  capacityEarlyCT: [
+    "Conntrack is at least 70% full",
+    "حداقل 70٪ جدول اتصال‌ها پر است",
+  ],
+  capacityCritical: [
+    "Conntrack is at least 90% full",
+    "حداقل 90٪ جدول اتصال‌ها پر است",
+  ],
+  capacityFree: ["Free entries", "جای خالی"],
+  capacityQueue: [
+    "Receive queues since last sample",
+    "صف‌های دریافت از نمونهٔ قبل",
+  ],
+  capacityCore: ["Peak softirq · CPU", "اوج وقفهٔ نرم · هسته"],
+  capacityDrop: ["Backlog drops", "حذف از صف"],
+  capacityBudget: ["Budget hits", "اتمام سهم پردازش"],
+  capacityQueueHelp: [
+    "Highest softirq share on one CPU, packets dropped in the host receive backlog, and times processing ran out of time or work budget. Budget hits alone do not show packet loss.",
+    "بیشترین سهم وقفهٔ نرم در یک هسته، بسته‌های حذف‌شده از صف دریافت سرور و دفعات اتمام زمان یا سهم پردازش. اتمام سهم به‌تنهایی نشانهٔ از دست رفتن بسته نیست.",
+  ],
+  hint_coreSoftIRQ: [
+    "One CPU spent at least 60% on softirqs. Check receive queue distribution across cores.",
+    "حداقل 60٪ زمان یک هسته صرف وقفه‌های نرم شد. توزیع صف‌های دریافت بین هسته‌ها را بررسی کنید.",
+  ],
+  hint_backlogDrops: [
+    "The host dropped packets from the receive backlog. Compare CPU and interface counters before tuning.",
+    "سرور بسته‌هایی را از صف دریافت حذف کرد. پیش از تنظیم، وضعیت پردازنده و شمارنده‌های رابط را مقایسه کنید.",
+  ],
   health: ["Health", "سلامت"],
   healthIntro: [
     "Live state, the likely cause of every problem, and the uptime and latency history of each path.",
@@ -134,7 +257,7 @@ export const health = {
   healthSoftirq: ["Softirq", "Softirq"],
   healthIowait: ["I/O wait", "انتظار I/O"],
   healthConntrackPeak: ["Conntrack peak", "اوج conntrack"],
-  healthDrops: ["Conntrack drops", "دورریزی conntrack"],
+  healthDrops: ["Conntrack events", "رویدادهای ردیابی اتصال"],
   healthPrint: ["Print", "چاپ"],
   healthCsvHeaders: [
     "Name,ID,Engine,Uptime %,Outages,Downtime s,Avg ms,Peak ms,Jitter ms,Received bytes,Sent bytes",
@@ -142,8 +265,8 @@ export const health = {
   ],
   healthConntrack: ["Connection tracking", "ردیابی اتصال (conntrack)"],
   healthConntrackHelp: [
-    "Kernel forwards (nftables/iptables) keep one entry per client connection. A full or slow table causes high ping and jitter that a reboot temporarily hides.",
-    "فورواردهای هسته (nftables/iptables) برای هر اتصال کلاینت یک رکورد نگه می‌دارند. جدول پر یا کند باعث پینگ و جیتر بالا می‌شود که ریبوت فقط موقتاً پنهانش می‌کند.",
+    "These counters cover the whole server. The kernel can drop packets, remove entries early or fail to add an entry. Check table usage before diagnosing the cause.",
+    "این آمار مربوط به کل سرور است. هسته ممکن است بسته‌ای را رد کند، رکوردی را زودتر حذف کند یا نتواند رکورد تازه‌ای ثبت کند. برای بررسی علت، میزان پر بودن جدول را هم ببینید.",
   ],
   healthBuckets: ["Hash buckets", "سطل‌های هش"],
   healthEstablished: ["Idle TCP kept for", "نگهداری TCP بی‌ترافیک"],
@@ -152,7 +275,14 @@ export const health = {
     "Steal is CPU time the provider gave to other guests; softirq is packet processing. Processor values are since the previous check; memory and disk are in use now.",
     "Steal زمانی از CPU است که میزبان به ماشین‌های دیگر داده؛ softirq پردازش بسته‌هاست. مقدارهای پردازنده از بررسی قبلی تا حالا است؛ حافظه و دیسک مقدار فعلی را نشان می‌دهند.",
   ],
-  healthSinceLast: ["since the last check", "از بررسی قبلی"],
+  healthSinceLast: ["Since the previous check", "از آخرین بررسی"],
+  healthPacketDrops: ["Packet drops", "بستهٔ ردشده"],
+  healthEarlyDrops: ["Early evictions", "حذف زودهنگام"],
+  healthInsertFailed: ["Failed inserts", "ثبت ناموفق"],
+  healthDeltasUnavailable: [
+    "Two consecutive readings are needed. A dash means the count is unavailable.",
+    "برای محاسبه به دو نمونهٔ پیاپی نیاز است. خط تیره یعنی داده در دسترس نیست.",
+  ],
   healthAllGood: [
     "No pressure signs on this server.",
     "نشانه‌ای از فشار روی این سرور دیده نمی‌شود.",
@@ -183,8 +313,62 @@ export const health = {
     "پردازش بسته‌ها سهم زیادی از CPU گرفته است. گروه «صف بسته‌ها» به هر هسته اجازه می‌دهد در هر نوبت بسته‌های بیشتری پردازش کند؛ بیشترین اثر را سرور قوی‌تر یا هستهٔ بیشتر دارد.",
   ],
   healthConntrackCliMissing: [
-    "The conntrack tool is not installed, so maintenance cannot clear the tracked flows of a kernel forward. Install the conntrack package to enable it.",
-    "ابزار conntrack نصب نیست، بنابراین نگهداری نمی‌تواند اتصال‌های ردیابی‌شدهٔ فوروارد هسته را پاک کند. برای فعال شدن، بستهٔ conntrack را نصب کنید.",
+    "New connections can fail over. Install conntrack to let the panel clear stale mappings for failed destinations.",
+    "جایگزینی برای اتصال‌های جدید کار می‌کند. برای پاک‌سازی نگاشت‌های قدیمی مقصد خراب، ابزار conntrack را نصب کنید.",
+  ],
+  healthInstallConntrack: ["Install conntrack", "نصب conntrack"],
+  healthResetMissing: [
+    "The last failover left old mappings in place because conntrack was unavailable.",
+    "در آخرین جایگزینی، ابزار conntrack در دسترس نبود و نگاشت‌های قبلی باقی ماندند.",
+  ],
+  healthResetPartial: [
+    "The rules changed, but cleanup was incomplete. Some old mappings may remain.",
+    "قوانین اعمال شدند، اما پاک‌سازی کامل نشد و ممکن است بعضی نگاشت‌های قبلی باقی بمانند.",
+  ],
+  healthResetCount: [
+    "The last failover cleared {n} tracked flows.",
+    "در آخرین جایگزینی، {n} رکورد از جدول ردیابی اتصال پاک شد.",
+  ],
+  healthDelay: ["Delay return to service", "تأخیر در بازگشت مقصد"],
+  healthDelayHelp: [
+    "After recovery, wait for stable checks before sending new connections.",
+    "بعد از بازیابی، تا تأیید پایداری مقصد اتصال جدیدی به آن نفرستید.",
+  ],
+  healthDelaySeconds: [
+    "Extra wait after recovery (seconds)",
+    "انتظار بعد از بازیابی (ثانیه)",
+  ],
+  healthDelayRange: [
+    "Enter 1 to 900 seconds.",
+    "عددی از 1 تا 900 ثانیه وارد کنید.",
+  ],
+  healthFlapGuard: [
+    "Extend the wait for repeated outages",
+    "افزایش انتظار در قطعی‌های مکرر",
+  ],
+  healthFlapHelp: [
+    "Each confirmed outage within 10 minutes of the previous one doubles the wait, up to 15 minutes.",
+    "اگر از قطعی قبلی 10 دقیقه یا کمتر گذشته باشد، زمان انتظار دو برابر می‌شود. سقف انتظار 15 دقیقه است.",
+  ],
+  healthFirstOutage: ["First outage", "قطعی اول"],
+  healthSecondOutage: ["Second", "قطعی دوم"],
+  healthThirdOutage: ["Third", "قطعی سوم"],
+  healthLastResort: [
+    "A failed check restarts the wait. If no other destination is healthy, a recovered one can return immediately.",
+    "با هر خطا انتظار از نو شروع می‌شود. اگر مقصد سالم دیگری نماند، مقصد بازیابی‌شده بلافاصله به مدار برمی‌گردد.",
+  ],
+  healthReturnAfter: [
+    "Eligible after {t} if checks pass",
+    "در صورت پایداری، بازگشت از {t}",
+  ],
+  healthWaitProbe: ["Waiting for a successful check", "در انتظار بررسی موفق"],
+  healthDelayFixed: [
+    "Allow {s} extra seconds of stable checks after recovery.",
+    "پس از بازیابی، مقصد باید {s} ثانیه پایدار بماند.",
+  ],
+  healthDelayAdaptive: [
+    "Stable checks for {s} seconds after recovery. Repeated outages extend the wait.",
+    "پس از بازیابی، پایداری مقصد برای {s} ثانیه بررسی می‌شود. قطعی‌های مکرر این زمان را بیشتر می‌کنند.",
   ],
   healthOpenOptimize: ["Open Optimization", "باز کردن بهینه‌سازی"],
   reason_down: ["Marked down by HAProxy", "HAProxy آن را قطع اعلام کرد"],
@@ -206,13 +390,153 @@ export const health = {
     "Failover could not change the rules: {e}",
     "جایگزینی خودکار نتوانست قوانین را تغییر دهد: {e}",
   ],
-  healthFlows: ["New connections per destination", "اتصال‌های جدید هر مقصد"],
+  flowRefreshPanel: [
+    "Reload after updating the panel to see directional counters.",
+    "برای نمایش شمارنده‌های رفت‌وبرگشت، پس از به‌روزرسانی پنل صفحه را دوباره باز کنید.",
+  ],
+  poolKept: [
+    "Forwarding unchanged. Counters preserved.",
+    "قانون تغییری نکرد. شمارنده‌ها حفظ شدند.",
+  ],
+  poolScope: [
+    "Since rule apply. The marker shows the expected share of new flows by eligible weight. Bytes depend on usage. A shared IP or timed memory can skew flow shares.",
+    "آمار از آخرین اعمال قوانین است. خط روی نوار سهم مورد انتظار اتصال‌های جدید بر اساس وزن مقصدهای فعال است. حجم به مصرف بستگی دارد. آی‌پی مشترک یا ماندگاری می‌تواند سهم اتصال‌ها را تغییر دهد.",
+  ],
+  poolDetails: ["Details", "جزئیات"],
+  poolLive: ["Start live rates", "نمایش سرعت زنده"],
+  poolPause: ["Pause rates", "توقف پایش سرعت"],
+  poolStale: [
+    "Refresh the inventory to match the current rule.",
+    "برای تطبیق با قانون فعلی، فهرست را به‌روز کنید.",
+  ],
+  poolCadence: [
+    "Live rates sample every {n}s while visible. Charts keep up to one hour in this view only.",
+    "سرعت زنده هر {n} ثانیه تا وقتی این نما دیده می‌شود به‌روز می‌شود. نمودار تا یک ساعت در همین نما می‌ماند.",
+  ],
+  poolDisabled: [
+    "Live refresh is off. Enable it in the refresh menu to record rates.",
+    "به‌روزرسانی زنده خاموش است. برای ثبت سرعت آن را از منوی به‌روزرسانی روشن کنید.",
+  ],
+  poolWait: [
+    "Rates need two consecutive readings.",
+    "برای محاسبهٔ سرعت دو نمونهٔ پیاپی لازم است.",
+  ],
+  poolWindow: ["Chart time range", "بازهٔ زمانی نمودار"],
+  poolSample: ["Inspect rate sample", "بررسی نمونهٔ سرعت"],
+  poolShare: ["Measured share", "سهم واقعی"],
+  poolExpected: ["Target flow share", "سهم هدف اتصال"],
+  poolExcluded: ["Out of rotation", "خارج از چرخه"],
+  poolActive: ["Tracked", "اتصال فعال"],
+  poolScan: ["Count active connections", "شمارش اتصال‌های فعال"],
+  poolMissing: [
+    "Install conntrack from Health to count connections.",
+    "برای شمارش اتصال‌ها، conntrack را از بخش سلامت نصب کنید.",
+  ],
+  poolScanHelp: [
+    "Counts established TCP and tracked UDP for matching DNAT tuples, including idle UDP. Interfaces cannot be distinguished. Shares a 30s cooldown with port checks.",
+    "اتصال‌های برقرار TCP و رکوردهای UDP حتی در زمان بیکاری، بر اساس ورودی و مقصد DNAT شمرده می‌شوند. رابط شبکه قابل تفکیک نیست. بین این بررسی و بررسی پورت‌ها 30 ثانیه فاصله لازم است.",
+  ],
+  poolEvents: ["Recent outages and recoveries", "آخرین قطعی‌ها و بازگشت‌ها"],
+  poolOngoing: ["Ongoing", "ادامه دارد"],
+  poolNoEvents: [
+    "No incidents recorded in the available health history.",
+    "در سوابق سلامت موجود، رخدادی ثبت نشده است.",
+  ],
+  poolAdvice: ["Review sustained load", "بررسی بار مداوم"],
+  poolLower: [
+    "If the imbalance persists at equal capacity, consider weight {n}. Check shared source IPs first. No automatic changes.",
+    "اگر ظرفیت‌ها برابرند و اختلاف ادامه داشت، وزن {n} را بررسی کنید. ابتدا آی‌پی‌های مبدأ مشترک را بررسی کنید. تغییری خودکار انجام نمی‌شود.",
+  ],
+  poolRaise: [
+    "Already at minimum weight. If load stays high, review capacity and consider increasing a lighter peer’s weight. No automatic changes.",
+    "وزن در کمترین مقدار است. اگر بار بالا ماند، ظرفیت و امکان افزایش وزن یک مقصد کم‌بار را بررسی کنید. تغییری خودکار انجام نمی‌شود.",
+  ],
+  poolCount: ["Count IPs", "شمارش آی‌پی‌ها"],
+  poolClear: ["Clear memory", "پاک‌کردن حافظه"],
+  poolClearNow: ["Clear this listener", "پاک‌کردن این ورودی"],
+  poolCritical: [
+    "At least 90% used. Review capacity before new IPs lose affinity.",
+    "حداقل 90٪ ظرفیت مصرف شده است. پیش از اینکه ثبات مبدأهای تازه از دست برود، ظرفیت را بررسی کنید.",
+  ],
+  poolFull: [
+    "Near capacity. Once full, new IPs may use different exits.",
+    "نزدیک سقف ظرفیت است. پس از پر شدن، مبدأهای جدید ممکن است خروجی متفاوت بگیرند.",
+  ],
+  poolMemoryUnavailable: [
+    "Unable to count this map. Check the active rule and try again.",
+    "شمارش این حافظه ممکن نشد. قانون فعال را بررسی و دوباره تلاش کنید.",
+  ],
+  poolConfirm: [
+    "Forget all source IPs for this listener? Open connections stay in place. New ones can use another exit. This cannot be undone.",
+    "همهٔ آی‌پی‌های ذخیره‌شدهٔ این ورودی پاک شوند؟ اتصال‌های باز حفظ می‌شوند. اتصال‌های جدید ممکن است خروجی دیگری بگیرند. این کار برگشت‌پذیر نیست.",
+  ],
+  poolCleared: [
+    "Listener memory cleared. New choices can be recorded immediately.",
+    "حافظهٔ ورودی پاک شد. انتخاب‌های جدید از همین لحظه ثبت می‌شوند.",
+  ],
+  healthFlows: ["Traffic by destination", "ترافیک هر مقصد"],
   healthFlowsHelp: [
-    "Counted in the kernel since the forward's rules were last applied. A destination far below the others is usually down or slow.",
-    "در هسته و از آخرین اعمال قوانین این فوروارد شمرده می‌شود. مقصدی که خیلی کمتر از بقیه است معمولاً قطع یا کند است.",
+    "Switch between new flows and total bytes in both directions. Weights, shared source IPs and maintenance can affect shares.",
+    "سهم اتصال‌های جدید یا مجموع حجم رفت‌وبرگشت را ببینید. وزن، آی‌پی مشترک و وضعیت تعمیر مقصد بر سهم‌ها اثر دارند.",
   ],
   healthFlowsLoad: ["Show distribution", "نمایش توزیع"],
-  healthFlowsTotal: ["{n} in total", "{n} در مجموع"],
+  flowShare: ["Show shares by", "مبنای نمایش سهم"],
+  flowVolume: ["Traffic", "حجم ترافیک"],
+  flowNew: ["New flows", "اتصال جدید"],
+  flowOut: ["To destination", "به مقصد"],
+  flowBack: ["From destination", "از مقصد"],
+  flowScope: [
+    "Kernel counters since the last rule apply. Refresh for a new snapshot.",
+    "شمارنده‌های هسته از آخرین اعمال قوانین. برای مشاهدهٔ وضعیت تازه، به‌روزرسانی کنید.",
+  ],
+  portPressure: ["SNAT port pressure", "فشار پورت‌های SNAT"],
+  portScan: ["Check ports", "بررسی پورت‌ها"],
+  portScope: [
+    "Manual scan, once per server every 30 seconds. Includes other listeners sharing the translated IP, destination address, port and protocol.",
+    "بررسی دستی، هر 30 ثانیه یک بار برای کل سرور. ورودی‌های دیگری که همین آی‌پی ترجمه‌شده، آدرس و پورت مقصد و پروتکل را دارند هم محاسبه می‌شوند.",
+  ],
+  portScan_missing: [
+    "Install conntrack from Health to check port usage.",
+    "برای بررسی مصرف پورت، conntrack را از صفحهٔ سلامت نصب کنید.",
+  ],
+  portScan_busy: [
+    "A scan ran recently. Try again after 30 seconds.",
+    "به‌تازگی بررسی انجام شده است. پس از 30 ثانیه دوباره تلاش کنید.",
+  ],
+  portScan_unavailable: [
+    "Scan incomplete. Check conntrack and the connection settings. Busy servers may exceed the time limit.",
+    "بررسی کامل نشد. وضعیت اتصال و دسترسی به conntrack را بررسی کنید. در بار زیاد ممکن است زمان بررسی کافی نباشد.",
+  ],
+  portCritical: ["High pressure (90% or more).", "فشار زیاد (90٪ یا بیشتر)."],
+  portWarning: [
+    "Approaching the port limit (80% or more).",
+    "مصرف پورت به سقف نزدیک است (80٪ یا بیشتر).",
+  ],
+  portAdvice: [
+    "Check the busiest exit. If sustained, spread new connections across more destination ports or servers.",
+    "پرترافیک‌ترین مقصد را بررسی کنید. اگر فشار ادامه داشت، اتصال‌های جدید را میان پورت‌ها یا سرورهای مقصد بیشتری پخش کنید.",
+  ],
+  portEstimate: [
+    "Approximate share of high ports (1024–65535) from tracked SNAT flows. Actual usable capacity may be lower.",
+    "سهم تقریبی پورت‌های 1024 تا 65535 بر اساس نگاشت‌های SNAT. ظرفیت قابل استفاده ممکن است کمتر باشد.",
+  ],
+  portGroups: [
+    "Up to 12 busiest of {n} groups",
+    "حداکثر 12 گروه پرترافیک از {n} گروه",
+  ],
+  portNone: [
+    "No matching high-port translations were observed.",
+    "نگاشت منطبق در این بازهٔ پورت مشاهده نشد.",
+  ],
+  ctReadTotals: ["Read conntrack totals", "مشاهدهٔ مجموع رویدادهای conntrack"],
+  ctLifetime: [
+    "Cumulative kernel counters. A single reading cannot identify the cause of drops.",
+    "مجموع رویدادهای ثبت‌شده در هسته. یک نمونه برای تشخیص علت افت بسته کافی نیست.",
+  ],
+  ctNoTotals: [
+    "Kernel event totals are unavailable.",
+    "مجموع رویدادهای هسته در دسترس نیست.",
+  ],
   healthMtu: ["Path MTU", "MTU مسیر"],
   healthMtuTest: ["Test MTU", "آزمون MTU"],
   healthMtuHelp: [
@@ -240,8 +564,8 @@ export const health = {
     "جایگزینی خودکار برای فورواردهای هسته",
   ],
   healthFailoverHelp: [
-    "nftables and iptables spread new connections without checking destinations. With failover on, a destination that stops answering is taken out of the spread until it answers again; its stuck connections are cleared so clients reconnect to a live one. At least one destination always stays. The saved configuration is not changed, and a reboot restores every destination.",
-    "nftables و iptables اتصال‌های جدید را بدون بررسی مقصد پخش می‌کنند. با روشن بودن این گزینه، مقصدی که پاسخ نمی‌دهد تا زمان برگشت از چرخه خارج می‌شود و اتصال‌های گیرکردهٔ آن پاک می‌شوند تا کاربران به مقصد سالم وصل شوند. همیشه دست‌کم یک مقصد باقی می‌ماند. تنظیمات ذخیره‌شده تغییر نمی‌کند و ریبوت همهٔ مقصدها را برمی‌گرداند.",
+    "Choose which nftables and iptables forwards skip failed destinations. Timing applies to all selected forwards. At least one destination stays in rotation.",
+    "فورواردهای nftables و iptables را برای کنار گذاشتن مقصد خراب انتخاب کنید. زمان‌بندی بین موارد انتخابی مشترک است. دست‌کم یک مقصد در مدار می‌ماند.",
   ],
   healthFailoverInterval: [
     "Check these forwards every (seconds)",

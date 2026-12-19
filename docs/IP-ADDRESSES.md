@@ -65,3 +65,7 @@ An address added by hand (`ip address add 203.0.113.44 dev eth0`) lives until th
 - Checks run on this server only. After a change, open a connection's **Check** tab or the GRE quality test to see traffic flow end to end.
 
 Local evidence is unit tests (`tests/test_addresses.py`, `panel/internal/control/addresses_test.go`, `panel/internal/nodes/readdress_test.go`, `panel/web/tests/addresses.test.mjs`) and the demo. Real provider IP changes and gateway policies still need checks on real hosts.
+
+### nftables SNAT sources
+
+The address list includes every explicit source pool member as a local use, even for wildcard listeners. Replacing one member leaves an unrelated bind unchanged. If the same address is also the bind, both uses change together. Duplicate replacements fail validation. Check outgoing routing for all destinations before removing any address.

@@ -89,7 +89,9 @@ func (r demoConfigRunner) Run(_ context.Context, _ string, args []string, input 
 			fmt.Fprintf(&b, "[log]\nlevel = %q\n[network]\ntcp_timeout = %s\nudp_timeout = %s\n[[endpoints]]\nlisten = %q\nremote = %q\n", value("log"), value("tcp_timeout"), value("udp_timeout"), net.JoinHostPort(c.Bind, c.Ports), endpoint(c.Targets[0].IP, c.Targets[0].Port))
 		} else {
 			fmt.Fprintf(&b, "# %s owned %s forwarding\n# %s -> %s\n", c.Engine, c.Protocol, net.JoinHostPort(c.Bind, c.Ports), endpoint(c.Targets[0].IP, c.Targets[0].Port))
-			if c.SNAT == "masquerade" {
+			if len(c.SNATPool) > 0 {
+				fmt.Fprintln(&b, "# SNAT pool", c.SNATPool)
+			} else if c.SNAT == "masquerade" {
 				fmt.Fprintln(&b, "# Source policy: masquerade")
 			}
 			nftFamily, nftEntrance, iptEntrance := demoKernelEntrance(c.Bind)

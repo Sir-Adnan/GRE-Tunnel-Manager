@@ -30,6 +30,46 @@ func TestHealthTargetsKeepEveryPositionOfADuplicateEndpoint(t *testing.T) {
 	}
 }
 
+func TestFailoverReceiptsAndEndpointIdentity(t *testing.T) {
+	for raw, want := range map[string]string{
+		"cleared\nflow-reset\t0\n": "0", "flow-reset\t35": "35",
+		"flow-reset\tpartial": "partial", "flow-reset\tmissing": "missing",
+		"flow-reset\t-1": "", "flow-reset\t1\nerror": "", "no changes": "",
+	} {
+		if got := flowResetReceipt(raw); got != want {
+			t.Errorf("receipt %q = %q", raw, got)
+		}
+	}
+	inv := poolInventory()
+	inv.Connections[0].Targets = []model.Target{
+		{IP: "2001:db8::1", Port: 8000, PortLast: 8002, Weight: 2},
+		{IP: "2001:db8::2", Port: 9000, Weight: 1},
+	}
+	if got := signature(connectionsOf(inv)["F000001"]); got != "[2001:db8::1]:8000-8002@2,[2001:db8::2]:9000@1" {
+		t.Fatal(got)
+	}
+}
+
+func TestMaintenanceExcludedFromHealth(t *testing.T) {
+	inv := poolInventory()
+	targets := inv.Connections[0].Targets
+	targets[1].Maintenance = "drain"
+	targets[2].Maintenance = "off"
+	if !strings.HasSuffix(signature(connectionsOf(inv)["F000001"]), "|adoa") {
+		t.Fatal("missing state in signature")
+	}
+	settings := health.Defaults()
+	settings.Enabled, settings.Failover = true, []string{"F000001"}
+	statuses := map[string]string{"F000001|tcp|192.0.2.1|443": health.StatusDown, "F000001|tcp|192.0.2.2|443": health.StatusDown}
+	if got := desiredExclusions(settings, inv, statuses)["F000001"]; got != "1" {
+		t.Fatal(got)
+	}
+	statuses["F000001|tcp|192.0.2.3|443"] = health.StatusDown
+	if got := desiredExclusions(settings, inv, statuses)["F000001"]; got != "-" {
+		t.Fatal(got)
+	}
+}
+
 func TestDesiredExclusionsNeverDropEveryDestination(t *testing.T) {
 	inventory := poolInventory()
 	settings := health.Defaults()
@@ -154,19 +194,37 @@ func TestOptimizeParsersAndArguments(t *testing.T) {
 }
 
 func TestFlowCountsFromOwnedTableListing(t *testing.T) {
-	listing := `{"nftables":[{"metainfo":{}},
-{"rule":{"family":"inet","table":"gre_manager","chain":"b_F000001_tcp_0","expr":[{"match":{}},{"counter":{"packets":10,"bytes":600}},{"dnat":{}}]}},
-{"rule":{"family":"inet","table":"gre_manager","chain":"b_F000001_udp_0","expr":[{"counter":{"packets":5,"bytes":300}}]}},
-{"rule":{"family":"inet","table":"gre_manager","chain":"b_F000001_tcp_1","expr":[{"counter":{"packets":3,"bytes":180}}]}},
-{"rule":{"family":"inet","table":"gre_manager","chain":"b_F000009_tcp_0","expr":[{"counter":{"packets":99,"bytes":1}}]}},
-{"rule":{"family":"inet","table":"gre_manager","chain":"pre","comment":"gtm-F000001","expr":[{"counter":{"packets":18,"bytes":1}}]}}]}`
-	c, e := parseFlowCounts("F000001", 2, []byte(listing))
-	if e != nil || c.Total != 18 || c.Destinations[0] != 15 || c.Destinations[1] != 3 {
-		t.Fatalf("%+v %v", c, e)
+	c := model.Connection{ID: "F000001", Protocol: "both"}
+	targets := []model.Target{{IP: "192.0.2.1", Port: 443}, {IP: "192.0.2.1", Port: 444, Maintenance: "drain"}, {IP: "192.0.2.2", Port: 443, Maintenance: "off"}}
+	listing := `total 13
+total 5
+flows tcp 0 10
+flows udp 0 5
+flows tcp 1 3
+flows udp 1 0
+flows tcp 2 0
+flows udp 2 0
+bytes tcp daddr 192.0.2.1 443 300
+bytes tcp daddr 192.0.2.1 444 200
+bytes tcp saddr 192.0.2.1 443 900
+bytes tcp saddr 192.0.2.1 444 80
+bytes udp daddr 192.0.2.1 443 40
+bytes udp daddr 192.0.2.1 444 0
+bytes udp saddr 192.0.2.1 443 50
+bytes udp saddr 192.0.2.1 444 0`
+	got, e := parseFlowCounts(c, targets, listing)
+	if e != nil || got.Total != 18 || got.Destinations[0] != 15 || got.Destinations[1] != 3 || *got.Traffic[0].Out != 340 || *got.Traffic[0].Back != 950 || *got.Traffic[1].Out != 200 || got.Traffic[2].Out != nil {
+		t.Fatal(got, e)
 	}
-	single, _ := parseFlowCounts("F000001", 1, []byte(`{"nftables":[{"rule":{"chain":"pre","comment":"gtm-F000001","expr":[{"counter":{"packets":7}}]}}]}`))
-	if single.Destinations[0] != 7 {
-		t.Fatalf("single: %+v", single)
+	for _, bad := range []string{"", listing + "\ntotal 0", strings.Replace(listing, "443", "444", 1), strings.Replace(listing, "tcp 1", "tcp 0", 1), strings.TrimSuffix(listing, " 0")} {
+		if _, e := parseFlowCounts(c, targets, bad); e == nil {
+			t.Error("accepted missing, duplicate or mismatched counters")
+		}
+	}
+	c.Protocol = "tcp"
+	got, e = parseFlowCounts(c, targets[:1], "total 7\nbytes tcp saddr 192.0.2.1 443 10\nbytes tcp daddr 192.0.2.1 443 0")
+	if e != nil || got.Destinations[0] != 7 || *got.Traffic[0].Out != 0 {
+		t.Fatal(got, e)
 	}
 }
 

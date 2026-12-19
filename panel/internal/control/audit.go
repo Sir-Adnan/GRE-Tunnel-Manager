@@ -24,6 +24,12 @@ func audit(request Request, operationError error) error {
 		}
 	}
 	action := request.Action
+	if action == "pool-action" && oneOf(request.Pool.Kind, "drain", "off", "resume", "rehash", "swap", "rotate", "reset") {
+		action = "pool-" + request.Pool.Kind
+		if request.Pool.Immediate {
+			action += "-reset"
+		}
+	}
 	if len(action) > 40 {
 		action = action[:40]
 	}

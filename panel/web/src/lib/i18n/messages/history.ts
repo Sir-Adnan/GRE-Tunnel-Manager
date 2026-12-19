@@ -1,5 +1,5 @@
 // Change history, guided diagnosis, scheduled backups and metrics export.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const history = {
   history: ["Change history", "تاریخچهٔ تغییرات"],

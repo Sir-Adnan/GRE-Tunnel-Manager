@@ -1,5 +1,7 @@
 # Nodes and Agents
 
+**Compare server load** appears above the server list when at least two non-revoked servers match the filters. It ranks CPU, memory, conntrack occupancy or the highest packet loss among responding GRE probes. Failed checks appear separately. The panel uses Agent receipt times and local health samples. Missing readings show a dash. Reports older than three minutes and servers without online status do not contribute values. The comparison reuses existing reports and starts no remote tests.
+
 ## Quick setup in the browser
 
 **Add server** opens the setup guide when the Controller is disabled; with no other server enrolled yet, the Nodes tab shows the same numbered steps, each checked off as the panel sees it done. The panel host is already available locally and needs no Agent. Enable the dedicated Controller listener on the panel server, open its TCP port (9443 by default), check again, then create an invitation. The dialog shows one line to run on the other server as root:
@@ -12,7 +14,7 @@ The code travels in the environment, never in a process argument: `gtm install -
 
 An HTTP browser panel can coexist with the TLS-only Agent listener and its pinned certificates. No browser HTTPS certificate is required for Agent transport. The guide builds a command from a validated literal IP/domain, including IPv6, but never executes it through the browser or broker. It does not open firewall ports automatically. Commands use fixed installer URLs and contain no invitation secret. On public HTTP, clipboard access may be unavailable; commands and codes remain selectable for manual copying.
 
-Agents provide **optional read-only inventory** by default. The optional operation profile adds a separately enabled, leased workflow in **Nodes → Tunnels between servers** that creates, edits, switches and deletes GRE and reverse tunnels (Backhaul, GOST, rathole, FRP) on two servers. The GRE and Reverse pages still operate on the panel host. See [Tunnels between servers](PAIRED-CONNECTIONS.md) before enabling writes.
+Standalone Agents provide **read-only inventory** by default. The browser invitation preselects the optional operations profile. Clear it for reports only. It enables a leased workflow in **Nodes → Tunnels** that creates, edits, switches and deletes GRE and reverse tunnels (Backhaul, GOST, rathole, FRP) on two servers. The GRE and Reverse lists and manual editors manage the panel host. Their Quick connect shortcuts open the paired workflow. See [Tunnels between servers](PAIRED-CONNECTIONS.md) before enabling writes.
 
 ## Choose a topology
 

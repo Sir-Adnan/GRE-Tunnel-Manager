@@ -98,8 +98,14 @@ func TestPanelRetirementChecksActiveWatchesAndUnsafeFiles(t *testing.T) {
 type resolvedFlowRunner struct{ script *scriptRunner }
 
 func (r resolvedFlowRunner) Run(ctx context.Context, name string, args []string, input string) (string, error) {
-	if name == "nft" {
-		return `{"nftables":[{"rule":{"chain":"pre","comment":"gtm-F000003","expr":[{"counter":{"packets":10}}]}},{"rule":{"chain":"b_F000003_tcp_0","expr":[{"counter":{"packets":3}}]}},{"rule":{"chain":"b_F000003_tcp_1","expr":[{"counter":{"packets":7}}]}}]}`, nil
+	if len(args) == 4 && args[2] == "forward-counters" && args[3] == "F000003" {
+		return `total 10
+flows tcp 0 3
+flows tcp 1 7
+bytes tcp daddr 203.0.113.10 443 32
+bytes tcp saddr 203.0.113.10 443 64
+bytes tcp daddr 203.0.113.11 443 0
+bytes tcp saddr 203.0.113.11 443 120`, nil
 	}
 	return r.script.Run(ctx, name, args, input)
 }

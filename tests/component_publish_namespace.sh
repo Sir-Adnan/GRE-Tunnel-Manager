@@ -12,6 +12,9 @@ mkdir "$test_dir/bin" "$test_dir/source" "$test_dir/config"
 mount --bind "$test_dir/bin" /usr/local/bin
 cleanup() {
     local status=$?
+    if mountpoint -q "$test_dir/config/engine-backups"; then
+        umount "$test_dir/config/engine-backups" || return 1
+    fi
     umount /usr/local/bin || return 1
     [[ $test_dir == /tmp/gtm-component-test.* && -d $test_dir && ! -L $test_dir ]] || return 1
     find "$test_dir" -mindepth 1 -depth -delete
@@ -43,3 +46,34 @@ if gtm_component_publish "$test_dir/source" frpc frps; then exit 1; fi
 [[ $(cat /usr/local/bin/frpc) == new-frpc && ! -e /usr/local/bin/frps ]]
 if compgen -G '/usr/local/bin/.gtm-engine-*.tmp' >/dev/null; then exit 1; fi
 printf 'PASS: pinned engine staging, retained backup and failed-pair publication recovery.\n'
+
+unset -f mv
+GTM_RUN_DIR="$test_dir/run"
+export PATH="/usr/local/bin:$PATH"
+for file in frpc frps; do
+    printf '#!/bin/bash\nif [[ $1 == verify ]]; then ! grep -q NEW_ONLY "$3"; else echo 0.71.1; fi\n' > "/usr/local/bin/$file"
+    printf '#!/bin/bash\nif [[ $1 == verify ]]; then ! grep -q INVALID "$3"; else echo 0.72.1; fi\n' > "$test_dir/source/$file"
+    chmod 755 "/usr/local/bin/$file" "$test_dir/source/$file"
+done
+printf INVALID > "$GTM_CONFIG_DIR/gtm-frp-destination-lab.toml"
+if GTM_PREVIOUS_VERSION=0.71.1 gtm_component_publish "$test_dir/source" frpc frps; then exit 1; fi
+[[ $(frpc --version) == 0.71.1 ]]
+printf valid > "$GTM_CONFIG_DIR/gtm-frp-destination-lab.toml"
+GTM_PREVIOUS_VERSION=0.71.1 gtm_component_publish "$test_dir/source" frpc frps
+revision=$(gtm_component_history | cut -f4)
+[[ ${#revision} == 64 && $(frps --version) == 0.72.1 ]]
+if gtm_component_rollback frp "$(printf '%064d' 0)"; then exit 1; fi
+printf '# changed\n' >> /usr/local/bin/frpc
+if gtm_component_rollback frp "$revision"; then exit 1; fi
+cp "$test_dir/source/frpc" /usr/local/bin/frpc
+printf NEW_ONLY > "$GTM_CONFIG_DIR/gtm-frp-entrance-lab.toml"
+if gtm_component_rollback frp "$revision"; then exit 1; fi
+[[ $(frpc --version) == 0.72.1 && $(frps --version) == 0.72.1 ]]
+printf valid > "$GTM_CONFIG_DIR/gtm-frp-entrance-lab.toml"
+mount --bind "$GTM_CONFIG_DIR/engine-backups" "$GTM_CONFIG_DIR/engine-backups"
+mount -o remount,bind,noexec "$GTM_CONFIG_DIR/engine-backups"
+gtm_component_rollback frp "$revision"
+umount "$GTM_CONFIG_DIR/engine-backups"
+[[ $(frps --version) == 0.71.1 && $(frpc --version) == 0.71.1 && -z $(gtm_component_history) ]]
+if gtm_component_rollback frp "$revision"; then exit 1; fi
+printf 'PASS: FRP configuration checks, stale and changed files rejected, single-use paired rollback.\n'

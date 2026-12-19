@@ -1,5 +1,7 @@
 // A live picture of the connection being built: incoming ports, this server,
 // each destination (with what a domain resolves to) and the protection on it.
+import { policyLabel } from "../nft-policy";
+import { MaintenanceLabel } from "../MaintenanceLabel";
 import { useContext } from "react";
 import {
   ArrowDown,
@@ -87,7 +89,7 @@ export function RouteMap({
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
             <EngineGlyph engine={value.engine} />
             <bdi>{engineName(value.engine)}</bdi>
-            {value.targets.length > 1 && <> · {t(value.strategy)}</>}
+            {value.targets.length > 1 && <> · {policyLabel(value, t)}</>}
           </p>
         </div>
       </div>
@@ -164,6 +166,7 @@ export function RouteMap({
                 )}
                 {value.targets.length > 1 && (
                   <p className="text-xs text-muted-foreground">
+                    <MaintenanceLabel target={target} separator />
                     {t("weight")} {number(target.weight, locale)}
                   </p>
                 )}

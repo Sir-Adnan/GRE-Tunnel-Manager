@@ -7,7 +7,7 @@
     @apply flex items-center gap-2 text-sm font-semibold;
   }
   .engine-grid {
-    @apply grid items-start gap-3;
+    @apply grid gap-3;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   }
   .engine-card {
@@ -30,40 +30,61 @@
     background: color-mix(in srgb, var(--primary) 12%, transparent);
   }
   .engine-version {
-    @apply shrink-0 rounded-md px-2 font-mono text-xs leading-6 tabular-nums;
+    @apply max-w-[42%] truncate rounded-md px-2 font-mono text-xs leading-6 tabular-nums;
     background: color-mix(in srgb, var(--foreground) 6%, transparent);
   }
   .engine-card-note {
     @apply mx-3.5 mb-3 text-xs;
     color: var(--warning-text);
   }
-  .engine-facts {
-    @apply border-t text-xs leading-5;
-    border-color: var(--surface-line);
+  .engine-tools {
+    @apply surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4;
   }
-  .engine-facts > summary {
-    @apply flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-b-xl px-3.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden;
+  .engine-filters {
+    @apply flex flex-wrap gap-1 rounded-lg bg-muted p-1 sm:w-fit;
   }
-  .engine-facts > summary::after {
-    content: "";
-    @apply ms-auto me-0.5 size-1.5 shrink-0 rotate-45 border-r-[1.5px] border-b-[1.5px] border-current transition-transform;
+  .engine-filters button {
+    @apply inline-flex min-h-9 grow cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3;
   }
-  .engine-facts[open] > summary::after {
-    transform: rotate(-135deg);
+  .engine-filters button[aria-pressed="true"] {
+    @apply bg-background text-foreground shadow-sm;
   }
-  .engine-facts > div {
-    @apply flex flex-col gap-3 px-3.5 pt-1 pb-3.5;
+  .engine-filters bdi {
+    @apply min-w-4 font-mono text-xs tabular-nums;
   }
-  .engine-facts dl {
-    @apply m-0 flex flex-col gap-1;
+  .engine-use {
+    @apply mx-3.5 mb-3.5 flex flex-wrap items-center gap-1.5 text-xs leading-5 text-muted-foreground;
   }
-  .engine-facts dl > div {
+  .engine-use[data-active="true"] svg {
+    color: var(--primary-text);
+  }
+  .engine-open {
+    @apply mt-auto flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-b-xl border-t px-3.5 py-2 text-start text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset;
+  }
+  .engine-open[data-update="true"] {
+    color: var(--primary-text);
+    background: color-mix(in srgb, var(--primary) 7%, transparent);
+  }
+  .engine-stack {
+    @apply flex min-w-0 flex-col gap-3 py-2 text-sm leading-6;
+    overflow-wrap: anywhere;
+  }
+  .engine-stack :is(p, ul, dt) {
+    @apply text-xs leading-6 text-muted-foreground;
+  }
+  .engine-stack dl {
+    @apply grid gap-2 rounded-xl bg-muted/60 p-3 text-xs leading-6;
+  }
+  .engine-stack dl > div {
     @apply flex flex-wrap justify-between gap-x-3;
   }
-  .engine-facts :is(dt, ul) {
-    @apply text-muted-foreground;
+  .engine-stack dd {
+    @apply ms-auto text-end font-medium;
   }
-  .engine-facts ul {
-    @apply flex list-disc flex-col gap-1 ps-4;
+  .engine-stack dd bdi {
+    @apply font-mono;
+  }
+  .engine-stack p[role="status"] {
+    @apply text-destructive;
   }
 }

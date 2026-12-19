@@ -1,4 +1,4 @@
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 /** The "New tunnel" guide: a situation, then the method that fits it. */
 export const guide = {

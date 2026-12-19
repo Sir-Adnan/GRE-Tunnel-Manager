@@ -6,8 +6,12 @@ import {
   Info,
   Stethoscope,
   CopyPlus,
+  Shuffle,
+  RotateCcw,
 } from "lucide-react";
-import { useState } from "react";
+import { PoolActions } from "./pool/actions";
+import { eligible } from "./pool/plan";
+import { useState, useContext } from "react";
 import { DiagnoseDialog } from "@/features/diagnose/DiagnoseDialog";
 import { ActionMenu } from "@/components/ActionMenu";
 import { Button } from "@/components/ui/button";
@@ -85,6 +89,8 @@ export function ConnectionActions({
   onMenuOpenChange?: (open: boolean) => void;
 }) {
   const t = useT();
+  const choose = useContext(PoolActions),
+    support = eligible(row);
   const [diagnosing, setDiagnosing] = useState(false);
   return (
     <div
@@ -173,6 +179,28 @@ export function ConnectionActions({
                         action: "logs",
                         service: `gtm-${row.id}`,
                       }).catch(() => {}),
+                  },
+                ]
+              : []),
+          ],
+          [
+            ...(choose && support.rehash
+              ? [
+                  {
+                    id: "rehash",
+                    label: t("paRehash"),
+                    icon: <Shuffle />,
+                    onSelect: () => choose({ row, index: 0, kind: "rehash" }),
+                  },
+                ]
+              : []),
+            ...(choose && support.reset
+              ? [
+                  {
+                    id: "reset",
+                    label: t("paReset"),
+                    icon: <RotateCcw />,
+                    onSelect: () => choose({ row, index: 0, kind: "reset" }),
                   },
                 ]
               : []),

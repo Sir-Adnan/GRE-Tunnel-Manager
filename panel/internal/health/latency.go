@@ -33,6 +33,7 @@ type LatencyPoint struct {
 
 // LatencyHistory is the chart data of one owner; Summary covers the range.
 type LatencyHistory struct {
+	Target  string         `json:"target,omitempty"`
 	Owner   string         `json:"owner"`
 	Name    string         `json:"name"`
 	Range   string         `json:"range"`
@@ -79,6 +80,11 @@ func (s latencySum) point(at time.Time) LatencyPoint {
 // Latency returns the latency history of owner over one of LatencyRanges;
 // hours of the day follow loc.
 func (m *Monitor) Latency(owner, span string, now time.Time, loc *time.Location) (LatencyHistory, error) {
+	return m.TargetLatency(owner, "", span, now, loc)
+}
+
+// TargetLatency scopes the same history to a current probe of this owner.
+func (m *Monitor) TargetLatency(owner, key, span string, now time.Time, loc *time.Location) (LatencyHistory, error) {
 	r, ok := LatencyRanges[span]
 	if !ok {
 		return LatencyHistory{}, errors.New("unknown latency range")
@@ -87,14 +93,14 @@ func (m *Monitor) Latency(owner, span string, now time.Time, loc *time.Location)
 	defer m.mu.Unlock()
 	var targets []*TargetState
 	for _, st := range m.data.Targets {
-		if st.Owner == owner && st.Kind != KindService {
+		if st.Owner == owner && (key == "" || st.Key == key) && st.Kind != KindService {
 			targets = append(targets, st)
 		}
 	}
 	if len(targets) == 0 {
 		return LatencyHistory{}, errors.New("no latency checks for this connection")
 	}
-	h := LatencyHistory{Owner: owner, Name: targets[0].Name, Range: span, Step: int64(r.Step / time.Second)}
+	h := LatencyHistory{Target: key, Owner: owner, Name: targets[0].Name, Range: span, Step: int64(r.Step / time.Second)}
 	step := int64(r.Step / time.Second)
 	end := now.Unix()/step*step + step
 	start := end - int64(r.Span/time.Second)

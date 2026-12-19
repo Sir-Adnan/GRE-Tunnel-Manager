@@ -52,6 +52,8 @@ func (p NetProber) Probe(ctx context.Context, t Target) Result {
 	ctx, cancel := context.WithTimeout(ctx, p.timeout())
 	defer cancel()
 	switch t.Kind {
+	case KindTLS, KindHTTP, KindHTTPS:
+		return applicationProbe(ctx, address, t)
 	case KindTCP:
 		if t.Port < 1 || t.Port > 65535 {
 			return Result{Error: "invalid port"}
@@ -257,7 +259,7 @@ func Run(ctx context.Context, p Prober, targets []Target, parallel int) map[stri
 	var wg sync.WaitGroup
 	gate := make(chan struct{}, max(1, parallel))
 	for _, t := range targets {
-		if t.Kind == KindService || t.Kind == KindLink {
+		if t.Kind == KindService || t.Kind == KindLink || t.Kind == KindPassive {
 			continue
 		}
 		wg.Add(1)

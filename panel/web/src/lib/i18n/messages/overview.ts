@@ -1,5 +1,5 @@
 // Overview page: host status, live telemetry and the attention list.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const overview = {
   serverLive: ["Server activity", "وضعیت لحظه‌ای سرور"],

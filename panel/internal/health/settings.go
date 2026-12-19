@@ -21,7 +21,8 @@ var ownerID = regexp.MustCompile(`^(F[0-9]{6}|gre-tun-[0-9]{1,3}|gtm-[a-z]{3,8}-
 
 // Settings are operator choices. The zero value is not valid; use Defaults.
 type Settings struct {
-	Enabled bool `json:"enabled"`
+	Checks  map[string]Check `json:"checks,omitempty"`
+	Enabled bool             `json:"enabled"`
 	// Interval is the number of seconds between probe rounds.
 	Interval int `json:"interval"`
 	// FailThreshold consecutive failures mark a target down.
@@ -37,12 +38,16 @@ type Settings struct {
 	// destinations are probed every FailoverInterval seconds.
 	Failover         []string `json:"failover"`
 	FailoverInterval int      `json:"failover_interval"`
+	// Extra continuous uptime after the recovery threshold. Zero preserves legacy behavior.
+	FailbackDelay int  `json:"failback_delay"`
+	FlapGuard     bool `json:"flap_guard"`
 	// Ignore lists owners (connections or resources) that are not probed.
 	Ignore []string `json:"ignore"`
 	// Quiet lists owners whose outages are recorded but not sent externally.
 	Quiet []string `json:"quiet"`
 	// Load are the limits of the server's own processor, memory and disk.
-	Load LoadLimits `json:"load"`
+	SNATWatch string     `json:"snat_watch,omitempty"`
+	Load      LoadLimits `json:"load"`
 }
 
 // Defaults are the documented first-run values; monitoring starts disabled.
@@ -100,8 +105,15 @@ func (s Settings) Validate() error {
 		return errors.New("history retention must be 1–90 days")
 	case s.FailoverInterval < 2 || s.FailoverInterval > 30:
 		return errors.New("failover check interval must be 2–30 seconds")
+	case s.FailbackDelay < 0 || s.FailbackDelay > 900 || (s.FlapGuard && s.FailbackDelay == 0):
+		return errors.New("failback delay must be 0–900 seconds and positive with flap protection")
+	case s.SNATWatch != "" && !forwardID.MatchString(s.SNATWatch):
+		return errors.New("invalid SNAT watch forward")
 	case len(s.Failover) > MaxFailover:
 		return errors.New("failover is limited to 32 forwards")
+	}
+	if e := s.validateChecks(); e != nil {
+		return e
 	}
 	if e := s.Load.validate(); e != nil {
 		return e

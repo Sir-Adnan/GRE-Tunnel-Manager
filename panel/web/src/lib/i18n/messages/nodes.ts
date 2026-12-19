@@ -1,15 +1,28 @@
 // Nodes (Agents), pairing and node traffic.
-import { panelVersion } from "../../version";
-import type { Messages } from "./types";
+import { panelVersion } from "../../version.ts";
+import type { Messages } from "./types.ts";
 
 export const nodes = {
+  compareServers: ["Compare server load", "مقایسهٔ بار سرورها"],
+  compareLoss: ["Peak GRE loss", "بیشترین افت GRE"],
+  compareHint: [
+    "Select a metric to sort visible servers from highest to lowest. Loss is the worst responding GRE peer. Reports older than 3 minutes and offline servers are excluded from ranking.",
+    "برای مرتب‌سازی نزولی سرورهای فهرست، یک شاخص را انتخاب کنید. افت مربوط به بدترین مسیر پاسخ‌گوی GRE است. گزارش‌های قدیمی‌تر از 3 دقیقه و سرورهای آفلاین در رتبه‌بندی دخالت ندارند.",
+  ],
+  compareStale: ["No current reading", "دادهٔ تازه در دسترس نیست"],
+  compareDown: ["{n} GRE checks failed", "بررسی {n} مسیر GRE ناموفق بود"],
+  nodeRoles: ["Which server needs what?", "روی هر سرور چه چیزی لازم است؟"],
+  nodeSetupRoles: [
+    "Enable the Controller once on this panel. Each other server needs an outbound Agent, even if it already has its own panel. A second web panel is optional.",
+    "کنترلر را یک بار روی سرور همین پنل فعال کنید. هر سرور دیگر به ایجنت خروجی نیاز دارد، حتی اگر پنل مستقل دارد. نصب پنل وب دوم اختیاری است.",
+  ],
   nodeCapabilitiesHelp: [
-    "An Agent only reports by default. To create GRE and FRP from this panel, turn on Let this panel create tunnels there (--operations) when you install it. Traffic reports need --traffic and collection turned on on that server.",
-    "ایجنت در حالت عادی فقط وضعیت سرور را گزارش می‌دهد. برای ساختن GRE و FRP از این پنل، آن را با گزینهٔ «اجازهٔ ساخت تونل از این پنل» (--operations) نصب کنید. گزارش مصرف به --traffic و روشن کردن ثبت مصرف روی همان سرور نیاز دارد.",
+    "The invitation selects --operations for GRE and reverse tunnels. Clear it for reports only. Backhaul, GOST and rathole require Agent 1.8.0 or later. Traffic reports also need --traffic and collection on that server.",
+    "در دعوت‌نامه، --operations برای ساخت GRE و ریورس انتخاب شده است. برای دریافت گزارش بدون مجوز ساخت، تیک آن را بردارید. Backhaul و GOST و rathole به ایجنت 1.8.0 یا جدیدتر نیاز دارند. گزارش مصرف به --traffic و فعال بودن ثبت مصرف روی همان سرور نیاز دارد.",
   ],
   nodeStepAgentHelp: [
-    "Paste it into the other server's terminal as root. It installs the Agent and connects it; the other server needs no open port.",
-    "دستور را در ترمینال سرور دیگر با دسترسی root بچسبانید. ایجنت نصب و وصل می‌شود و لازم نیست پورتی روی آن سرور باز کنید.",
+    "Run the command as root on the other server. Its Agent connects out to this Controller. Tunnel traffic has its own network requirements.",
+    "دستور را با دسترسی root روی سرور دیگر اجرا کنید. ایجنت از آنجا به این کنترلر وصل می‌شود. دسترسی شبکه برای ترافیک خود تونل را جداگانه بررسی کنید.",
   ],
   nodeStepInviteHelp: [
     "Choose Add server and give it a name. You get one ready command with the code inside.",

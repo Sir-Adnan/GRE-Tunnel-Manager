@@ -57,6 +57,14 @@ gtm_address_uses() {
             present=0; gtm_local_address "$R_BIND" 2>/dev/null && present=1
             printf 'local\t%s\tconnection\t%s\t%d\t1\n' "$R_BIND" "$R_ID" "$present"
         fi
+        if [[ $R_SNAT == pool:* ]]; then
+            IFS=, read -r -a targets <<< "${R_SNAT#pool:}"
+            for address in "${targets[@]}"; do
+                [[ $address != "$R_BIND" ]] || continue
+                present=0; gtm_local_address "$address" 2>/dev/null && present=1
+                printf 'local\t%s\tconnection\t%s\t%d\t1\n' "$address" "$R_ID" "$present"
+            done
+        fi
         seen=(); IFS=, read -r -a targets <<< "$R_TARGETS"
         for target in "${targets[@]}"; do
             gtm_target "$target" && ((EP_HOST == 0)) || continue
@@ -209,7 +217,14 @@ gtm_address_replace() {
         gtm_record_validate "$line" || return 1
         if [[ ${wanted[$R_ID]-} == connection ]]; then
             if [[ $use == local ]]; then
-                R_BIND=$new
+                if [[ $(gtm_ip_key "$R_BIND") == "$old_key" ]]; then R_BIND=$new; fi
+                if [[ $R_SNAT == pool:* ]]; then
+                    IFS=, read -r -a targets <<< "${R_SNAT#pool:}"
+                    for index in "${!targets[@]}"; do
+                        [[ ${targets[$index]} != "$old" ]] || targets[$index]=$new
+                    done
+                    R_SNAT=pool:$(IFS=,; printf '%s' "${targets[*]}")
+                fi
             else
                 IFS=, read -r -a targets <<< "$R_TARGETS"
                 for index in "${!targets[@]}"; do

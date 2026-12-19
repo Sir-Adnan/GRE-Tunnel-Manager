@@ -1,7 +1,104 @@
 // Settings, appearance and engine components.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const system = {
+  engAll: ["All", "همه"],
+  engRunning: ["In use", "در حال استفاده"],
+  engAttention: ["Needs review", "نیاز به بررسی"],
+  engFilter: ["Filter engines", "فیلتر موتورها"],
+  engNothing: [
+    "No engines need review based on the available results.",
+    "طبق نتایج موجود موتوری نیاز به بررسی ندارد.",
+  ],
+  engHashKey: [
+    "Server identity for source hashing",
+    "شناسهٔ سرور در توزیع بر اساس مبدأ",
+  ],
+  engOrder: ["Default (server ID)", "پیش‌فرض (شمارهٔ سرور)"],
+  engHashHelp: [
+    "HAProxy 3.x can keep server keys independent of list order. Pick IP + Port when an IP has several ports. Changing the key may move new connections.",
+    "در HAProxy 3.x می‌توان شناسهٔ مقصد را مستقل از ترتیب فهرست نگه داشت. برای چند پورت روی یک آی‌پی، IP + Port را انتخاب کنید. تغییر این گزینه می‌تواند مسیر اتصال‌های جدید را عوض کند.",
+  ],
+  engFeatures: ["Features", "قابلیت‌ها"],
+  engLinks: ["Connections", "اتصال‌ها"],
+  engVersions: ["Versions", "نسخه‌ها"],
+  engDetails: ["Engine details", "جزئیات موتور"],
+  engActive: ["{n} in use", "{n} اتصال فعال"],
+  engTargets: ["{n} destinations", "{n} مقصد"],
+  engIdle: ["No active connections", "بدون اتصال فعال"],
+  engUnused: [
+    "No managed connections use this engine.",
+    "هیچ اتصالی با این موتور تعریف نشده است.",
+  ],
+  engInUse: ["In use", "فعال"],
+  engInactive: ["Inactive or unknown", "غیرفعال یا نامشخص"],
+  engChecked: ["Last check", "آخرین بررسی"],
+  engUpdate: ["Update available", "آمادهٔ به‌روزرسانی"],
+  engUnknown: ["Check incomplete", "بررسی ناقص"],
+  engReview: ["Review compatibility", "بررسی سازگاری"],
+  engPending: [
+    "New release awaiting verification",
+    "نسخهٔ جدید در انتظار تأیید",
+  ],
+  engRepo: [
+    "Repository current · newer upstream",
+    "مخزن به‌روز است · نسخهٔ رسمی جدیدتر",
+  ],
+  engCurrent: ["Up to date", "به‌روز"],
+  engAvailable: ["View available version", "مشاهدهٔ نسخهٔ موجود"],
+  engStale: [
+    "Engine changed. Check again after the cache expires.",
+    "نسخه تغییر کرده است. پس از پایان اعتبار نتیجه دوباره بررسی کنید.",
+  ],
+  engBefore: [
+    "Check releases, capabilities and recovery points on demand.",
+    "نسخه‌ها، قابلیت‌ها و امکان بازگشت را با یک بررسی ببینید.",
+  ],
+  engRepoError: [
+    "Package information unavailable.",
+    "اطلاعات مخزن در دسترس نیست.",
+  ],
+  engApt: [
+    "Only the current system repository is used for updates. It can include backported fixes. Package rollback is managed by the operating system.",
+    "به‌روزرسانی از مخزن فعلی سیستم انجام می‌شود. این نسخه ممکن است اصلاحات جدید را دریافت کرده باشد. بازگشت بسته با سیستم‌عامل است.",
+  ],
+  engFrpNotes: [
+    "FRP 0.72.1 includes multiplexing fixes, more efficient binary UDP with V2 and optional local metrics.",
+    "نسخهٔ 0.72.1 مشکلات اشتراک جریان‌ها را اصلاح کرده و برای UDP باینری در V2 سربار کمتری دارد. آمار محلی اختیاری است.",
+  ],
+  engChangelog: ["Official changes", "تغییرات رسمی"],
+  engRecovery: ["Local recovery", "بازیابی روی این سرور"],
+  engRollback: ["Restore previous version", "بازگشت به نسخهٔ قبلی"],
+  engNoReceipt: [
+    "No recorded version is available for one-click recovery.",
+    "نسخه‌ای برای بازگشت از پنل ثبت نشده است.",
+  ],
+  engRestoreConfirm: [
+    "Restore the previous local binaries after checking file integrity. Settings and running processes stay unchanged. Check compatibility before restarting.",
+    "پس از بررسی صحت فایل‌ها، نسخهٔ قبلی روی همین سرور بازگردانده می‌شود. تنظیمات و پردازش‌های فعال تغییر نمی‌کنند. پیش از راه‌اندازی مجدد سازگاری را بررسی کنید.",
+  ],
+  engAffected: [
+    "{n} linked connections, {a} in use.",
+    "{n} اتصال مرتبط، {a} اتصال فعال.",
+  ],
+  engFrpVerify: [
+    "The candidate checks all managed FRP configurations first. Coordinate the same version on the remote server separately.",
+    "ابتدا نسخهٔ جایگزین همهٔ تنظیمات FRP تحت مدیریت پنل را بررسی می‌کند. نسخهٔ سمت مقابل را جداگانه هماهنگ کنید.",
+  ],
+  engProbe_haproxy: ["Address hash key", "کلید هش بر پایهٔ آدرس"],
+  engProbe_nftables: ["Dynamic timeout map", "نگاشت پویای زمان‌دار"],
+  engProbe_frp: ["V2 and metrics syntax", "تنظیمات V2 و آمار"],
+  engVerified: ["Native check passed", "تأیید موتور"],
+  engNotVerified: ["Not verified", "تأیید نشد"],
+  engBuild: ["Build features", "امکانات فایل نصب‌شده"],
+  engKernel: [
+    "The kernel handles these rules. Configured forwards are counted as in use. See Traffic for counters.",
+    "این قوانین در هسته اجرا می‌شوند. فورواردهای تنظیم‌شده در شمار موارد در استفاده هستند. شمارنده‌ها در مصرف و ترافیک دیده می‌شوند.",
+  ],
+  engUsage: [
+    "Check versions to sample service memory, cumulative CPU time and automatic restarts where available.",
+    "با بررسی نسخه‌ها، در صورت دسترسی، حافظه، زمان تجمعی CPU و تعداد راه‌اندازی مجدد خودکار سرویس نمایش داده می‌شود.",
+  ],
   settingsSecurity: ["Security & access", "امنیت و دسترسی"],
   settingsNotifications: ["Notifications", "اعلان‌ها"],
   settingsMetrics: ["Metrics", "متریک‌ها"],

@@ -1,6 +1,6 @@
 // The connection form: live checks, "Test before saving", another engine for
 // a saved connection and the known destinations.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const preflight = {
   prePortsChecking: ["Checking the ports…", "در حال بررسی پورت‌ها…"],

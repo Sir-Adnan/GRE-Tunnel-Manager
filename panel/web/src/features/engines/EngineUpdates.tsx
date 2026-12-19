@@ -1,205 +1,108 @@
-import { useState } from "react";
-import { RefreshCw, Download, ExternalLink } from "lucide-react";
-import { api } from "@/lib/api";
-import { errorMessage, useT } from "@/lib/i18n";
+import { useContext } from "react";
+import { ExternalLink, Download, RotateCcw, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { HelpTip } from "@/components/help";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { LocaleContext, useT } from "@/lib/i18n";
+import { stamp } from "../health/format";
+import { releaseNotes, type Release } from "./engine-model";
 
-type Release = {
-  id: string;
-  version: string;
-  installed: string;
-  peer_version?: string;
-  supported: string;
-  source: string;
-  url: string;
-  revision: string;
-  update: boolean;
-  error?: string;
-};
-export function EngineUpdates({ run }: { run: (r: unknown) => Promise<void> }) {
-  const t = useT(),
-    [releases, setReleases] = useState<Release[]>(),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [selected, setSelected] = useState<Release>();
-  async function check() {
-    setBusy(true);
-    setError("");
-    try {
-      setReleases(await api<Release[]>("engines/releases"));
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function update() {
-    if (!selected) return;
-    setBusy(true);
-    setError("");
-    try {
-      await run({
-        action: "engine-update",
-        components: [selected.id],
-        engine_revision: selected.revision,
-      });
-      setSelected(undefined);
-      setReleases(undefined);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="font-medium">{t("engineMaintenance")}</h2>
-          <HelpTip>{t("engineMaintenanceHelp")}</HelpTip>
-        </div>
+export function EngineUpdates({
+  release: r,
+  check,
+  busy,
+  choose,
+  stale,
+}: {
+  release?: Release;
+  check: () => void;
+  busy: boolean;
+  choose: (rollback: boolean) => void;
+  stale: boolean;
+}) {
+  const locale = useContext(LocaleContext),
+    t = useT();
+  if (!r || stale)
+    return (
+      <div className="engine-stack">
+        <p>{t(stale ? "engStale" : "engBefore")}</p>
         <Button variant="outline" disabled={busy} onClick={check}>
-          <RefreshCw data-icon="inline-start" />
-          {t(busy ? "working" : "checkEngineUpdates")}
+          <RefreshCw />
+          {t("checkEngineUpdates")}
         </Button>
       </div>
-      {error && (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {releases && (
-        <div className="card-grid">
-          {releases.map((r) => (
-            <div
-              key={r.id}
-              className="flex min-w-0 flex-col gap-3 rounded-lg border p-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <bdi className="font-medium">
-                  {r.id === "haproxy"
-                    ? "HAProxy"
-                    : r.id === "realm"
-                      ? "Realm"
-                      : r.id}
-                </bdi>
-                <Badge variant="outline">
-                  {t(
-                    r.source === "upstream"
-                      ? "officialRelease"
-                      : "distributionCandidate",
-                  )}
-                </Badge>
-              </div>
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
-                <dt>{t("installed")}</dt>
-                <dd className="text-end">
-                  <bdi className="break-all font-mono">
-                    {r.installed || "—"}
-                  </bdi>
-                </dd>
-                {r.peer_version && (
-                  <>
-                    <dt>frps</dt>
-                    <dd className="text-end">
-                      <bdi className="font-mono">{r.peer_version}</bdi>
-                    </dd>
-                  </>
-                )}
-                <dt>
-                  {t(
-                    r.source === "upstream"
-                      ? "latestRelease"
-                      : "distributionCandidate",
-                  )}
-                </dt>
-                <dd className="text-end">
-                  <bdi className="break-all font-mono">{r.version || "—"}</bdi>
-                </dd>
-                {r.source === "upstream" && (
-                  <>
-                    <dt>{t("verifiedVersion")}</dt>
-                    <dd className="text-end">
-                      <bdi className="font-mono">{r.supported}</bdi>
-                    </dd>
-                  </>
-                )}
-              </dl>
-              {r.error && (
-                <p className="text-xs text-destructive">
-                  {t("engineCheckFailed")}
-                </p>
-              )}
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-                <a
-                  href={r.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs underline underline-offset-4"
-                >
-                  {t("officialSource")}
-                  <ExternalLink className="size-3" />
-                </a>
-                {r.update && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => setSelected(r)}
-                  >
-                    <Download data-icon="inline-start" />
-                    {t("updateEngine")}
-                  </Button>
-                )}
-              </div>
+    );
+  const distribution = r.source === "distribution";
+  const rows = [
+    [t("installed"), r.package || r.installed || "—"],
+    ["frps", r.peer_version],
+    [t("latestRelease"), r.official || "—"],
+    ["LTS", r.lts],
+    [
+      t(distribution ? "distributionCandidate" : "verifiedVersion"),
+      r.supported || "—",
+    ],
+    [t("engChecked"), stamp(r.checked * 1000, locale)],
+  ];
+  return (
+    <div className="engine-stack">
+      <dl>
+        {rows.map(([label, v]) =>
+          v ? (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <bdi>{v}</bdi>
+              </dd>
             </div>
-          ))}
+          ) : null,
+        )}
+      </dl>
+      {(!r.official || r.error) && (
+        <p role="status" className="text-destructive">
+          {t(r.error && distribution ? "engRepoError" : "engineCheckFailed")}
+        </p>
+      )}
+      {distribution && <p>{t("engApt")}</p>}
+      {r.id === "frp" && <p>{t("engFrpNotes")}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <a
+          className="inline-flex items-center gap-1 font-medium underline underline-offset-4"
+          href={releaseNotes(r)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t(r.official ? "engChangelog" : "officialSource")}
+          <ExternalLink size={14} />
+        </a>
+        {r.update && (
+          <Button disabled={busy} onClick={() => choose(false)}>
+            <Download />
+            {t("updateEngine")}
+          </Button>
+        )}
+      </div>
+      {!distribution && r.installed && (
+        <div className="grid gap-2 border-t pt-3">
+          <strong>{t("engRecovery")}</strong>
+          {r.history ? (
+            <>
+              <p>
+                <bdi>{r.history.previous}</bdi> ·{" "}
+                <bdi>{stamp(r.history.updated * 1000, locale)}</bdi>
+              </p>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => choose(true)}
+              >
+                <RotateCcw />
+                {t("engRollback")}
+              </Button>
+            </>
+          ) : (
+            <p>{t("engNoReceipt")}</p>
+          )}
         </div>
       )}
-      <Dialog
-        open={!!selected}
-        onOpenChange={(v) => !v && !busy && setSelected(undefined)}
-      >
-        <DialogContent closeLabel={t("close")}>
-          <DialogHeader>
-            <DialogTitle>
-              {t("updateEngine")} · <bdi>{selected?.id}</bdi>
-            </DialogTitle>
-            <DialogDescription>{t("engineUpdateConfirm")}</DialogDescription>
-          </DialogHeader>
-          <p className="ltr-value font-mono" dir="ltr">
-            {selected?.installed} → {selected?.supported}
-          </p>
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setSelected(undefined)}
-            >
-              {t("cancel")}
-            </Button>
-            <Button disabled={busy} onClick={update}>
-              {t(busy ? "working" : "updateEngine")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </section>
+    </div>
   );
 }

@@ -15,7 +15,7 @@ func TestVersionParsingAndCompatibility(t *testing.T) {
 		{"realm", "realm 2.9.6", "2.9.6", "pinned"}, {"realm", "realm 2.9.5", "2.9.5", "unverified"},
 		{"realm", "Realm 2.9.6 [brutal][batched-udp][proxy][balance][transport][multi-thread]", "2.9.6", "pinned"},
 		{"realm", "realm 3.0.0", "3.0.0", "unsupported"}, {"realm", "unrelated 2.9.6", "", "unknown"},
-		{"frp", "0.71.1\n", "0.71.1", "pinned"}, {"frp", "error 0.71.1", "", "unknown"},
+		{"frp", "0.72.1\n", "0.72.1", "pinned"}, {"frp", "error 0.72.1", "", "unknown"},
 		{"rathole", "rathole\nBuild Version: 0.5.0\n", "0.5.0", "pinned"},
 		{"backhaul", "v0.7.2\n", "0.7.2", "pinned"}, {"backhaul", "v0.6.5", "0.6.5", "unsupported"}, {"backhaul", "Usage of backhaul", "", "unknown"},
 		{"gost", "gost 3.3.3 (go1.27.3 linux/amd64)\n", "3.3.3", "pinned"}, {"gost", "gost 3.4.0 (go1.27.3 linux/arm64)", "3.4.0", "unverified"},
@@ -40,7 +40,7 @@ func (r *versionRunner) Run(_ context.Context, name string, args []string, input
 	if filepath.Base(name) == "frps" {
 		return r.server, nil
 	}
-	return "0.71.1", nil
+	return "0.72.1", nil
 }
 
 func TestVersionCacheInvalidatesOnBinaryChangeAndReportsPeerMismatch(t *testing.T) {
@@ -54,7 +54,7 @@ func TestVersionCacheInvalidatesOnBinaryChangeAndReportsPeerMismatch(t *testing.
 			t.Fatal(e)
 		}
 	}
-	r := &versionRunner{server: "0.71.1"}
+	r := &versionRunner{server: "0.72.1"}
 	m := &Manager{Runner: r}
 	first := m.components(context.Background())
 	if r.count != 2 || first[4].Compatibility != "pinned" {
@@ -73,7 +73,7 @@ func TestVersionCacheInvalidatesOnBinaryChangeAndReportsPeerMismatch(t *testing.
 		t.Fatal(changed, r.count)
 	}
 	changed[4].Version = "bad caller mutation"
-	if m.components(context.Background())[4].Version != "0.71.1" {
+	if m.components(context.Background())[4].Version != "0.72.1" {
 		t.Fatal("cache slice leaked")
 	}
 }

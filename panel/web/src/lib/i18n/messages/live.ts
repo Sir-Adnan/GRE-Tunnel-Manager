@@ -1,5 +1,5 @@
 // Live per-connection throughput and the Traffic overview.
-import type { Messages } from "./types";
+import type { Messages } from "./types.ts";
 
 export const live = {
   liveRate: ["Live rate", "سرعت لحظه‌ای"],

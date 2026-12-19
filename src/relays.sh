@@ -3,8 +3,7 @@ gtm_install_component() {
     local component=$1 mode=${2:-install} arch archive url sha tmp member candidate_version
     [[ $mode == install || $mode == update ]] || return 1
     if [[ $mode == install ]]; then case $component in
-        iptables) command -v iptables >/dev/null 2>&1 && return 0 ;;
-        nftables) command -v nft >/dev/null 2>&1 && return 0 ;;
+        iptables|nftables) gtm_install_components "$component"; return $? ;;
         haproxy) command -v haproxy >/dev/null 2>&1 && command -v socat >/dev/null 2>&1 && return 0 ;;
         realm)
             if command -v realm >/dev/null 2>&1; then
@@ -39,12 +38,12 @@ gtm_install_component() {
     case $component:$arch in
         realm:x86_64) archive=realm-x86_64-unknown-linux-musl.tar.gz; sha=b1cc335547bea8bb2a88178bef12ec7f2363e36200e7ea1d4e1e67627929bf65 ;;
         realm:aarch64) archive=realm-aarch64-unknown-linux-musl.tar.gz; sha=f4c0318dd86854da483dcb7645b4f39cae2cc3f91c688fef969d53220b949488 ;;
-        frp:x86_64) archive=frp_0.71.1_linux_amd64.tar.gz; sha=1d9875210972a5d1a62b2dc4c48df45ab0af05d3ca1b5e494a014428259df803 ;;
-        frp:aarch64) archive=frp_0.71.1_linux_arm64.tar.gz; sha=8edf590b0c396fa42f9c147121a76af83cfc2002b08f5aef0ea1008c43482019 ;;
+        frp:x86_64) archive=frp_0.72.1_linux_amd64.tar.gz; sha=2cd1ea94ad059d457d52a74a5346fa7807ed196187405e834f5547df20ee4394 ;;
+        frp:aarch64) archive=frp_0.72.1_linux_arm64.tar.gz; sha=3e871c34999cc25a20078fe3ccd3e58c6bdd339abe7a07320c5431cb08f0ce2d ;;
         *) gtm_error "Unsupported binary architecture: $arch"; return 1 ;;
     esac
     if [[ $component == realm ]]; then url="https://github.com/zhboner/realm/releases/download/v2.9.6/$archive"
-    else url="https://github.com/fatedier/frp/releases/download/v0.71.1/$archive"; fi
+    else url="https://github.com/fatedier/frp/releases/download/v0.72.1/$archive"; fi
     tmp=$(gtm_download_dir "$component") || return 1
     if ! curl --proto '=https' --tlsv1.2 -fL --connect-timeout 15 --max-time 180 "$url" -o "$tmp/archive.tar.gz"; then rm -rf "$tmp"; return 1; fi
     if ! printf '%s  %s\n' "$sha" "$tmp/archive.tar.gz" | sha256sum -c -; then rm -rf "$tmp"; return 1; fi
@@ -53,7 +52,7 @@ gtm_install_component() {
         candidate_version=$("$tmp/realm" --version) && [[ $candidate_version =~ ^[Rr]ealm[[:space:]]+2\.9\.6([[:space:]]|$) ]] && gtm_component_publish "$tmp" realm || { rm -rf "$tmp"; return 1; }
     else
         member=${archive%.tar.gz}
-        [[ $("$tmp/$member/frpc" --version) == 0.71.1 && $("$tmp/$member/frps" --version) == 0.71.1 ]] && gtm_component_publish "$tmp/$member" frpc frps || { rm -rf "$tmp"; return 1; }
+        [[ $("$tmp/$member/frpc" --version) == 0.72.1 && $("$tmp/$member/frps" --version) == 0.72.1 ]] && gtm_component_publish "$tmp/$member" frpc frps || { rm -rf "$tmp"; return 1; }
     fi
     rm -rf "$tmp"
 }
@@ -61,17 +60,19 @@ gtm_install_component() {
 # Installs several components with one package-list refresh: the packaged
 # engines in a single apt-get run, then the downloaded binaries.
 gtm_install_components() {
-    local component
+    local component tracking=0
     local -a packages=() rest=()
     for component in "$@"; do
         case $component in
-            iptables) command -v iptables >/dev/null 2>&1 || packages+=(iptables) ;;
-            nftables) command -v nft >/dev/null 2>&1 || packages+=(nftables) ;;
+            iptables) tracking=1; command -v iptables >/dev/null 2>&1 || packages+=(iptables) ;;
+            nftables) tracking=1; command -v nft >/dev/null 2>&1 || packages+=(nftables) ;;
+            conntrack) tracking=1 ;;
             haproxy) command -v haproxy >/dev/null 2>&1 && command -v socat >/dev/null 2>&1 || packages+=(haproxy socat) ;;
             rathole) command -v unzip >/dev/null 2>&1 || packages+=(unzip); rest+=(rathole) ;;
             *) rest+=("$component") ;;
         esac
     done
+    if ((tracking)) && ! command -v conntrack >/dev/null 2>&1; then packages+=(conntrack); fi
     if ((${#packages[@]})); then
         gtm_root && gtm_need apt-get || return 1
         printf '\nInstall optional components: %s\n' "${packages[*]}"
